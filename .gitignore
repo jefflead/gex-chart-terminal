@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+
+# 本地配置与日志
+.env
+*.log
+.server.log
+
+# 运行时缓存/数据产物
+data/gex_core_cache/
+data/gex_snapshot_cache/
+data/seat_net_cache/
+data/seat_net_prewarm_meta.json
+
+# 本地运行时产物
+data/*.sqlite
+data/resolve_symbol_cache.json
+data/.tmp/
+.screenshots/
+.uploads/
+
+# 系统文件
+.DS_Store
+Thumbs.db

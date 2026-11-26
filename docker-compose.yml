@@ -1,0 +1,21 @@
+services:
+  gex-chart-terminal:
+    build: .
+    container_name: gex-chart-terminal
+    restart: unless-stopped
+    ports:
+      - "8012:8012"
+    environment:
+      - PORT=8012
+      - TQ_USER=${TQ_USER}
+      - TQ_PASS=${TQ_PASS}
+      - TQ_PROXY_URL=${TQ_PROXY_URL}
+      - TQ_PROXY_SCHEME=${TQ_PROXY_SCHEME}
+      - TQ_PROXY_HOST=${TQ_PROXY_HOST}
+      - TQ_PROXY_PORT=${TQ_PROXY_PORT}
+      - TQ_PROXY_USERNAME=${TQ_PROXY_USERNAME}
+      - TQ_PROXY_PASSWORD=${TQ_PROXY_PASSWORD}
+      - APP_PASSWORD=${APP_PASSWORD}
+      - APP_TRUSTED_IPS=${APP_TRUSTED_IPS}
+    volumes:
+      - ./data:/app/data

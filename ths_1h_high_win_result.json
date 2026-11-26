@@ -1,0 +1,2126 @@
+{
+  "tested": 540,
+  "eligible": 69,
+  "top": [
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 52,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 18,
+        "er": 0.22,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 489,
+        "win_rate": 53.37,
+        "expectancy_atr": 0.0321,
+        "profit_factor": 1.068
+      },
+      "validation": {
+        "trades": 358,
+        "win_rate": 55.31,
+        "expectancy_atr": 0.0669,
+        "profit_factor": 1.146
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 43,
+          "win_rate": 58.14,
+          "expectancy_atr": 0.1375,
+          "profit_factor": 1.327
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 40,
+          "win_rate": 65.0,
+          "expectancy_atr": 0.2279,
+          "profit_factor": 1.626
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 54,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 18,
+        "er": 0.22,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 489,
+        "win_rate": 53.37,
+        "expectancy_atr": 0.0321,
+        "profit_factor": 1.068
+      },
+      "validation": {
+        "trades": 358,
+        "win_rate": 55.31,
+        "expectancy_atr": 0.0669,
+        "profit_factor": 1.146
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 43,
+          "win_rate": 58.14,
+          "expectancy_atr": 0.1375,
+          "profit_factor": 1.327
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 40,
+          "win_rate": 65.0,
+          "expectancy_atr": 0.2279,
+          "profit_factor": 1.626
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 56,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 18,
+        "er": 0.22,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 489,
+        "win_rate": 53.37,
+        "expectancy_atr": 0.0321,
+        "profit_factor": 1.068
+      },
+      "validation": {
+        "trades": 358,
+        "win_rate": 55.31,
+        "expectancy_atr": 0.0669,
+        "profit_factor": 1.146
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 43,
+          "win_rate": 58.14,
+          "expectancy_atr": 0.1375,
+          "profit_factor": 1.327
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 40,
+          "win_rate": 65.0,
+          "expectancy_atr": 0.2279,
+          "profit_factor": 1.626
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 52,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 18,
+        "er": 0.28,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 468,
+        "win_rate": 53.63,
+        "expectancy_atr": 0.0362,
+        "profit_factor": 1.077
+      },
+      "validation": {
+        "trades": 344,
+        "win_rate": 55.23,
+        "expectancy_atr": 0.0628,
+        "profit_factor": 1.137
+      },
+      "stable_symbols": 7,
+      "by_symbol": {
+        "rb": {
+          "trades": 24,
+          "win_rate": 54.17,
+          "expectancy_atr": 0.0202,
+          "profit_factor": 1.042
+        },
+        "MA": {
+          "trades": 41,
+          "win_rate": 60.98,
+          "expectancy_atr": 0.1652,
+          "profit_factor": 1.407
+        },
+        "FG": {
+          "trades": 42,
+          "win_rate": 59.52,
+          "expectancy_atr": 0.1656,
+          "profit_factor": 1.408
+        },
+        "SA": {
+          "trades": 28,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "CF": {
+          "trades": 38,
+          "win_rate": 65.79,
+          "expectancy_atr": 0.242,
+          "profit_factor": 1.68
+        },
+        "SR": {
+          "trades": 42,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.0221,
+          "profit_factor": 0.956
+        },
+        "l": {
+          "trades": 20,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "pp": {
+          "trades": 18,
+          "win_rate": 61.11,
+          "expectancy_atr": 0.1822,
+          "profit_factor": 1.451
+        },
+        "v": {
+          "trades": 14,
+          "win_rate": 57.14,
+          "expectancy_atr": 0.1029,
+          "profit_factor": 1.231
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 42,
+          "win_rate": 54.76,
+          "expectancy_atr": 0.0652,
+          "profit_factor": 1.142
+        },
+        "ru": {
+          "trades": 16,
+          "win_rate": 37.5,
+          "expectancy_atr": -0.29,
+          "profit_factor": 0.554
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 54,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 18,
+        "er": 0.28,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 468,
+        "win_rate": 53.63,
+        "expectancy_atr": 0.0362,
+        "profit_factor": 1.077
+      },
+      "validation": {
+        "trades": 344,
+        "win_rate": 55.23,
+        "expectancy_atr": 0.0628,
+        "profit_factor": 1.137
+      },
+      "stable_symbols": 7,
+      "by_symbol": {
+        "rb": {
+          "trades": 24,
+          "win_rate": 54.17,
+          "expectancy_atr": 0.0202,
+          "profit_factor": 1.042
+        },
+        "MA": {
+          "trades": 41,
+          "win_rate": 60.98,
+          "expectancy_atr": 0.1652,
+          "profit_factor": 1.407
+        },
+        "FG": {
+          "trades": 42,
+          "win_rate": 59.52,
+          "expectancy_atr": 0.1656,
+          "profit_factor": 1.408
+        },
+        "SA": {
+          "trades": 28,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "CF": {
+          "trades": 38,
+          "win_rate": 65.79,
+          "expectancy_atr": 0.242,
+          "profit_factor": 1.68
+        },
+        "SR": {
+          "trades": 42,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.0221,
+          "profit_factor": 0.956
+        },
+        "l": {
+          "trades": 20,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "pp": {
+          "trades": 18,
+          "win_rate": 61.11,
+          "expectancy_atr": 0.1822,
+          "profit_factor": 1.451
+        },
+        "v": {
+          "trades": 14,
+          "win_rate": 57.14,
+          "expectancy_atr": 0.1029,
+          "profit_factor": 1.231
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 42,
+          "win_rate": 54.76,
+          "expectancy_atr": 0.0652,
+          "profit_factor": 1.142
+        },
+        "ru": {
+          "trades": 16,
+          "win_rate": 37.5,
+          "expectancy_atr": -0.29,
+          "profit_factor": 0.554
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 56,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 18,
+        "er": 0.28,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 468,
+        "win_rate": 53.63,
+        "expectancy_atr": 0.0362,
+        "profit_factor": 1.077
+      },
+      "validation": {
+        "trades": 344,
+        "win_rate": 55.23,
+        "expectancy_atr": 0.0628,
+        "profit_factor": 1.137
+      },
+      "stable_symbols": 7,
+      "by_symbol": {
+        "rb": {
+          "trades": 24,
+          "win_rate": 54.17,
+          "expectancy_atr": 0.0202,
+          "profit_factor": 1.042
+        },
+        "MA": {
+          "trades": 41,
+          "win_rate": 60.98,
+          "expectancy_atr": 0.1652,
+          "profit_factor": 1.407
+        },
+        "FG": {
+          "trades": 42,
+          "win_rate": 59.52,
+          "expectancy_atr": 0.1656,
+          "profit_factor": 1.408
+        },
+        "SA": {
+          "trades": 28,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "CF": {
+          "trades": 38,
+          "win_rate": 65.79,
+          "expectancy_atr": 0.242,
+          "profit_factor": 1.68
+        },
+        "SR": {
+          "trades": 42,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.0221,
+          "profit_factor": 0.956
+        },
+        "l": {
+          "trades": 20,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "pp": {
+          "trades": 18,
+          "win_rate": 61.11,
+          "expectancy_atr": 0.1822,
+          "profit_factor": 1.451
+        },
+        "v": {
+          "trades": 14,
+          "win_rate": 57.14,
+          "expectancy_atr": 0.1029,
+          "profit_factor": 1.231
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 42,
+          "win_rate": 54.76,
+          "expectancy_atr": 0.0652,
+          "profit_factor": 1.142
+        },
+        "ru": {
+          "trades": 16,
+          "win_rate": 37.5,
+          "expectancy_atr": -0.29,
+          "profit_factor": 0.554
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 52,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 14,
+        "er": 0.22,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 489,
+        "win_rate": 53.17,
+        "expectancy_atr": 0.0281,
+        "profit_factor": 1.059
+      },
+      "validation": {
+        "trades": 359,
+        "win_rate": 55.15,
+        "expectancy_atr": 0.0662,
+        "profit_factor": 1.145
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 43,
+          "win_rate": 58.14,
+          "expectancy_atr": 0.1375,
+          "profit_factor": 1.327
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 41,
+          "win_rate": 63.41,
+          "expectancy_atr": 0.2181,
+          "profit_factor": 1.607
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 54,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 14,
+        "er": 0.22,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 489,
+        "win_rate": 53.17,
+        "expectancy_atr": 0.0281,
+        "profit_factor": 1.059
+      },
+      "validation": {
+        "trades": 359,
+        "win_rate": 55.15,
+        "expectancy_atr": 0.0662,
+        "profit_factor": 1.145
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 43,
+          "win_rate": 58.14,
+          "expectancy_atr": 0.1375,
+          "profit_factor": 1.327
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 41,
+          "win_rate": 63.41,
+          "expectancy_atr": 0.2181,
+          "profit_factor": 1.607
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 56,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 14,
+        "er": 0.22,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 489,
+        "win_rate": 53.17,
+        "expectancy_atr": 0.0281,
+        "profit_factor": 1.059
+      },
+      "validation": {
+        "trades": 359,
+        "win_rate": 55.15,
+        "expectancy_atr": 0.0662,
+        "profit_factor": 1.145
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 43,
+          "win_rate": 58.14,
+          "expectancy_atr": 0.1375,
+          "profit_factor": 1.327
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 41,
+          "win_rate": 63.41,
+          "expectancy_atr": 0.2181,
+          "profit_factor": 1.607
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 52,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 18,
+        "er": 0.18,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 496,
+        "win_rate": 53.63,
+        "expectancy_atr": 0.0372,
+        "profit_factor": 1.079
+      },
+      "validation": {
+        "trades": 359,
+        "win_rate": 55.15,
+        "expectancy_atr": 0.0638,
+        "profit_factor": 1.139
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1108,
+          "profit_factor": 1.255
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 40,
+          "win_rate": 65.0,
+          "expectancy_atr": 0.2279,
+          "profit_factor": 1.626
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 54,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 18,
+        "er": 0.18,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 496,
+        "win_rate": 53.63,
+        "expectancy_atr": 0.0372,
+        "profit_factor": 1.079
+      },
+      "validation": {
+        "trades": 359,
+        "win_rate": 55.15,
+        "expectancy_atr": 0.0638,
+        "profit_factor": 1.139
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1108,
+          "profit_factor": 1.255
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 40,
+          "win_rate": 65.0,
+          "expectancy_atr": 0.2279,
+          "profit_factor": 1.626
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 56,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 18,
+        "er": 0.18,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 496,
+        "win_rate": 53.63,
+        "expectancy_atr": 0.0372,
+        "profit_factor": 1.079
+      },
+      "validation": {
+        "trades": 359,
+        "win_rate": 55.15,
+        "expectancy_atr": 0.0638,
+        "profit_factor": 1.139
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1108,
+          "profit_factor": 1.255
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 40,
+          "win_rate": 65.0,
+          "expectancy_atr": 0.2279,
+          "profit_factor": 1.626
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 52,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 14,
+        "er": 0.28,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 468,
+        "win_rate": 53.42,
+        "expectancy_atr": 0.0319,
+        "profit_factor": 1.068
+      },
+      "validation": {
+        "trades": 345,
+        "win_rate": 55.07,
+        "expectancy_atr": 0.0622,
+        "profit_factor": 1.135
+      },
+      "stable_symbols": 7,
+      "by_symbol": {
+        "rb": {
+          "trades": 24,
+          "win_rate": 54.17,
+          "expectancy_atr": 0.0202,
+          "profit_factor": 1.042
+        },
+        "MA": {
+          "trades": 41,
+          "win_rate": 60.98,
+          "expectancy_atr": 0.1652,
+          "profit_factor": 1.407
+        },
+        "FG": {
+          "trades": 42,
+          "win_rate": 59.52,
+          "expectancy_atr": 0.1656,
+          "profit_factor": 1.408
+        },
+        "SA": {
+          "trades": 28,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "CF": {
+          "trades": 39,
+          "win_rate": 64.1,
+          "expectancy_atr": 0.2313,
+          "profit_factor": 1.659
+        },
+        "SR": {
+          "trades": 42,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.0221,
+          "profit_factor": 0.956
+        },
+        "l": {
+          "trades": 20,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "pp": {
+          "trades": 18,
+          "win_rate": 61.11,
+          "expectancy_atr": 0.1822,
+          "profit_factor": 1.451
+        },
+        "v": {
+          "trades": 14,
+          "win_rate": 57.14,
+          "expectancy_atr": 0.1029,
+          "profit_factor": 1.231
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 42,
+          "win_rate": 54.76,
+          "expectancy_atr": 0.0652,
+          "profit_factor": 1.142
+        },
+        "ru": {
+          "trades": 16,
+          "win_rate": 37.5,
+          "expectancy_atr": -0.29,
+          "profit_factor": 0.554
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 54,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 14,
+        "er": 0.28,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 468,
+        "win_rate": 53.42,
+        "expectancy_atr": 0.0319,
+        "profit_factor": 1.068
+      },
+      "validation": {
+        "trades": 345,
+        "win_rate": 55.07,
+        "expectancy_atr": 0.0622,
+        "profit_factor": 1.135
+      },
+      "stable_symbols": 7,
+      "by_symbol": {
+        "rb": {
+          "trades": 24,
+          "win_rate": 54.17,
+          "expectancy_atr": 0.0202,
+          "profit_factor": 1.042
+        },
+        "MA": {
+          "trades": 41,
+          "win_rate": 60.98,
+          "expectancy_atr": 0.1652,
+          "profit_factor": 1.407
+        },
+        "FG": {
+          "trades": 42,
+          "win_rate": 59.52,
+          "expectancy_atr": 0.1656,
+          "profit_factor": 1.408
+        },
+        "SA": {
+          "trades": 28,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "CF": {
+          "trades": 39,
+          "win_rate": 64.1,
+          "expectancy_atr": 0.2313,
+          "profit_factor": 1.659
+        },
+        "SR": {
+          "trades": 42,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.0221,
+          "profit_factor": 0.956
+        },
+        "l": {
+          "trades": 20,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "pp": {
+          "trades": 18,
+          "win_rate": 61.11,
+          "expectancy_atr": 0.1822,
+          "profit_factor": 1.451
+        },
+        "v": {
+          "trades": 14,
+          "win_rate": 57.14,
+          "expectancy_atr": 0.1029,
+          "profit_factor": 1.231
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 42,
+          "win_rate": 54.76,
+          "expectancy_atr": 0.0652,
+          "profit_factor": 1.142
+        },
+        "ru": {
+          "trades": 16,
+          "win_rate": 37.5,
+          "expectancy_atr": -0.29,
+          "profit_factor": 0.554
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 56,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 14,
+        "er": 0.28,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 468,
+        "win_rate": 53.42,
+        "expectancy_atr": 0.0319,
+        "profit_factor": 1.068
+      },
+      "validation": {
+        "trades": 345,
+        "win_rate": 55.07,
+        "expectancy_atr": 0.0622,
+        "profit_factor": 1.135
+      },
+      "stable_symbols": 7,
+      "by_symbol": {
+        "rb": {
+          "trades": 24,
+          "win_rate": 54.17,
+          "expectancy_atr": 0.0202,
+          "profit_factor": 1.042
+        },
+        "MA": {
+          "trades": 41,
+          "win_rate": 60.98,
+          "expectancy_atr": 0.1652,
+          "profit_factor": 1.407
+        },
+        "FG": {
+          "trades": 42,
+          "win_rate": 59.52,
+          "expectancy_atr": 0.1656,
+          "profit_factor": 1.408
+        },
+        "SA": {
+          "trades": 28,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "CF": {
+          "trades": 39,
+          "win_rate": 64.1,
+          "expectancy_atr": 0.2313,
+          "profit_factor": 1.659
+        },
+        "SR": {
+          "trades": 42,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.0221,
+          "profit_factor": 0.956
+        },
+        "l": {
+          "trades": 20,
+          "win_rate": 50.0,
+          "expectancy_atr": -0.04,
+          "profit_factor": 0.923
+        },
+        "pp": {
+          "trades": 18,
+          "win_rate": 61.11,
+          "expectancy_atr": 0.1822,
+          "profit_factor": 1.451
+        },
+        "v": {
+          "trades": 14,
+          "win_rate": 57.14,
+          "expectancy_atr": 0.1029,
+          "profit_factor": 1.231
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 42,
+          "win_rate": 54.76,
+          "expectancy_atr": 0.0652,
+          "profit_factor": 1.142
+        },
+        "ru": {
+          "trades": 16,
+          "win_rate": 37.5,
+          "expectancy_atr": -0.29,
+          "profit_factor": 0.554
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 52,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 14,
+        "er": 0.18,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 496,
+        "win_rate": 53.43,
+        "expectancy_atr": 0.0331,
+        "profit_factor": 1.07
+      },
+      "validation": {
+        "trades": 360,
+        "win_rate": 55.0,
+        "expectancy_atr": 0.0631,
+        "profit_factor": 1.138
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1108,
+          "profit_factor": 1.255
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 41,
+          "win_rate": 63.41,
+          "expectancy_atr": 0.2181,
+          "profit_factor": 1.607
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 54,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 14,
+        "er": 0.18,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 496,
+        "win_rate": 53.43,
+        "expectancy_atr": 0.0331,
+        "profit_factor": 1.07
+      },
+      "validation": {
+        "trades": 360,
+        "win_rate": 55.0,
+        "expectancy_atr": 0.0631,
+        "profit_factor": 1.138
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1108,
+          "profit_factor": 1.255
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 41,
+          "win_rate": 63.41,
+          "expectancy_atr": 0.2181,
+          "profit_factor": 1.607
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 56,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 14,
+        "er": 0.18,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 496,
+        "win_rate": 53.43,
+        "expectancy_atr": 0.0331,
+        "profit_factor": 1.07
+      },
+      "validation": {
+        "trades": 360,
+        "win_rate": 55.0,
+        "expectancy_atr": 0.0631,
+        "profit_factor": 1.138
+      },
+      "stable_symbols": 8,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 43,
+          "win_rate": 60.47,
+          "expectancy_atr": 0.1556,
+          "profit_factor": 1.378
+        },
+        "FG": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1108,
+          "profit_factor": 1.255
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 41,
+          "win_rate": 63.41,
+          "expectancy_atr": 0.2181,
+          "profit_factor": 1.607
+        },
+        "SR": {
+          "trades": 43,
+          "win_rate": 51.16,
+          "expectancy_atr": 0.0008,
+          "profit_factor": 1.002
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 17,
+          "win_rate": 41.18,
+          "expectancy_atr": -0.2165,
+          "profit_factor": 0.646
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 52,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 22,
+        "er": 0.22,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 479,
+        "win_rate": 53.65,
+        "expectancy_atr": 0.0366,
+        "profit_factor": 1.078
+      },
+      "validation": {
+        "trades": 353,
+        "win_rate": 54.39,
+        "expectancy_atr": 0.0486,
+        "profit_factor": 1.104
+      },
+      "stable_symbols": 7,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 42,
+          "win_rate": 57.14,
+          "expectancy_atr": 0.0889,
+          "profit_factor": 1.199
+        },
+        "FG": {
+          "trades": 42,
+          "win_rate": 59.52,
+          "expectancy_atr": 0.1656,
+          "profit_factor": 1.408
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 39,
+          "win_rate": 64.1,
+          "expectancy_atr": 0.2091,
+          "profit_factor": 1.56
+        },
+        "SR": {
+          "trades": 42,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0697,
+          "profit_factor": 0.868
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 16,
+          "win_rate": 37.5,
+          "expectancy_atr": -0.29,
+          "profit_factor": 0.554
+        }
+      }
+    },
+    {
+      "params": {
+        "ema_fast": 8,
+        "ema_mid": 21,
+        "ema_slow": 55,
+        "smooth_fast": 5,
+        "smooth_slow": 13,
+        "oi_reduce": 0.4,
+        "rsi_long": 54,
+        "stop_atr": 1.0,
+        "target_atr": 1.0,
+        "hold": 8,
+        "cost_atr": 0.04,
+        "enter": 30,
+        "confirm": 22,
+        "er": 0.22,
+        "vol_min": 1.0
+      },
+      "train": {
+        "trades": 479,
+        "win_rate": 53.65,
+        "expectancy_atr": 0.0366,
+        "profit_factor": 1.078
+      },
+      "validation": {
+        "trades": 353,
+        "win_rate": 54.39,
+        "expectancy_atr": 0.0486,
+        "profit_factor": 1.104
+      },
+      "stable_symbols": 7,
+      "by_symbol": {
+        "rb": {
+          "trades": 23,
+          "win_rate": 56.52,
+          "expectancy_atr": 0.0663,
+          "profit_factor": 1.147
+        },
+        "MA": {
+          "trades": 42,
+          "win_rate": 57.14,
+          "expectancy_atr": 0.0889,
+          "profit_factor": 1.199
+        },
+        "FG": {
+          "trades": 42,
+          "win_rate": 59.52,
+          "expectancy_atr": 0.1656,
+          "profit_factor": 1.408
+        },
+        "SA": {
+          "trades": 31,
+          "win_rate": 48.39,
+          "expectancy_atr": -0.0723,
+          "profit_factor": 0.865
+        },
+        "CF": {
+          "trades": 39,
+          "win_rate": 64.1,
+          "expectancy_atr": 0.2091,
+          "profit_factor": 1.56
+        },
+        "SR": {
+          "trades": 42,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0697,
+          "profit_factor": 0.868
+        },
+        "l": {
+          "trades": 21,
+          "win_rate": 47.62,
+          "expectancy_atr": -0.0876,
+          "profit_factor": 0.839
+        },
+        "pp": {
+          "trades": 19,
+          "win_rate": 57.89,
+          "expectancy_atr": 0.1179,
+          "profit_factor": 1.269
+        },
+        "v": {
+          "trades": 15,
+          "win_rate": 60.0,
+          "expectancy_atr": 0.2188,
+          "profit_factor": 1.613
+        },
+        "eg": {
+          "trades": 19,
+          "win_rate": 47.37,
+          "expectancy_atr": -0.0926,
+          "profit_factor": 0.831
+        },
+        "bu": {
+          "trades": 44,
+          "win_rate": 56.82,
+          "expectancy_atr": 0.1059,
+          "profit_factor": 1.241
+        },
+        "ru": {
+          "trades": 16,
+          "win_rate": 37.5,
+          "expectancy_atr": -0.29,
+          "profit_factor": 0.554
+        }
+      }
+    }
+  ]
+}

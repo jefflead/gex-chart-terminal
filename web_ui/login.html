@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>登录 - GEX Chart Terminal</title>
+    <style>
+      :root {
+        --bg: #0b1020;
+        --panel: rgba(255, 255, 255, 0.06);
+        --fg: rgba(255, 255, 255, 0.92);
+        --muted: rgba(255, 255, 255, 0.62);
+        --bad: rgba(234, 57, 67, 0.92);
+        --btn: rgba(255, 255, 255, 0.12);
+        --border: rgba(255, 255, 255, 0.10);
+      }
+      html, body {
+        height: 100%;
+        margin: 0;
+        background: radial-gradient(1200px 600px at 20% 0%, rgba(65, 105, 225, 0.18), transparent 60%),
+          radial-gradient(900px 500px at 80% 10%, rgba(234, 57, 67, 0.14), transparent 62%),
+          var(--bg);
+        color: var(--fg);
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+      }
+      .wrap {
+        max-width: 520px;
+        margin: 0 auto;
+        padding: 34px 14px;
+      }
+      .card {
+        border: 1px solid var(--border);
+        background: linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.04));
+        border-radius: 12px;
+        padding: 16px;
+        backdrop-filter: blur(10px);
+      }
+      h1 {
+        margin: 0 0 12px;
+        font-size: 18px;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 12px;
+        margin-bottom: 10px;
+      }
+      input {
+        width: 100%;
+        box-sizing: border-box;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid var(--border);
+        color: var(--fg);
+        padding: 10px 10px;
+        border-radius: 10px;
+        outline: none;
+      }
+      button {
+        width: 100%;
+        margin-top: 10px;
+        background: rgba(41, 98, 255, 0.22);
+        border: 1px solid rgba(41, 98, 255, 0.45);
+        color: var(--fg);
+        padding: 10px 12px;
+        border-radius: 10px;
+        cursor: pointer;
+      }
+      .err {
+        margin-top: 10px;
+        padding: 10px 12px;
+        color: rgba(255, 255, 255, 0.92);
+        background: rgba(234, 57, 67, 0.16);
+        border-top: 1px solid rgba(234, 57, 67, 0.35);
+        border-radius: 10px;
+        display: none;
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="card">
+        <h1>登录</h1>
+        <div class="muted">请输入访问密码</div>
+        <input id="password" type="password" placeholder="Password" />
+        <button id="btn">登录</button>
+        <div id="err" class="err"></div>
+      </div>
+    </div>
+    <script>
+      const showErr = (msg) => {
+        const el = document.getElementById("err");
+        if (!msg) { el.style.display = "none"; el.textContent = ""; return; }
+        el.style.display = "block";
+        el.textContent = String(msg);
+      };
+      const login = async () => {
+        showErr("");
+        const pwd = String(document.getElementById("password").value || "");
+        if (!pwd) { showErr("请输入密码"); return; }
+        const r = await fetch("/api/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ password: pwd }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!j || j.ok !== true) {
+          showErr(j && j.error ? j.error : "登录失败");
+          return;
+        }
+        location.href = "/";
+      };
+      document.getElementById("btn").addEventListener("click", login);
+      document.getElementById("password").addEventListener("keydown", (e) => {
+        if (e && e.key === "Enter") login();
+      });
+    </script>
+  </body>
+</html>
