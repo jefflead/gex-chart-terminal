@@ -925,6 +925,8 @@
       .subchart-wrap { background: #131722; }
       .right-sidebar {
         min-width: 0;
+        min-height: 0;
+        height: 100%;
         display: flex;
         flex-direction: column;
         border-left: 1px solid var(--border);
@@ -933,8 +935,8 @@
       }
       .wrap.sidebar-collapsed .right-sidebar { visibility: hidden; }
       .sidebar-header {
-        height: 39px;
         flex: 0 0 39px;
+        height: 39px;
         padding: 0 12px;
         display: flex;
         align-items: center;
@@ -971,28 +973,32 @@
       }
       .sidebar-pane {
         display: none;
-        min-height: 0;
         flex: 1 1 auto;
+        min-height: 0;
         overflow: auto;
+        box-sizing: border-box;
         scrollbar-color: #4a5060 transparent;
         scrollbar-width: thin;
       }
+      #workbenchWatchlist { flex: 1 1 auto; min-height: 0; }
+      .watchlist-head { flex: 0 0 auto; }
       .sidebar-pane::-webkit-scrollbar,
       .topbar-adv::-webkit-scrollbar { width: 8px; height: 8px; }
       .sidebar-pane::-webkit-scrollbar-thumb,
       .topbar-adv::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 8px; background: #4a5060; background-clip: padding-box; }
       .sidebar-pane::-webkit-scrollbar-track,
       .topbar-adv::-webkit-scrollbar-track { background: transparent; }
-      .sidebar-pane.is-active { display: block; }
+      .sidebar-pane.is-active { display: flex; flex-direction: column; }
+      #sidebarGex.sidebar-pane.is-active { display: block; }
       .watchlist-head,
       .watchlist-row {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 70px;
+        grid-template-columns: minmax(0, 1fr) 42px 70px;
         align-items: center;
         column-gap: 8px;
       }
       .watchlist-row[data-mode="favorite"] {
-        grid-template-columns: minmax(0, 1fr) 70px 18px;
+        grid-template-columns: minmax(0, 1fr) 42px 70px 18px;
       }
       .watchlist-head {
         height: 30px;
@@ -1030,6 +1036,55 @@
         white-space: nowrap;
       }
       .watchlist-type { color: var(--muted); font-size: 10px; text-align: right; }
+      .watchlist-score {
+        justify-self: end;
+        min-width: 34px;
+        padding: 1px 4px;
+        border-radius: 4px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 700;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+        background: rgba(255,255,255,0.06);
+      }
+      .watchlist-score.is-bull { color: #16c784; background: rgba(22,199,132,0.14); }
+      .watchlist-score.is-bear { color: #ea3943; background: rgba(234,57,67,0.14); }
+      .watchlist-score.is-pending { min-width: 46px; font-weight: 500; opacity: 0.72; }
+      .sixdim-report { padding: 4px 12px 16px; border-top: 1px solid rgba(42,46,57,0.72); }
+      .sixdim-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 12px 0 8px;
+      }
+      .sixdim-title { color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+      .sixdim-total {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 15px;
+        font-weight: 700;
+        color: #d1d4dc;
+      }
+      .sixdim-total.is-bull { color: #16c784; }
+      .sixdim-total.is-bear { color: #ea3943; }
+      .sixdim-sub { color: var(--muted); font-size: 10px; }
+      .sixdim-dims { display: grid; gap: 2px; margin: 6px 0 8px; }
+      .sixdim-dim { padding: 6px 0; border-bottom: 1px solid rgba(42,46,57,0.55); }
+      .sixdim-dim-hd { display: grid; grid-template-columns: 34px minmax(0, 1fr) 42px; align-items: center; gap: 8px; }
+      .sixdim-dim-label { color: #d1d4dc; font-size: 11px; font-weight: 650; }
+      .sixdim-dim-tag { font-size: 10px; font-weight: 700; text-align: right; color: var(--muted); }
+      .sixdim-dim.is-bull .sixdim-dim-tag { color: #16c784; }
+      .sixdim-dim.is-bear .sixdim-dim-tag { color: #ea3943; }
+      .sixdim-dim.is-missing { opacity: 0.5; }
+      .sixdim-bar { position: relative; height: 4px; margin-top: 5px; background: #2a2e39; overflow: hidden; }
+      .sixdim-bar-center { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(255,255,255,0.22); }
+      .sixdim-bar-fill { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; background: var(--muted); transition: 160ms ease; }
+      .sixdim-dim.is-bull .sixdim-bar-fill { background: #16c784; }
+      .sixdim-dim.is-bear .sixdim-bar-fill { background: #ea3943; }
+      .sixdim-bar-fill.is-negative { right: 50%; left: auto; }
+      .sixdim-dim-desc { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.4; }
       .watchlist-remove {
         display: inline-grid;
         place-items: center;
@@ -1402,7 +1457,7 @@
           <div class="charts two-subcharts">
             <div id="priceChart" style="position: relative;"><div class="tv-lightweight-charts" style="overflow: hidden; direction: ltr; width: 1890px; height: 596px; user-select: none; -webkit-tap-highlight-color: transparent;"><table cellspacing="0" style="height: 596px; width: 1890px;"><tr><td style="padding: 0px;"></td><td style="padding: 0px; position: relative; width: 1822px; height: 568px;"><div style="width: 100%; height: 100%; position: relative; overflow: hidden;"><canvas width="1822" height="568" style="width: 1822px; height: 568px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="1822" height="568" style="width: 1822px; height: 568px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div><style>a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}</style><a href="https://www.tradingview.com/?utm_medium=lwc-link&amp;utm_campaign=lwc-chart&amp;utm_source=localhost/" title="Charting by TradingView" id="tv-attr-logo" target="_blank" data-dark=""><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 35 19" width="35" height="19" fill="none"><g fill-rule="evenodd" clip-path="url(#a)" clip-rule="evenodd"><path fill="var(--stroke)" d="M2 0H0v10h6v9h21.4l.5-1.3 6-15 1-2.7H23.7l-.5 1.3-.2.6a5 5 0 0 0-7-.9V0H2Zm20 17h4l5.2-13 .8-2h-7l-1 2.5-.2.5-1.5 3.8-.3.7V17Zm-.8-10a3 3 0 0 0 .7-2.7A3 3 0 1 0 16.8 7h4.4ZM14 7V2H2v6h6v9h4V7h2Z"></path><path fill="var(--fill)" d="M14 2H2v6h6v9h6V2Zm12 15h-7l6-15h7l-6 15Zm-7-9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></g><defs><clippath id="a"><path fill="var(--stroke)" d="M0 0h35v19H0z"></path></clippath></defs></svg></a></td><td style="padding: 0px;"><div style="height: 568px; overflow: hidden; width: 68px; left: 0px; position: relative; cursor: default;"><canvas width="68" height="568" style="width: 68px; height: 568px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="68" height="568" style="width: 68px; height: 568px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div></td></tr><tr><td style="padding: 0px;"></td><td style="height: 28px; padding: 0px; width: 1822px; cursor: default;"><div style="width: 100%; height: 100%; position: relative; overflow: hidden;"><canvas width="1822" height="28" style="width: 1822px; height: 28px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="1822" height="28" style="width: 1822px; height: 28px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div></td><td style="padding: 0px;"><div style="width: 68px; height: 28px; overflow: hidden;"><canvas width="68" height="28" style="width: 68px; height: 28px;"></canvas></div></td></tr></table></div><div id="ch_price_vp_overlay" style="position: absolute; inset: 0px; pointer-events: none; z-index: 18;"><canvas width="1890" height="596" style="width: 100%; height: 100%;"></canvas></div></div>
             <div class="subchart-wrap oi-pane">
-              <div class="subchart-title" id="oiChartTitle" title="PTT CVD/OI 连续线与平值隐含波动率">PTT CVD/OI · 平值隐波</div>
+              <div class="subchart-title" id="oiChartTitle" title="PTT CVD/OI 连续线">PTT CVD/OI</div>
               <div id="oiChart"><div class="tv-lightweight-charts" style="overflow: hidden; direction: ltr; width: 1890px; height: 166px; user-select: none; -webkit-tap-highlight-color: transparent;"><table cellspacing="0" style="height: 166px; width: 1890px;"><tr><td style="padding: 0px;"></td><td style="padding: 0px; position: relative; width: 1822px; height: 166px;"><div style="width: 100%; height: 100%; position: relative; overflow: hidden;"><canvas width="1822" height="166" style="width: 1822px; height: 166px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="1822" height="166" style="width: 1822px; height: 166px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div><style>a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}</style><a href="https://www.tradingview.com/?utm_medium=lwc-link&amp;utm_campaign=lwc-chart&amp;utm_source=localhost/" title="Charting by TradingView" id="tv-attr-logo" target="_blank" data-dark=""><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 35 19" width="35" height="19" fill="none"><g fill-rule="evenodd" clip-path="url(#a)" clip-rule="evenodd"><path fill="var(--stroke)" d="M2 0H0v10h6v9h21.4l.5-1.3 6-15 1-2.7H23.7l-.5 1.3-.2.6a5 5 0 0 0-7-.9V0H2Zm20 17h4l5.2-13 .8-2h-7l-1 2.5-.2.5-1.5 3.8-.3.7V17Zm-.8-10a3 3 0 0 0 .7-2.7A3 3 0 1 0 16.8 7h4.4ZM14 7V2H2v6h6v9h4V7h2Z"></path><path fill="var(--fill)" d="M14 2H2v6h6v9h6V2Zm12 15h-7l6-15h7l-6 15Zm-7-9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></g><defs><clippath id="a"><path fill="var(--stroke)" d="M0 0h35v19H0z"></path></clippath></defs></svg></a></td><td style="padding: 0px;"><div style="height: 166px; overflow: hidden; width: 68px; left: 0px; position: relative;"><canvas width="68" height="166" style="width: 68px; height: 166px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="68" height="166" style="width: 68px; height: 166px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div></td></tr><tr style="display: none;"><td style="padding: 0px;"></td><td style="height: 25px; padding: 0px;"><div style="width: 100%; height: 100%; position: relative; overflow: hidden;"><canvas style="width: 16px; height: 16px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas style="width: 16px; height: 16px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div></td><td style="padding: 0px;"><div style="width: 25px; height: 100%; overflow: hidden;"><canvas style="width: 16px; height: 16px;"></canvas></div></td></tr></table></div></div>
             </div>
           </div>
@@ -1427,7 +1482,7 @@
           <div class="charts compare-charts two-subcharts">
             <div id="comparePriceChart"></div>
             <div class="subchart-wrap oi-pane">
-              <div class="subchart-title" id="compareOiChartTitle" title="PTT CVD/OI 连续线与平值隐含波动率">PTT CVD/OI · 平值隐波</div>
+              <div class="subchart-title" id="compareOiChartTitle" title="PTT CVD/OI 连续线">PTT CVD/OI</div>
               <div id="compareOiChart"></div>
             </div>
           </div>
@@ -1445,7 +1500,7 @@
             <button class="sidebar-tab" type="button" role="tab" aria-selected="false" data-sidebar-tab="gex">GEX</button>
           </div>
           <div id="sidebarWatchlist" class="sidebar-pane is-active" role="tabpanel">
-            <div class="watchlist-head"><span>合约</span><span>分组</span></div>
+            <div class="watchlist-head"><span>合约</span><span title="六维评分">评分</span><span>分组</span></div>
             <div id="workbenchWatchlist"></div>
           </div>
           <div id="sidebarGex" class="sidebar-pane" role="tabpanel">
@@ -1462,6 +1517,14 @@
               <div class="gex-metric"><span class="gex-metric-label">Net Flip</span><span id="sidebarNetFlip" class="gex-metric-value">--</span></div>
               <div class="gex-metric"><span class="gex-metric-label">现货价格</span><span id="sidebarSpot" class="gex-metric-value">--</span></div>
               <div class="gex-metric"><span class="gex-metric-label">估算净 GEX</span><span id="sidebarNetGex" class="gex-metric-value">--</span></div>
+            </div>
+            <div class="sixdim-report" id="sixdimReport">
+              <div class="sixdim-head">
+                <span class="sixdim-title">六维评分</span>
+                <span class="sixdim-total" id="sixdimTotal">--</span>
+              </div>
+              <div class="sixdim-sub" id="sixdimSub">等待评分数据</div>
+              <div class="sixdim-dims" id="sixdimDims"></div>
             </div>
           </div>
         </aside>
@@ -1728,45 +1791,27 @@
       const lowerPaneIvKey = (div) => div && div.id === "compareOiChart"
         ? `${String(compareLastResolvedSymbol || compareLastRequestedSymbol).trim().toUpperCase()}|${String(compareLastInterval).trim().toLowerCase()}`
         : `${String(lastResolvedSymbol || lastRequestedSymbol).trim().toUpperCase()}|${String(lastInterval).trim().toLowerCase()}`;
-      const drawAtmIvOverlay = (chart, div, ivPoints = [], retry = 0) => {
-        if (!chart || !div) return;
-        const key = lowerPaneIvKey(div);
-        const supplied = Array.isArray(ivPoints) ? ivPoints : [];
-        if (supplied.length) div.__lowerIvState = { key, points: supplied.slice() };
-        const points = div.__lowerIvState && div.__lowerIvState.key === key && Array.isArray(div.__lowerIvState.points)
-          ? div.__lowerIvState.points
-          : [];
-        const w = Math.max(1, div.clientWidth), h = Math.max(1, div.clientHeight), dpr = window.devicePixelRatio || 1;
-        if (!points.length) return;
-        const visible = points.map((p) => ({ x: chart.timeScale().timeToCoordinate(Number(p && p.time)), value: Number(p && p.value) }))
-          .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.value));
-        if (!visible.length) { if (retry < 3) requestAnimationFrame(() => drawAtmIvOverlay(chart, div, points, retry + 1)); return; }
-        let canvas = div.querySelector(".atm-iv-overlay");
-        if (!canvas) { canvas = document.createElement("canvas"); canvas.className = "atm-iv-overlay"; canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6"; div.style.position = "relative"; div.appendChild(canvas); }
-        const pixelWidth = Math.floor(w * dpr), pixelHeight = Math.floor(h * dpr);
-        if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
-        if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
-        const ctx = canvas.getContext("2d");
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
-        const inView = visible.filter((p) => p.x >= 0 && p.x <= w);
-        const scalePoints = inView.length ? inView : visible;
-        let min = Infinity, max = -Infinity;
-        for (const p of scalePoints) { min = Math.min(min, p.value); max = Math.max(max, p.value); }
-        if (max <= min) { min -= 0.5; max += 0.5; }
-        const y = (value) => 10 + (max - value) / Math.max(1e-9, max - min) * Math.max(1, h - 20);
-        ctx.strokeStyle = "rgba(155,89,255,0.95)"; ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.lineJoin = "round";
-        ctx.beginPath();
-        let started = false;
-        for (const p of visible) { const py = y(p.value); if (!started) { ctx.moveTo(p.x, py); started = true; } else ctx.lineTo(p.x, py); }
-        if (started) ctx.stroke();
-        const crosshairX = div.id === "compareOiChart" ? __compareLowerCrosshairX : __mainLowerCrosshairX;
-        if (Number.isFinite(crosshairX)) {
-          ctx.strokeStyle = "rgba(170,176,190,0.78)"; ctx.lineWidth = 1; ctx.setLineDash([5, 5]);
-          ctx.beginPath(); ctx.moveTo(crosshairX, 0); ctx.lineTo(crosshairX, h); ctx.stroke(); ctx.setLineDash([]);
-        }
-      };
       const drawMacdDivergenceLines = (chart, series, div, md, crosshairTime = null, retry = 0) => {
-        if (!chart || !series || !div || !md) return;
+        if (!chart || !div || !md) {
+          // 副图暂时没有数据时也要让十字光标竖线能显示
+          if (div) {
+            const w = Math.max(1, div.clientWidth), h = Math.max(1, div.clientHeight);
+            let c = div.querySelector(".macd-divergence-overlay");
+            if (!c) { c = document.createElement("canvas"); c.className = "macd-divergence-overlay"; c.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:5"; div.style.position = "relative"; div.appendChild(c); }
+            const dpr = window.devicePixelRatio || 1;
+            c.width = Math.floor(w * dpr); c.height = Math.floor(h * dpr);
+            const ctx = c.getContext("2d");
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+            const xhairX = window.__xhairMirrorXByDiv ? window.__xhairMirrorXByDiv.get(div) : null;
+            if (Number.isFinite(xhairX) && xhairX >= 0 && xhairX <= w) {
+              ctx.strokeStyle = "rgba(170,176,190,0.72)"; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+              const px = Math.round(xhairX) + 0.5;
+              ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+              ctx.setLineDash([]);
+            }
+          }
+          return;
+        }
         const w = Math.max(1, div.clientWidth), h = Math.max(1, div.clientHeight);
         const cvdPoints = (Array.isArray(md.macd) ? md.macd : [])
           .map((point, index) => ({
@@ -1827,15 +1872,20 @@
           ctx.strokeStyle = p.color; ctx.setLineDash(p.dashed ? [4, 4] : []);
           ctx.beginPath(); ctx.moveTo(p.x1, p.y1); ctx.lineTo(p.x2, p.y2); ctx.stroke();
         }
+        // 主图十字光标的竖线延申到副图
+        const xhairX = window.__xhairMirrorXByDiv ? window.__xhairMirrorXByDiv.get(div) : null;
+        if (Number.isFinite(xhairX) && xhairX >= 0 && xhairX <= w) {
+          ctx.strokeStyle = "rgba(170,176,190,0.72)"; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+          const px = Math.round(xhairX) + 0.5;
+          ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+        }
         ctx.setLineDash([]);
       };
       const scheduleMainDivergenceDraw = () => {
         if (__mainDivergenceRaf) return;
         __mainDivergenceRaf = requestAnimationFrame(() => {
           __mainDivergenceRaf = 0;
-          const ivPoints = lastMacdData && Array.isArray(lastMacdData.iv) ? lastMacdData.iv : lastAtmIvFlow;
           const div = document.getElementById("oiChart");
-          drawAtmIvOverlay(priceChart, div, normalizeIndicatorData(buildIvLineData(ivPoints)));
           drawMacdDivergenceLines(priceChart, scoreCvdLine, div, lastMacdData, __mainLowerCrosshairTime);
         });
       };
@@ -1843,9 +1893,7 @@
         if (__compareDivergenceRaf) return;
         __compareDivergenceRaf = requestAnimationFrame(() => {
           __compareDivergenceRaf = 0;
-          const ivPoints = compareLastMacdData && Array.isArray(compareLastMacdData.iv) ? compareLastMacdData.iv : compareLastAtmIvFlow;
           const div = document.getElementById("compareOiChart");
-          drawAtmIvOverlay(compareChart, div, normalizeIndicatorData(buildIvLineData(ivPoints)));
           drawMacdDivergenceLines(compareChart, compareScoreCvdLine, div, compareLastMacdData, __compareLowerCrosshairTime);
         });
       };
@@ -1876,6 +1924,14 @@
       let __mainPoolTimer = 0;
       let __mainPoolAutoOn = false;
       let __mainPoolBootPrewarmDone = false;
+      let __sixDimScores = {};
+      let __sixDimDetails = {};
+      let __sixDimListTimer = 0;
+      let __sixDimListBusy = false;
+      let __sixDimListRetryAt = 0;
+      let __sixDimDetailTimer = 0;
+      let __sixDimDetailKey = "";
+      let __sixDimDetailAt = 0;
       let __loading = false;
       let __pending = false;
       let __pendingRequested = "";
@@ -3267,8 +3323,10 @@
         const zeroLine = chart.addLineSeries({ priceScaleId: "right", color: "rgba(255,255,255,0.35)", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: continuumPriceFormat, title: "" });
         return { chart, hist: null, oiLine: macdLine, cvdLine, oiLowerLine: signalLine, oiUpperLine: zeroLine, macdLine, signalLine, zeroLine };
       };
-      const linkChartCrosshairs = (upperChart, lowerChart, upperSeries, lowerSeries, upperValueAtPoint, lowerValueAtTime, upperElement, lowerElement, onTimeChange = null) => {
+      const linkChartCrosshairs = (upperChart, lowerChart, upperSeries, lowerSeries, upperValueAtPoint, lowerValueAtTime, upperElement, lowerElement, onTimeChange = null, mirrorTargetElement = null) => {
         if (!upperChart || !lowerChart || !upperSeries || !lowerSeries) return;
+        // 竖线需要画进副图画布容器本身，lowerElement 是更外层的面板时用 mirrorTargetElement 覆盖。
+        const mirrorEl = mirrorTargetElement || lowerElement;
         let activeSource = "upper";
         const markUpperActive = () => { activeSource = "upper"; };
         const markLowerActive = () => { activeSource = "lower"; };
@@ -3288,12 +3346,61 @@
             else targetChart.setCrosshairPosition(Number.isFinite(value) ? value : 0, time, targetSeries);
           } catch {}
         };
+        // 共用同一张副图画布：给出竖直光标的 x（不依赖副图时间轴）。
+        window.__xhairMirrorXByDiv = window.__xhairMirrorXByDiv || new WeakMap();
+        const drawToPane = (div, x) => {
+          if (!div) return;
+          window.__xhairMirrorXByDiv.set(div, Number.isFinite(x) ? x : null);
+          if (div.id === "compareOiChart") scheduleCompareDivergenceDraw();
+          else scheduleMainDivergenceDraw();
+        };
+        window.__drawDivergenceInLowerPane = drawToPane;
+        // 副图没有时间序列数据时 setCrosshairPosition 画不出竖线，改为在副图上自己绘制竖线。
+        const clearMirrorLine = (targetChart, targetElement) => {
+          try {
+            const canvas = targetElement && targetElement.querySelector(".xhair-mirror-overlay");
+            if (canvas) canvas.getContext("2d").clearRect(0, 0, canvas.width, canvas.height);
+          } catch {}
+        };
+        const drawMirrorLine = (targetChart, targetElement, time, x) => {
+          if (!targetElement) return;
+          try {
+            const mapped = Number.isFinite(x) ? x : targetChart.timeScale().timeToCoordinate(time);
+            const xPos = Number(mapped);
+            let canvas = targetElement.querySelector(".xhair-mirror-overlay");
+            if (!canvas) {
+              canvas = document.createElement("canvas");
+              canvas.className = "xhair-mirror-overlay";
+              canvas.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:30";
+              if (getComputedStyle(targetElement).position === "static") targetElement.style.position = "relative";
+              targetElement.insertBefore(canvas, targetElement.firstChild);
+            }
+            const w = Math.max(1, targetElement.clientWidth), h = Math.max(1, targetElement.clientHeight);
+            const dpr = window.devicePixelRatio || 1;
+            if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
+              canvas.width = Math.floor(w * dpr);
+              canvas.height = Math.floor(h * dpr);
+            }
+            const ctx = canvas.getContext("2d");
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, w, h);
+            if (!Number.isFinite(xPos) || xPos < 0) return;
+            ctx.strokeStyle = "rgba(170,176,190,0.78)";
+            ctx.lineWidth = 1;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            const px = Math.round(xPos) + 0.5;
+            ctx.moveTo(px, 0);
+            ctx.lineTo(px, h);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          } catch {}
+        };
         upperChart.subscribeCrosshairMove((param) => {
           if (activeSource !== "upper") return;
           const time = param && param.point ? param.time : null;
           try { if (onTimeChange) onTimeChange(time, param && param.point ? Number(param.point.x) : null); } catch {}
-          const value = time == null ? NaN : Number(lowerValueAtTime(time));
-          mirror(lowerChart, lowerSeries, time, value);
+          drawMirrorLine(lowerChart, mirrorEl, time, param && param.point ? Number(param.point.x) : NaN);
         });
         lowerChart.subscribeCrosshairMove((param) => {
           if (activeSource !== "lower") return;
@@ -3302,6 +3409,22 @@
           const value = time == null ? NaN : Number(upperValueAtPoint(param));
           mirror(upperChart, upperSeries, time, value);
         });
+        // 主图移出时不会被订阅回调感知，用指针事件兜底清空副图上的镜像竖线。
+        // 直接把主图指针的 x 画到副图：不依赖副图自身的时间坐标，避免时间轴未就绪时无法换算。
+        const drawFromUpperPointer = (event) => {
+          if (!mirrorEl || !event) return;
+          try {
+            const rect = upperElement.getBoundingClientRect();
+            const localX = Number(event.clientX) - rect.left;
+            if (!Number.isFinite(localX)) return;
+            // 走副图自身的重绘流程，否则竖线会被同帧的 clearRect 擦掉。
+            drawToPane(mirrorEl, localX);
+          } catch {}
+        };
+        if (upperElement) {
+          upperElement.addEventListener("pointermove", drawFromUpperPointer);
+          upperElement.addEventListener("pointerleave", () => { if (activeSource === "upper") { drawToPane(mirrorEl, null); clearMirrorLine(lowerChart, mirrorEl); } });
+        }
       };
       const buildOpenInterestLineData = (bars) => {
         const xs = Array.isArray(bars) ? bars : [];
@@ -3910,6 +4033,7 @@
         syncMainPoolAutoButton();
         updatePanelMeta();
         try { renderWorkbenchWatchlist(); } catch {}
+        try { refreshSixDimList(true); } catch {}
         syncMainPoolToBackend();
       };
 
@@ -4267,6 +4391,7 @@
         renderMainPool();
         syncFavoriteSelectors();
         syncFavButton();
+        refreshSixDimList(true);
         setTimeout(() => prewarmMainPoolHead(), 80);
       };
 
@@ -5054,14 +5179,32 @@
         out.push(`<span class="metric-chip">OI-PCR ${escapeHtml(oiPcrText)}</span>`);
         return out;
       };
+      const sixDimScoreKey = (raw) => {
+        const s = String(raw || "").trim();
+        return s ? normalizeMainPoolSymbol(s).toUpperCase() || s.toUpperCase() : "";
+      };
+      const sixDimSortValue = (symbol) => {
+        const hit = __sixDimScores[sixDimScoreKey(symbol)];
+        return hit && hit.ok && Number.isFinite(Number(hit.score)) ? Number(hit.score) : null;
+      };
       const renderWorkbenchWatchlist = () => {
         const root = document.getElementById("workbenchWatchlist");
         if (!root) return;
         root.innerHTML = "";
         const current = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
         const appendGroup = (title, items, type, mode) => {
-          const xs = Array.isArray(items) ? items.filter(Boolean) : [];
+          let xs = Array.isArray(items) ? items.filter(Boolean) : [];
           if (!xs.length) return;
+          if (mode === "pool") {
+            xs = xs.slice().sort((a, b) => {
+              const va = sixDimSortValue(a);
+              const vb = sixDimSortValue(b);
+              if (va == null && vb == null) return 0;
+              if (va == null) return 1;
+              if (vb == null) return -1;
+              return Math.abs(vb) - Math.abs(va);
+            });
+          }
           const heading = document.createElement("div");
           heading.className = "watchlist-group";
           heading.textContent = title;
@@ -5081,9 +5224,22 @@
             row.classList.toggle("is-current", !!isCurrent);
             row.dataset.symbol = symbol;
             row.dataset.mode = mode;
-            row.innerHTML = '<span class="watchlist-symbol"></span><span class="watchlist-type"></span>';
+            row.innerHTML = '<span class="watchlist-symbol"></span><span class="watchlist-score"></span><span class="watchlist-type"></span>';
             row.querySelector(".watchlist-symbol").textContent = symbol;
             row.querySelector(".watchlist-type").textContent = type;
+            const scoreEl = row.querySelector(".watchlist-score");
+            const hit = __sixDimScores[sixDimScoreKey(symbol)];
+            if (hit && hit.ok && Number.isFinite(Number(hit.score))) {
+              const score = Number(hit.score);
+              scoreEl.textContent = `${score > 0 ? "+" : ""}${score}`;
+              scoreEl.title = `六维评分 ${score}（${hit.bias || "--"}）`;
+              if (score > 0) scoreEl.classList.add("is-bull");
+              else if (score < 0) scoreEl.classList.add("is-bear");
+            } else {
+              scoreEl.textContent = "计算中";
+              scoreEl.classList.add("is-pending");
+              scoreEl.title = "六维评分计算中，稍后自动刷新";
+            }
             if (mode === "favorite") {
               const del = document.createElement("button");
               del.type = "button";
@@ -5102,6 +5258,173 @@
         appendGroup("主力池", __mainPool, "主力", "pool");
         if (!root.children.length) root.innerHTML = '<div class="empty-state">暂无收藏或主力品种</div>';
       };
+      const SIXDIM_DIM_LABELS = {
+        trend: "趋势",
+        term_structure: "期限结构",
+        position: "持仓",
+        inventory: "库存仓单",
+        options: "期权情绪",
+        fundamental: "基本面",
+      };
+      const SIXDIM_DIM_ORDER = ["trend", "term_structure", "position", "inventory", "options", "fundamental"];
+      const SIXDIM_SIGNAL_TEXT = { "-1": "看空", "0": "中性", "1": "看多" };
+      const renderSixDimReport = () => {
+        const totalEl = document.getElementById("sixdimTotal");
+        const subEl = document.getElementById("sixdimSub");
+        const dimsEl = document.getElementById("sixdimDims");
+        if (!totalEl || !subEl || !dimsEl) return;
+        const key = sixDimScoreKey(lastResolvedSymbol || lastRequestedSymbol || "");
+        const data = key ? __sixDimDetails[key] : null;
+        if (!data) {
+          totalEl.textContent = "--";
+          totalEl.className = "sixdim-total";
+          subEl.textContent = key ? "六维评分加载中…" : "等待评分数据";
+          dimsEl.innerHTML = "";
+          return;
+        }
+        if (!data.ok) {
+          totalEl.textContent = "--";
+          totalEl.className = "sixdim-total";
+          subEl.textContent = `评分暂不可用：${escapeHtml(data.error || "数据不足")}`;
+          dimsEl.innerHTML = "";
+          return;
+        }
+        const score = Number(data.score);
+        const bias = String(data.bias || "--");
+        totalEl.textContent = Number.isFinite(score) ? `${score > 0 ? "+" : ""}${score} ${bias}` : "--";
+        totalEl.className = "sixdim-total" + (Number.isFinite(score) && score > 0 ? " is-bull" : (Number.isFinite(score) && score < 0 ? " is-bear" : ""));
+        const symbolText = String(data.resolved_symbol || data.symbol || key || "--");
+        const missing = Array.isArray(data.missing_dimensions) ? data.missing_dimensions.length : 0;
+        const avail = Number.isFinite(Number(data.available_weight)) ? Number(data.available_weight).toFixed(2) : "--";
+        const engine = String(data.engine || "rule");
+        const llmModel = data.llm && data.llm.model ? String(data.llm.model) : "";
+        const engineText = engine === "llm" ? `大模型 ${llmModel || "已判读"}` : "本地规则";
+        subEl.textContent = `${symbolText} · ${engineText} · 有效权重 ${avail}${missing ? ` · 缺失 ${missing} 维` : ""}`;
+        const dims = data.dims && typeof data.dims === "object" ? data.dims : {};
+        const order = SIXDIM_DIM_ORDER;
+        const html = order.map((name) => {
+          const d = dims[name] || {};
+          const available = d.available !== false;
+          const sig = Number(d.signal) || 0;
+          const dimScore = Number(d.score);
+          const cls = available ? (sig > 0 ? "is-bull" : (sig < 0 ? "is-bear" : "")) : "is-missing";
+          const tag = available ? (SIXDIM_SIGNAL_TEXT[String(sig)] || "中性") : "缺失";
+          const absPct = available && Number.isFinite(dimScore) ? Math.min(50, Math.abs(dimScore) * 50) : 0;
+          const neg = available && Number.isFinite(dimScore) && dimScore < 0;
+          const metric = available && Number.isFinite(dimScore) ? `${dimScore > 0 ? "+" : ""}${dimScore.toFixed(2)}` : "--";
+          const weight = data.weights && Number.isFinite(Number(data.weights[name])) ? Number(data.weights[name]) : null;
+          const desc = String(d.evidence || d.desc || "").trim();
+          const byLlm = String(d.source || "") === "llm";
+          return `<div class="sixdim-dim ${cls}">
+            <div class="sixdim-dim-hd">
+              <span class="sixdim-dim-label">${escapeHtml(SIXDIM_DIM_LABELS[name] || name)}</span>
+              <span class="sixdim-bar"><span class="sixdim-bar-center"></span><span class="sixdim-bar-fill${neg ? " is-negative" : ""}" style="width:${absPct}%"></span></span>
+              <span class="sixdim-dim-tag">${escapeHtml(available ? `${tag} ${metric}` : tag)}</span>
+            </div>
+            ${desc ? `<div class="sixdim-dim-desc">${escapeHtml(desc)}${weight != null ? ` · 权重 ${(weight * 100).toFixed(0)}%` : ""}${byLlm ? " · 模型判读" : ""}</div>` : ""}
+          </div>`;
+        }).join("");
+        const summary = data.llm && data.llm.summary ? String(data.llm.summary) : "";
+        const llmError = data.llm_error ? `<div class="sixdim-dim-desc">大模型不可用，已降级为本地规则：${escapeHtml(data.llm_error)}</div>` : "";
+        dimsEl.innerHTML = (summary ? `<div class="sixdim-dim-desc" style="padding:4px 0 6px">${escapeHtml(summary)}</div>` : "") + html + llmError;
+      };
+      const refreshSixDimList = (immediate = false) => {
+        const symbols = [];
+        const push = (x) => {
+          const s = String(x || "").trim();
+          if (s && !symbols.some((y) => y.toUpperCase() === s.toUpperCase())) symbols.push(s);
+        };
+        (Array.isArray(__favorites) ? __favorites : []).forEach(push);
+        (Array.isArray(__mainPool) ? __mainPool : []).forEach(push);
+        const current = String(lastResolvedSymbol || "").trim();
+        if (current) push(current);
+        if (!symbols.length) return;
+        // 单飞：并发触发只保留最后一次请求，避免重复拉取
+        if (__sixDimListBusy) {
+          __sixDimListRetryAt = Date.now() + 1000;
+          return;
+        }
+        if (__sixDimListTimer) clearTimeout(__sixDimListTimer);
+        const delay = immediate ? 0 : Math.max(0, (__sixDimListRetryAt || 0) - Date.now());
+        __sixDimListTimer = setTimeout(async () => {
+          __sixDimListTimer = 0;
+          __sixDimListBusy = true;
+          let pending = 0;
+          try {
+            const r = await jget(`/api/sixdim_score?detail=0&symbol=${encodeURIComponent(symbols.join(","))}`, 120000);
+            const items = r && Array.isArray(r.items) ? r.items : [];
+            for (const item of items) {
+              const s = String(item && item.symbol ? item.symbol : "").trim();
+              if (!s) continue;
+              __sixDimScores[sixDimScoreKey(s)] = item;
+            }
+            pending = r && r.pending != null ? Number(r.pending) || 0 : 0;
+            renderWorkbenchWatchlist();
+            renderSixDimReport();
+          } catch {
+          } finally {
+            __sixDimListBusy = false;
+            // 后端仍在补算未命中品种时继续轮询，分数逐步填充；全部算完则停止
+            if (pending > 0) {
+              __sixDimListRetryAt = Date.now() + 4000;
+              refreshSixDimList();
+            } else {
+              __sixDimListRetryAt = 0;
+            }
+          }
+        }, delay);
+      };
+      const refreshSixDimDetail = (force = false) => {
+        let symbol = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
+        // 后端自动预计算以品种代码（如 v、jm）为键，这里对齐以便命中缓存
+        const bare = symbol.includes(".") ? symbol.split(".").pop() : symbol;
+        const m = bare.match(/^[A-Za-z]+/);
+        if (m && m[0]) symbol = m[0];
+        const key = sixDimScoreKey(symbol);
+        if (!key) {
+          renderSixDimReport();
+          return;
+        }
+        if (__sixDimDetailTimer) clearTimeout(__sixDimDetailTimer);
+        __sixDimDetailTimer = setTimeout(async () => {
+          __sixDimDetailTimer = 0;
+          try {
+            const q = new URLSearchParams({ symbol, detail: "1", llm: "1" });
+            if (force) q.set("force_refresh", "1");
+            let r = await jget(`/api/sixdim_score?${q.toString()}`, 120000);
+            if (!r || typeof r !== "object") return;
+            // 兼容两种返回：单符号平铺（items[0] 与顶层同构）或旧版平铺结构
+            if (!r.symbol && Array.isArray(r.items) && r.items.length) r = r.items[0];
+            if (!r || typeof r !== "object") return;
+            __sixDimDetails[key] = r;
+            if (r.symbol) __sixDimDetails[sixDimScoreKey(r.symbol)] = r;
+            __sixDimDetailKey = key;
+            __sixDimDetailAt = Date.now();
+            if (r.ok) {
+              const sum = { symbol: r.symbol, ok: r.ok, score: r.score, bias: r.bias, label: r.label };
+              __sixDimScores[key] = sum;
+              if (r.symbol) __sixDimScores[sixDimScoreKey(r.symbol)] = sum;
+              renderWorkbenchWatchlist();
+            }
+            renderSixDimReport();
+          } catch {}
+        }, force ? 0 : 260);
+      };
+      const refreshSixDimReportSoon = () => {
+        const key = sixDimScoreKey(lastResolvedSymbol || lastRequestedSymbol || "");
+        renderSixDimReport();
+        if (!key) return;
+        if (!__sixDimDetails[key]) {
+          refreshSixDimDetail(false);
+          return;
+        }
+        if (__sixDimDetailKey !== key) {
+          __sixDimDetailKey = key;
+          __sixDimDetailAt = Date.now();
+          return;
+        }
+        if (Date.now() - __sixDimDetailAt > 5 * 60 * 1000) refreshSixDimDetail(false);
+      };
       const compactGexValue = (value) => {
         const n = Number(value);
         if (!Number.isFinite(n)) return "--";
@@ -5111,6 +5434,7 @@
         return fmtMetric(n, 2) || "--";
       };
       const renderWorkbenchGex = () => {
+        refreshSixDimReportSoon();
         const g = priceGexSnapshot && priceGexSnapshot.gex ? priceGexSnapshot.gex : null;
         const gLevels = g && g.gamma_levels && typeof g.gamma_levels === "object" ? g.gamma_levels : null;
         const setText = (id, value) => {
@@ -6321,29 +6645,52 @@
       };
 
       const drawGexEnergyBars = (ctx, series, levels, width, height) => {
+        const ladder = levels && levels.ladder;
+        const ladderRows = ladder && Array.isArray(ladder.rows) ? ladder.rows : null;
         const profile = levels && levels.profile;
         const grid = levels && levels.grid;
         const prices = Array.isArray(profile && profile.call) && Array.isArray(profile.put) ? profile : null;
-        if (!prices || !grid || !(Number(grid.step) > 0)) return;
+        if (!ladderRows && (!prices || !grid || !(Number(grid.step) > 0))) return;
         const band = getGexEnergyBand(ctx, width, levels);
-        const outer = grid.min - Number(grid.step) / 2;
-        const priceAt = (idx) => outer + Number(grid.step) * idx;
-        const net = Array.isArray(profile.net) ? profile.net : null;
-        const rows = [];
-        const count = profile.call.length;
-        let maxAbs = 0;
-        for (let i = 0; i < count; i += 1) {
-          const netVal = Number(net ? net[i] : Number(profile.call[i]) + Number(profile.put[i]));
-          if (!Number.isFinite(netVal)) continue;
-          maxAbs = Math.max(maxAbs, Math.abs(netVal));
-          rows.push({ idx: i, net: netVal });
+        const step = Number(grid && grid.step) || 0;
+        // 优先按真实行权价逐档成柱（阶梯状）；老数据没有 ladder 时退回网格采样。
+        const buckets = [];
+        if (ladderRows) {
+          for (const row of ladderRows) {
+            const strike = Number(row.strike);
+            const netVal = Number(row.net);
+            if (!Number.isFinite(strike) || !Number.isFinite(netVal)) continue;
+            buckets.push({ strike, net: netVal, peak: Math.abs(netVal) });
+          }
+          buckets.sort((a, b) => a.strike - b.strike);
+        } else {
+          const outer = Number(grid.min) - step / 2;
+          const net = Array.isArray(profile.net) ? profile.net : null;
+          const count = Math.min(profile.call.length, profile.put.length);
+          for (let i = 0; i < count; i += 1) {
+            const netVal = Number(net ? net[i] : Number(profile.call[i]) + Number(profile.put[i]));
+            if (!Number.isFinite(netVal)) continue;
+            buckets.push({ strike: outer + step * i, net: netVal, peak: Math.abs(netVal) });
+          }
         }
-        if (!rows.length || !(maxAbs > 0)) return;
-        let pxPerPrice = Math.abs(Number(series.priceToCoordinate(outer + Number(grid.step) * 2)) - Number(series.priceToCoordinate(outer + Number(grid.step))));
-        if (!Number.isFinite(pxPerPrice) || pxPerPrice <= 0) pxPerPrice = 2;
-        const maxHalfH = Math.max(1, Math.min(pxPerPrice / 2 + 0.4, 9));
+        const valid = buckets.filter((b) => b.peak > 0);
+        if (!valid.length) return;
+        const maxAbs = Math.max(...valid.map((b) => b.peak));
+        if (!(maxAbs > 0)) return;
         const axisX = band.axisX;
         const usable = Math.max(8, band.right - axisX - 2);
+        // 行权价太密（相邻档位不足 4px）时合并，保留每档最长的采样，避免柱子糊成一片。
+        const pxBetween = valid.length > 1
+          ? Math.abs(Number(series.priceToCoordinate(valid[1].strike)) - Number(series.priceToCoordinate(valid[0].strike)))
+          : 8;
+        const merge = Number.isFinite(pxBetween) && pxBetween > 0 && pxBetween < 4 ? Math.ceil(4 / pxBetween) : 1;
+        const drawRows = [];
+        for (let i = 0; i < valid.length; i += merge) {
+          drawRows.push(valid.slice(i, i + merge).reduce((best, cur) => (cur.peak > best.peak ? cur : best), valid[i]));
+        }
+        // 单根柱子的像素高度区间：下限保证看得清，上限避免糊成实心块
+        const MAX_BAR_PX = 6;
+        const MIN_BAR_PX = 5;
         ctx.save();
         // 底色与竖轴
         ctx.fillStyle = "rgba(12,16,24,0.40)";
@@ -6354,16 +6701,35 @@
         ctx.moveTo(axisX + 0.5, 0);
         ctx.lineTo(axisX + 0.5, height);
         ctx.stroke();
-        for (const row of rows) {
-          const y = Number(series.priceToCoordinate(priceAt(row.idx)));
-          if (!Number.isFinite(y) || y < -2 || y > height + 2) continue;
-          const frac = Math.min(1, Math.abs(row.net) / maxAbs);
+        for (let i = 0; i < drawRows.length; i += 1) {
+          const bucket = drawRows[i];
+          const fallbackSpan = (step || 1) * merge;
+          const prevPrice = drawRows[i - 1] ? drawRows[i - 1].strike : bucket.strike - fallbackSpan;
+          const nextPrice = drawRows[i + 1] ? drawRows[i + 1].strike : bucket.strike + fallbackSpan;
+          const yTop = Number(series.priceToCoordinate((bucket.strike + nextPrice) / 2));
+          const yBottom = Number(series.priceToCoordinate((bucket.strike + prevPrice) / 2));
+          if (!Number.isFinite(yTop) || !Number.isFinite(yBottom)) continue;
+          const rawTop = Math.min(yTop, yBottom);
+          const rawBottom = Math.max(yTop, yBottom);
+          if (rawBottom < -4 || rawTop > height + 4) continue;
+          // 柱子居中于所属档位并保留约 1.5px 缝隙，既不糊成实心块又能看清台阶
+          const mid = (rawTop + rawBottom) / 2;
+          const slotH = rawBottom - rawTop;
+          const barH = Math.max(MIN_BAR_PX, Math.min(MAX_BAR_PX, slotH - 1.5));
+          const top = Math.round(mid - barH / 2);
+          const frac = Math.min(1, bucket.peak / maxAbs);
           const barLen = Math.max(1, usable * Math.pow(frac, 0.72));
           const alpha = 0.22 + frac * 0.74;
-          ctx.fillStyle = row.net >= 0
+          const isCall = bucket.net >= 0;
+          ctx.fillStyle = isCall
             ? `rgba(255,92,110,${alpha.toFixed(3)})`
             : `rgba(38,214,150,${alpha.toFixed(3)})`;
-          ctx.fillRect(axisX + 1, y - maxHalfH, barLen, maxHalfH * 2);
+          ctx.fillRect(axisX + 1, top, barLen, barH);
+          // 柱头亮边，强化阶梯轮廓
+          ctx.fillStyle = isCall
+            ? `rgba(255,170,180,${(alpha * 0.85).toFixed(3)})`
+            : `rgba(150,250,210,${(alpha * 0.85).toFixed(3)})`;
+          ctx.fillRect(axisX + barLen - 1.5, top, 1.5, barH);
         }
         // 顶部刻度：最大绝对值与会话侧含义
         ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -7194,6 +7560,7 @@
             priceDiv,
             cvdDiv,
             (time, x) => { __compareLowerCrosshairTime = time; __compareLowerCrosshairX = Number.isFinite(x) ? x : null; scheduleCompareDivergenceDraw(); },
+            document.getElementById("compareOiChart"),
           );
           const trackCompareCrosshair = (event) => {
             const rect = (event.currentTarget || cvdDiv).getBoundingClientRect();
@@ -7533,6 +7900,7 @@ if (scoreChart) {
             pDiv,
             cvdDiv,
             (time, x) => { __mainLowerCrosshairTime = time; __mainLowerCrosshairX = Number.isFinite(x) ? x : null; scheduleMainDivergenceDraw(); },
+            document.getElementById("oiChart"),
           );
           const trackMainCrosshair = (event) => {
             const rect = (event.currentTarget || cvdDiv).getBoundingClientRect();

@@ -17,6 +17,7 @@ data/seat_net_prewarm_meta.json
 # 本地运行时产物
 data/*.sqlite
 data/resolve_symbol_cache.json
+data/sixdim_cache.json
 data/.tmp/
 .screenshots/
 .uploads/
@@ -24,3 +25,7 @@ data/.tmp/
 # 系统文件
 .DS_Store
 Thumbs.db
+
+# IDE / 临时调试产物
+.idea/
+_hier.txt

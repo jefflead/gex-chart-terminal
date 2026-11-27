@@ -13,8 +13,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -22,6 +24,11 @@ from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
+
+import sixdim_llm
+import sixdim_score
+
+logger = logging.getLogger("gex-terminal")
 
 
 ROOT = Path(__file__).resolve().parent
@@ -38,7 +45,6 @@ _MAIN_POOL_LOCK = threading.RLock()
 
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-logger = logging.getLogger("gex-terminal")
 
 AUTH_COOKIE_MAX_AGE_SEC = 24 * 60 * 60
 
@@ -133,6 +139,7 @@ def _load_local_env() -> None:
             k, v = line.split("=", 1)
             key = str(k or "").strip()
             val = str(v or "").strip().strip('"').strip("'")
+            # 启动命令已显式指定的变量优先，其余由 .env 补齐
             if key:
                 os.environ.setdefault(key, val)
     except Exception:
@@ -518,14 +525,12 @@ def _seat_net_series(symbol: str, bar_times_ms: List[int]) -> Dict[str, object]:
             return dict(stale_success["value"])
 
     unique_date_keys = sorted(set(date_keys))
-    ranking_window_keys = unique_date_keys[-_SEAT_NET_MAX_LOOKBACK_DAYS:]
-    start_date = datetime.strptime(ranking_window_keys[0], "%Y-%m-%d").date()
     # 席位排名属于日级补充数据，页面即使请求 1200 根 1d K 线，也只查询最近一段窗口，
     # 避免把上千个交易日的排名一次性拉取到超时。
-    query_days = min(_SEAT_NET_MAX_LOOKBACK_DAYS, max(1, len(ranking_window_keys) + 10))
+    query_days = min(_SEAT_NET_MAX_LOOKBACK_DAYS, max(20, len(unique_date_keys)))
     try:
-        df_long = _SEAT_RANKING_SERVICE.query_symbol_ranking(symbol, ranking_type="LONG", days=query_days, start_dt=start_date)
-        df_short = _SEAT_RANKING_SERVICE.query_symbol_ranking(symbol, ranking_type="SHORT", days=query_days, start_dt=start_date)
+        df_long = _SEAT_RANKING_SERVICE.query_symbol_ranking(symbol, ranking_type="LONG", days=query_days, start_dt=None)
+        df_short = _SEAT_RANKING_SERVICE.query_symbol_ranking(symbol, ranking_type="SHORT", days=query_days, start_dt=None)
 
         # A broker can appear in only one of the two top-20 lists. Merge both query
         # results by day/broker before aggregating, rather than counting duplicates.
@@ -592,7 +597,7 @@ CHART_SYMBOL_DISK_STALE_TTL_SEC = max(
 )
 RESOLVE_MEMORY_CACHE_LIMIT = max(32, int(os.environ.get("RESOLVE_MEMORY_CACHE_LIMIT", "512")))
 GEX_SNAPSHOT_CACHE_TTL_SEC = max(1, int(os.environ.get("GEX_SNAPSHOT_CACHE_TTL_SEC", "8")))
-GEX_SNAPSHOT_STALE_TTL_SEC = max(GEX_SNAPSHOT_CACHE_TTL_SEC, int(os.environ.get("GEX_SNAPSHOT_STALE_TTL_SEC", "30")))
+GEX_SNAPSHOT_STALE_TTL_SEC = max(GEX_SNAPSHOT_CACHE_TTL_SEC, int(os.environ.get("GEX_SNAPSHOT_STALE_TTL_SEC", "1800")))
 GEX_BACKGROUND_REFRESH_SEC = max(GEX_SNAPSHOT_CACHE_TTL_SEC, int(os.environ.get("GEX_BACKGROUND_REFRESH_SEC", "3600")))
 # 前端当前正在查看的品种，可用更高频率刷新（只影响 /api/gex_snapshot?active=1 的刷新触发）
 GEX_ACTIVE_REFRESH_SEC = max(5, int(os.environ.get("GEX_ACTIVE_REFRESH_SEC", "120")))
@@ -2856,9 +2861,32 @@ async def lifespan(_: FastAPI):
     _bootstrap_main_pool_from_disk()
     _start_gex_background_thread()
     _start_gex_hit_monitor()
+    _sixdim_cache_load()
+    _start_sixdim_auto_thread()
+    # 启动 ws 推送循环（K 线增量推送），否则前端订阅后收不到实时更新
     await hub.start()
+    # 自选品种先订阅日线让行情连接就绪，再解析合约预热 GEX
+    try:
+        threading.Thread(
+            target=_sixdim_warm_series,
+            args=(list(_load_favorites()),),
+            name="sixdim-series-prewarm",
+            daemon=True,
+        ).start()
+    except Exception:
+        pass
+    # 后端完全启动后再预热主力池，避免与启动初始化抢天勤连接
+    threading.Thread(
+        target=lambda: (
+            time.sleep(45),
+            _sixdim_warm_series(list(_load_main_pool())),
+        ),
+        name="sixdim-pool-prewarm",
+        daemon=True,
+    ).start()
     yield
     await hub.stop()
+    _stop_sixdim_auto_thread()
     _stop_gex_background_thread()
     _stop_gex_hit_monitor()
     _SEAT_RANKING_SERVICE.close()
@@ -3129,7 +3157,14 @@ def compute_series(
         volume_multiple = 0.0
     gex_payload = {"ok": False, "data": None, "error": ""}
     if include_gex:
-        gex_payload = _safe_fetch_gex_snapshot(resolved_symbol)
+        # 六维算分优先复用后台预热的 GEX 快照，缺失时再实时解析
+        warmed = _sixdim_gex_snapshot(resolved_symbol)
+        if warmed is not None:
+            gex_payload = {"ok": True, "data": warmed, "error": ""}
+        else:
+            gex_payload = _safe_fetch_gex_snapshot(resolved_symbol)
+            if gex_payload.get("ok"):
+                _SIXDIM_GEX_WARMED[str(resolved_symbol or "").upper()] = time.time()
     return {
         "ok": True,
         "params": {
@@ -3194,6 +3229,919 @@ def api_series(
         return JSONResponse(data)
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+
+
+SIXDIM_CACHE_TTL_SEC = float(os.environ.get("SIXDIM_CACHE_TTL_SEC", "600") or 600)
+SIXDIM_CACHE_PATH = DATA_DIR / "sixdim_cache.json"
+_SIXDIM_CACHE: Dict[str, Dict[str, object]] = {}
+_SIXDIM_CACHE_LOCK = threading.RLock()
+_SIXDIM_CACHE_SAVE_LOCK = threading.Lock()
+
+
+def _sixdim_cache_load() -> None:
+    """启动时从磁盘恢复评分缓存，便于重启后立即展示。"""
+    try:
+        if not SIXDIM_CACHE_PATH.exists():
+            return
+        raw = json.loads(SIXDIM_CACHE_PATH.read_text(encoding="utf-8"))
+        items = raw.get("items") if isinstance(raw, dict) else None
+        if not isinstance(items, dict):
+            return
+        with _SIXDIM_CACHE_LOCK:
+            for key, item in items.items():
+                if not isinstance(item, dict):
+                    continue
+                payload = item.get("payload")
+                if not isinstance(payload, dict) or not payload.get("ok"):
+                    continue
+                _SIXDIM_CACHE[str(key)] = {"t": float(item.get("t") or 0.0), "payload": payload}
+        logger.info("sixdim cache loaded: %d entries", len(_SIXDIM_CACHE))
+    except Exception as exc:
+        logger.info("sixdim cache load failed: %s", exc)
+
+
+def _sixdim_cache_save() -> None:
+    """把评分缓存写回磁盘（后台线程调用，失败静默）。"""
+    try:
+        with _SIXDIM_CACHE_LOCK:
+            items = {k: dict(v) for k, v in _SIXDIM_CACHE.items()}
+        if not items:
+            return
+        with _SIXDIM_CACHE_SAVE_LOCK:
+            SIXDIM_CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
+            tmp = SIXDIM_CACHE_PATH.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"items": items}, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(SIXDIM_CACHE_PATH)
+    except Exception as exc:
+        logger.info("sixdim cache save failed: %s", exc)
+
+
+# 复用 opvlab 的 OpenVLab 公共接口（与 openvlab_client/base.py 的 BASE_URL 一致）
+SIXDIM_OPENVLAB_BASE_URL = str(
+    os.environ.get("SIXDIM_OPENVLAB_BASE_URL", "https://api.openvlab.cn/public-api/v1")
+).strip() or "https://api.openvlab.cn/public-api/v1"
+SIXDIM_OPENVLAB_TERM_URL = f"{SIXDIM_OPENVLAB_BASE_URL.rstrip('/')}/futures/term-structures"
+SIXDIM_OPENVLAB_WAREHOUSE_URL = f"{SIXDIM_OPENVLAB_BASE_URL.rstrip('/')}/futures/warehouse/daily"
+SIXDIM_OPENVLAB_WAREHOUSE_HISTORY_ALL_URL = f"{SIXDIM_OPENVLAB_BASE_URL.rstrip('/')}/futures/warehouse/history-all"
+SIXDIM_EXT_TTL_SEC = max(60, int(os.environ.get("SIXDIM_EXT_TTL_SEC", "1800")))
+# OpenVLab 公共接口有每日额度，命中 429 后要冷却一段时间再试，否则会一直撞额度。
+SIXDIM_EXT_COOLDOWN_SEC = max(60, int(os.environ.get("SIXDIM_EXT_COOLDOWN_SEC", "1800")))
+SIXDIM_EXT_TIMEOUT_SEC = max(3.0, float(os.environ.get("SIXDIM_EXT_TIMEOUT_SEC", "8")))
+# 外部数据拉取失败后的重试冷却，避免批量算分时反复请求拖慢行情线程
+SIXDIM_EXT_RETRY_SEC = max(30, int(os.environ.get("SIXDIM_EXT_RETRY_SEC", "300")))
+# 六维评分的期限结构/仓单/席位查询放到线程池并发执行（tqsdk 的 K 线订阅不在此池内）
+_SIXDIM_CTX_POOL = ThreadPoolExecutor(max_workers=max(2, int(os.environ.get("SIXDIM_CTX_WORKERS", "6"))), thread_name_prefix="sixdim-ctx")
+# 单个品种等待外部上下文（期限结构/仓单/席位）的上限，超时就先出分，缺失维度按剩余权重归一化
+SIXDIM_CTX_WAIT_SEC = max(1.0, float(os.environ.get("SIXDIM_CTX_WAIT_SEC", "6")))
+# 后台预热等待 GEX 期权链解析的上限（单个品种约 20 秒）
+GEX_WARM_WAIT_SEC = max(5.0, float(os.environ.get("GEX_WARM_WAIT_SEC", "45")))
+# 六维算分复用的 GEX 快照有效期（后台预热 → 逐品种算分之间的间隔）
+SIXDIM_GEX_WARMED_TTL_SEC = max(60, int(os.environ.get("SIXDIM_GEX_WARMED_TTL_SEC", "900")))
+SIXDIM_GEX_WARM_BATCH = max(1, int(os.environ.get("SIXDIM_GEX_WARM_BATCH", "4")))
+_SIXDIM_GEX_WARMED: Dict[str, float] = {}
+_SIXDIM_GEX_TASKS: set = set()
+_SIXDIM_GEX_TASK_LOCK = threading.RLock()
+# GEX 预热单独用一个小线程池，避免把上下文预热的槽位占满
+_SIXDIM_GEX_POOL = ThreadPoolExecutor(max_workers=max(1, int(os.environ.get("SIXDIM_GEX_WORKERS", "3"))), thread_name_prefix="sixdim-gex")
+
+_TERM_STRUCTURE_LOCK = threading.RLock()
+_TERM_STRUCTURE_CACHE: Dict[str, Dict[str, object]] = {}  # product -> {"t": epoch, "value": dict|None}
+_WAREHOUSE_LOCK = threading.RLock()
+_WAREHOUSE_CACHE: Dict[str, object] = {"t": 0.0, "items": None}
+# OpenVLab 额度冷却：网址 -> 冷却截止时间戳
+_SIXDIM_EXT_COOLDOWN: Dict[str, float] = {}
+
+
+def _sixdim_openvlab_token() -> str:
+    """OpenVLab 公共接口鉴权：项目环境优先，其次复用 opvlab 的 OpenAI/API 密钥配置。"""
+    for name in ("SIXDIM_OPENVLAB_API_KEY", "OPENVLAB_API_KEY"):
+        val = _env(name)
+        if val:
+            return val
+    for name in ("OPENVLAB_LLM_API_KEY",):
+        val = sixdim_llm.env_value(name)
+        if val:
+            return val
+    return ""
+
+
+def _sixdim_openvlab_request(path: str, payload: Optional[Dict[str, object]] = None, timeout: Optional[float] = None):
+    token = _sixdim_openvlab_token()
+    if not token:
+        raise RuntimeError("缺少 OpenVLab API Key")
+    if _SIXDIM_EXT_COOLDOWN.get(path, 0.0) > time.time():
+        raise RuntimeError("OpenVLab 额度冷却中")
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "gex-chart-terminal/sixdim",
+        "Authorization": f"Bearer {token}",
+    }
+    data = None
+    if payload is None:
+        req = urllib.request.Request(path, headers=headers, method="GET")
+    else:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+        req = urllib.request.Request(path, headers=headers, data=data, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout or SIXDIM_EXT_TIMEOUT_SEC) as resp:
+            body = json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
+    except urllib.error.HTTPError as exc:
+        if exc.code == 429:
+            _SIXDIM_EXT_COOLDOWN[path] = time.time() + SIXDIM_EXT_COOLDOWN_SEC
+        raise
+    if not isinstance(body, dict):
+        return None
+    if body.get("error"):
+        err = body.get("error")
+        if isinstance(err, dict) and "quota" in str(err.get("code") or ""):
+            _SIXDIM_EXT_COOLDOWN[path] = time.time() + SIXDIM_EXT_COOLDOWN_SEC
+        raise RuntimeError(str(err)[:200])
+    return body.get("data")
+
+
+def _openvlab_term_structure(product: str) -> Optional[Dict[str, object]]:
+    """从 OpenVLab 拉取该品种的期限结构（全市场返回，按品种切片）。"""
+    key = str(product or "").strip().upper()
+    if not key:
+        return None
+    now = time.time()
+    with _TERM_STRUCTURE_LOCK:
+        cached = _TERM_STRUCTURE_CACHE.get(key)
+        if cached and (now - float(cached.get("t") or 0.0)) <= SIXDIM_EXT_TTL_SEC:
+            value = cached.get("value")
+            return dict(value) if isinstance(value, dict) else None
+    url = f"{SIXDIM_OPENVLAB_TERM_URL}?add_overseas=false"
+    value: Optional[Dict[str, object]] = None
+    try:
+        data = _sixdim_openvlab_request(url)
+        exps = None
+        if isinstance(data, dict):
+            if isinstance(data.get(key), dict):
+                exps = (data.get(key) or {}).get("exps")
+            elif isinstance(data.get("exps"), dict):
+                exps = data.get("exps")
+        if isinstance(exps, dict) and exps:
+            value = {"product": key, "exps": exps}
+    except Exception:
+        value = None
+    with _TERM_STRUCTURE_LOCK:
+        # 失败时不要缓存空结果，下一次仍可重试
+        if value is not None:
+            _TERM_STRUCTURE_CACHE[key] = {"t": now, "value": value}
+            if len(_TERM_STRUCTURE_CACHE) > 64:
+                for k in sorted(_TERM_STRUCTURE_CACHE, key=lambda x: float(_TERM_STRUCTURE_CACHE[x].get("t") or 0.0))[:32]:
+                    _TERM_STRUCTURE_CACHE.pop(k, None)
+    return dict(value) if value else None
+
+
+def _openvlab_warehouse_daily() -> Optional[List[Dict[str, object]]]:
+    with _WAREHOUSE_LOCK:
+        cached_items = _WAREHOUSE_CACHE.get("items")
+        if isinstance(cached_items, list) and cached_items and (time.time() - float(_WAREHOUSE_CACHE.get("t") or 0.0)) <= SIXDIM_EXT_TTL_SEC:
+            return cached_items
+    items: Optional[List[Dict[str, object]]] = None
+    try:
+        data = _sixdim_openvlab_request(SIXDIM_OPENVLAB_WAREHOUSE_URL, {"date": None})
+        if isinstance(data, list):
+            items = data
+    except Exception:
+        items = None
+    if isinstance(items, list) and items:
+        with _WAREHOUSE_LOCK:
+            _WAREHOUSE_CACHE["t"] = time.time()
+            _WAREHOUSE_CACHE["items"] = items
+    return items
+
+
+def _sixdim_warehouse_series(product: str) -> Optional[List[float]]:
+    """该品种的仓单历史数值序列（按年分桶，与 opvlab `_warehouse_block` 一致）。"""
+    key = str(product or "").strip().upper()
+    if not key:
+        return None
+    now = time.time()
+    with _WAREHOUSE_LOCK:
+        all_products = _WAREHOUSE_CACHE.get("all_products")
+        if not isinstance(all_products, dict) or not all_products or (now - float(_WAREHOUSE_CACHE.get("all_t") or 0.0)) > SIXDIM_EXT_TTL_SEC:
+            all_products = None
+        fetched_recently = (now - float(_WAREHOUSE_CACHE.get("all_t") or 0.0)) <= SIXDIM_EXT_RETRY_SEC
+    if all_products is None and fetched_recently:
+        return _openvlab_warehouse_daily_for_product(key)
+    if all_products is None:
+        try:
+            data = _sixdim_openvlab_request(SIXDIM_OPENVLAB_WAREHOUSE_HISTORY_ALL_URL, timeout=8.0)
+        except Exception:
+            data = None
+        all_products = data.get("products") if isinstance(data, dict) else data
+        if isinstance(data, dict) and isinstance(data.get("asof"), str) and data.get("asof"):
+            with _WAREHOUSE_LOCK:
+                _WAREHOUSE_CACHE["asof"] = data.get("asof")
+        if isinstance(all_products, dict) and all_products:
+            with _WAREHOUSE_LOCK:
+                _WAREHOUSE_CACHE["all_products"] = all_products
+                _WAREHOUSE_CACHE["all_t"] = now
+        else:
+            # 失败也做短冷却，避免后台批量算分时每个品种都重新请求、把行情线程占满
+            with _WAREHOUSE_LOCK:
+                _WAREHOUSE_CACHE["all_t"] = now
+    if isinstance(all_products, dict) and key not in all_products:
+        # 只拉了前若干页（接口分页），没命中就退回当日仓单日报
+        return _openvlab_warehouse_daily_for_product(key)
+    if not isinstance(all_products, dict):
+        return None
+    bucket = all_products.get(key)
+    if not isinstance(bucket, dict):
+        return None
+    series: List[float] = []
+    for name in sorted(k for k in bucket if str(k).startswith("year")):
+        arr = bucket.get(name)
+        if not isinstance(arr, list):
+            continue
+        for raw in arr:
+            try:
+                val = float(raw)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(val):
+                series.append(val)
+    return series or None
+
+
+@lru_cache(maxsize=1)
+def _sixdim_warehouse_latest_day() -> str:
+    """仓单数据的实际最新日期（该接口不带日期字段，用最新交易日近似）。"""
+    today = datetime.now()
+    for back in range(0, 8):
+        day = today - timedelta(days=back)
+        if day.weekday() < 5:
+            return day.strftime("%Y-%m-%d")
+    return today.strftime("%Y-%m-%d")
+
+
+def _openvlab_warehouse_for_product(product: str) -> Optional[Dict[str, object]]:
+    """仓单库存：优先按品种历史序列取最新值与周变化，取不到再退回当日日报。"""
+    key = str(product or "").strip().upper()
+    if not key:
+        return None
+    series = _sixdim_warehouse_series(key)
+    if series:
+        latest = series[-1]
+        prev = series[-2] if len(series) >= 2 else None
+        week_change = round(latest - series[-6], 2) if len(series) >= 6 else (round(latest - series[0], 2) if len(series) >= 2 else None)
+        return {
+            "product": key,
+            "product_name": key,
+            "type": "history",
+            "latest": latest,
+            "week_change": week_change,
+            "increaseNumber": None if prev is None else round(latest - prev, 2),
+            "increaseRatio": (round((latest - prev) / prev, 4) if prev else None),
+            "asof": _sixdim_warehouse_latest_day(),
+            "points": len(series),
+        }
+    return _openvlab_warehouse_daily_for_product(key)
+
+
+def _openvlab_warehouse_daily_for_product(key: str) -> Optional[Dict[str, object]]:
+    """退回当日仓单日报匹配（仅覆盖少数品种）。"""
+    items = _openvlab_warehouse_daily() or []
+    if not items:
+        return None
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get("productName") or "")
+        if not name:
+            continue
+        if re.search(rf"(?<![A-Z]){re.escape(key)}(?![A-Z])", name.upper()) or key in name.upper():
+            return {
+                "product": key,
+                "product_name": name,
+                "type": item.get("type"),
+                "latest": None,
+                "week_change": None,
+                "increaseNumber": item.get("increaseNumber"),
+                "increaseRatio": item.get("increaseRatio"),
+                "asof": item.get("trading_day"),
+            }
+    return None
+
+
+def _sixdim_seat_net(product: str, bar_times_ms: List[int], contract: str = "") -> Optional[Dict[str, object]]:
+    """席位净持仓（机构/散户分组），取最近若干交易日的变化。
+
+    席位排名按具体合约查询（如 SHFE.v2701），品种码只作为兜底。
+    """
+    resolved_contract = str(contract or product or "").strip().lower()
+    # 天勤席位排名要求具体合约（如 DCE.v2701 / SHFE.v2701），
+    # 传品种码会走两次 20 秒级的失败重试，必须先解析合约。
+    if not resolved_contract or "." not in resolved_contract:
+        try:
+            resolved_contract = str(_resolve_chart_symbol(resolved_contract or product, exchange="AUTO", contract_mode="main") or "").strip().lower()
+        except Exception:
+            return None
+    if not resolved_contract or "." not in resolved_contract or not bar_times_ms:
+        return None
+    times = [int(t) for t in bar_times_ms[-10:] if int(t or 0) > 0]
+    if not times:
+        return None
+    try:
+        series = _seat_net_series(resolved_contract, times)
+    except Exception:
+        return None
+    if not isinstance(series, dict):
+        return None
+    inst = list(series.get("institution") or [])
+    family = list(series.get("family") or [])
+
+    def _last_valid(seq):
+        for val in reversed(seq):
+            if isinstance(val, (int, float)) and val == val:
+                return float(val)
+        return None
+
+    inst_now = _last_valid(inst)
+    if inst_now is None:
+        return None
+    inst_prev = _last_valid(inst[:-1]) if len(inst) > 1 else None
+    fam_now = _last_valid(family)
+    fam_prev = _last_valid(family[:-1]) if len(family) > 1 else None
+    return {
+        "institution_net": round(inst_now, 2),
+        "institution_net_change": round(inst_now - inst_prev, 2) if inst_prev is not None else None,
+        "retail_net": round(fam_now, 2) if fam_now is not None else None,
+        "retail_net_change": round(fam_now - fam_prev, 2) if (fam_now is not None and fam_prev is not None) else None,
+        "day": _bar_date_key(int(times[-1])) if times else "",
+        "days": len(inst),
+    }
+
+
+def compute_sixdim_score(
+    symbol: str,
+    exchange: str = "AUTO",
+    contract_mode: str = "main",
+    force_refresh: bool = False,
+    use_llm: bool = False,
+) -> Dict[str, object]:
+    """取日线序列 + GEX 快照 + 期限结构/仓单/席位，交给 sixdim_score 计算六维评分。
+
+    use_llm=True 时再交给大模型判读六维（复用 opvlab 的 OpenAI 兼容配置），
+    模型不可用则自动降级为纯规则结果。
+    """
+    sym = _normalize_symbol(symbol)
+    if not sym:
+        return {"ok": False, "error": "empty symbol"}
+    cache_key = f"{exchange}|{contract_mode}|{'llm' if use_llm else 'rule'}|{sym.lower()}"
+    now = time.time()
+    with _SIXDIM_CACHE_LOCK:
+        cached = _SIXDIM_CACHE.get(cache_key)
+        if (not force_refresh) and cached and (now - float(cached.get("t", 0.0))) <= SIXDIM_CACHE_TTL_SEC:
+            return dict(cached.get("payload") or {})
+    try:
+        raw = compute_series(
+            svc,
+            sym,
+            INTERVAL_TO_BAR_SECONDS["1d"],
+            limit=260,
+            exchange=exchange,
+            contract_mode=contract_mode,
+            include_gex=True,
+        )
+    except Exception as exc:
+        return {"ok": False, "symbol": sym, "error": str(exc)}
+    if not raw.get("ok"):
+        return {"ok": False, "symbol": sym, "error": str(raw.get("error") or "series unavailable")}
+    series = raw.get("series") or {}
+    gex = raw.get("gex")
+    resolved = str((raw.get("params") or {}).get("symbol") or sym)
+    ctx = _sixdim_collect_context(sym, resolved, series, gex)
+    dims = sixdim_score.rule_dimensions(
+        series,
+        gex=gex,
+        term_structure=ctx.get("term_structure"),
+        seat_net=ctx.get("seat_net"),
+        warehouse=ctx.get("warehouse"),
+        spot=ctx.get("spot"),
+    )
+    engine = "rule"
+    llm_info: Dict[str, object] = {}
+    if use_llm:
+        try:
+            llm_out = sixdim_llm.analyze({**ctx, "rule_dims": dims})
+            dims = sixdim_llm.merge_dims(dims, llm_out)
+            engine = "llm"
+            llm_info = {"model": llm_out.get("model"), "summary": llm_out.get("summary")}
+        except Exception as exc:
+            llm_info = {"model": "", "error": str(exc)}
+    t_ms = list(series.get("t_ms") or [])
+    last_bar_ms = int(t_ms[-1]) if t_ms else None
+    result = sixdim_score.aggregate(sym, dims, last_bar_ms=last_bar_ms, now_ms=int(now * 1000))
+    result["ok"] = True
+    result["engine"] = engine
+    result["llm"] = llm_info
+    result["resolved_symbol"] = resolved
+    result["gex_error"] = str(raw.get("gex_error") or "")
+    result["context_status"] = dict(ctx.get("context_status") or {})
+    if engine == "rule" and use_llm:
+        result["llm_error"] = str(llm_info.get("error") or "")
+    with _SIXDIM_CACHE_LOCK:
+        # 同时写入本次键与解析后品种键，保证后台预计算与前端请求共享缓存
+        resolved_key = f"{exchange}|{contract_mode}|{'llm' if use_llm else 'rule'}|{resolved.lower()}"
+        _SIXDIM_CACHE[cache_key] = {"t": now, "payload": result}
+        if resolved_key != cache_key:
+            _SIXDIM_CACHE[resolved_key] = {"t": now, "payload": result}
+        if len(_SIXDIM_CACHE) > 512:
+            for k in sorted(_SIXDIM_CACHE, key=lambda x: float(_SIXDIM_CACHE[x].get("t", 0.0)))[:256]:
+                _SIXDIM_CACHE.pop(k, None)
+    return result
+
+
+def _sixdim_summary_only(result: Dict[str, object]) -> Dict[str, object]:
+    return {"symbol": result.get("symbol"), "ok": bool(result.get("ok")), "error": result.get("error"), **sixdim_score.summarize(result)}
+
+
+def _sixdim_cached_gex_only(resolved: str):
+    """只读已有 GEX 缓存（含较旧数据），不触发期权链重新解析。"""
+    cached = _get_gex_cache_entry(resolved)
+    if not cached:
+        return None
+    if (time.time() - float(cached.get("t", 0.0))) > GEX_SNAPSHOT_STALE_TTL_SEC:
+        return None
+    payload = cached.get("payload") or {}
+    return payload.get("data") if payload.get("ok") else None
+
+
+def _sixdim_compute_cached_gex(sym: str, exchange: str, contract_mode: str, use_llm: bool) -> Optional[Dict[str, object]]:
+    """列表首次加载的快速出分：复用已有 GEX 缓存，跳过耗时的期权链解析。
+
+    没有 GEX 缓存时返回 None，交由后台线程按正常流程补算。
+    """
+    try:
+        resolved = _resolve_chart_symbol(_normalize_pool_symbol(sym) or sym, exchange=exchange, contract_mode=contract_mode)
+    except Exception:
+        resolved = ""
+    gex = _sixdim_cached_gex_only(resolved) if resolved else None
+    if gex is None:
+        return None
+    try:
+        raw = compute_series(
+            svc,
+            sym,
+            INTERVAL_TO_BAR_SECONDS["1d"],
+            limit=260,
+            exchange=exchange,
+            contract_mode=contract_mode,
+            include_gex=False,
+        )
+    except Exception:
+        return None
+    if not raw.get("ok"):
+        return None
+    series = raw.get("series") or {}
+    resolved = str((raw.get("params") or {}).get("symbol") or resolved or sym)
+    ctx = _sixdim_collect_context(sym, resolved, series, gex)
+    dims = sixdim_score.rule_dimensions(
+        series,
+        gex=gex,
+        term_structure=ctx.get("term_structure"),
+        seat_net=ctx.get("seat_net"),
+        warehouse=ctx.get("warehouse"),
+        spot=ctx.get("spot"),
+    )
+    t_ms = list(series.get("t_ms") or [])
+    result = sixdim_score.aggregate(sym, dims, last_bar_ms=(int(t_ms[-1]) if t_ms else None), now_ms=int(time.time() * 1000))
+    result["ok"] = True
+    result["engine"] = "rule"
+    result["llm"] = {}
+    result["resolved_symbol"] = resolved
+    result["partial"] = True
+    return result
+
+
+def _sixdim_product(symbol: str) -> str:
+    """从合约代码取品种，如 SHFE.au2702 -> AU。"""
+    text = str(symbol or "").strip()
+    if "." in text:
+        text = text.split(".", 1)[1]
+    match = re.match(r"^([A-Za-z]+)", text)
+    return (match.group(1) if match else text).upper()
+
+
+def _sixdim_trend_summary(series: Dict[str, object]) -> Dict[str, object]:
+    closes = [v for v in (series.get("close") or []) if isinstance(v, (int, float))]
+    highs = [v for v in (series.get("high") or []) if isinstance(v, (int, float))]
+    lows = [v for v in (series.get("low") or []) if isinstance(v, (int, float))]
+    if not closes:
+        return {}
+    out: Dict[str, object] = {"close": round(float(closes[-1]), 4)}
+
+    def _avg(seq, n):
+        return round(sum(seq[-n:]) / n, 4) if len(seq) >= n else None
+
+    out["ma20"] = _avg(closes, 20)
+    out["ma60"] = _avg(closes, 60)
+    if len(closes) >= 6 and closes[-6]:
+        out["chg_5d_pct"] = round((closes[-1] / closes[-6] - 1) * 100, 2)
+    if len(closes) >= 21 and closes[-21]:
+        out["chg_20d_pct"] = round((closes[-1] / closes[-21] - 1) * 100, 2)
+    window = closes[-21:]
+    if len(window) >= 20 and max(window) > min(window):
+        out["range20_pos"] = round((closes[-1] - min(window)) / (max(window) - min(window)), 3)
+    if highs and lows:
+        n = min(len(highs), len(lows), len(closes))
+        trs = [
+            max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1]))
+            for i in range(max(1, n - 14), n)
+        ]
+        if trs:
+            out["atr14"] = round(sum(trs) / len(trs), 4)
+        out["high60"] = round(max(highs[-60:]), 4)
+        out["low60"] = round(min(lows[-60:]), 4)
+    return out
+
+
+def _sixdim_safe_call(fn, *args):
+    """在线程池中调用可能失败的外部数据函数，异常一律忽略。"""
+    try:
+        return fn(*args)
+    except Exception:
+        return None
+
+
+def _sixdim_future_value(fut):
+    try:
+        return fut.result()
+    except Exception:
+        return None
+
+
+def _sixdim_collect_context(sym: str, resolved: str, series: Dict[str, object], gex) -> Dict[str, object]:
+    """采集期限结构 / 席位净持仓 / 仓单，供规则预填与大模型判读共用。"""
+    ctx: Dict[str, object] = {
+        "symbol": resolved,
+        "resolved_symbol": resolved,
+        "spot": None,
+        "trend": _sixdim_trend_summary(series),
+        "gex": gex if isinstance(gex, dict) else None,
+    }
+    if isinstance(gex, dict):
+        spot = gex.get("spot")
+        if isinstance(spot, (int, float)) and spot > 0:
+            ctx["spot"] = float(spot)
+    product = _sixdim_product(resolved)
+    ctx["product"] = product
+
+    # 期限结构 / 仓单 / 席位排名都是网络请求：席位查询首次较慢，
+    # 放到独立线程并发执行，避免串行叠加导致单个品种要等 20 秒以上。
+    bar_times = list(series.get("t_ms") or [])
+    term_fut = _SIXDIM_CTX_POOL.submit(_sixdim_safe_call, _openvlab_term_structure, product)
+    wh_fut = _SIXDIM_CTX_POOL.submit(_sixdim_safe_call, _openvlab_warehouse_for_product, product)
+    seat_fut = _SIXDIM_CTX_POOL.submit(_sixdim_safe_call, _sixdim_seat_net, product, bar_times, resolved)
+
+    try:
+        term = term_fut.result(timeout=SIXDIM_CTX_WAIT_SEC)
+    except Exception:
+        term = None
+    if term:
+        ctx["term_structure"] = term
+    try:
+        wh = wh_fut.result(timeout=SIXDIM_CTX_WAIT_SEC)
+    except Exception:
+        wh = None
+    if wh:
+        ctx["warehouse"] = wh
+    try:
+        seat = seat_fut.result(timeout=SIXDIM_CTX_WAIT_SEC)
+    except Exception:
+        seat = None
+    if seat:
+        ctx["seat_net"] = seat
+    ctx["context_status"] = {
+        "term_structure": bool(ctx.get("term_structure")),
+        "seat_net": bool(ctx.get("seat_net")),
+        "warehouse": bool(ctx.get("warehouse")),
+    }
+    return ctx
+
+
+@app.get("/api/sixdim_llm_status")
+def api_sixdim_llm_status():
+    """六维评分的大模型配置状态（不返回密钥）。"""
+    return JSONResponse({"ok": True, **sixdim_llm.status()})
+
+
+@app.get("/api/sixdim_score")
+def api_sixdim_score(
+    symbol: str = Query(default=""),
+    exchange: str = Query(default="AUTO"),
+    contract_mode: str = Query(default="main"),
+    detail: int = Query(default=1),
+    force_refresh: int = Query(default=0),
+    llm: int = Query(default=-1),
+):
+    symbols = _parse_pool_symbols(symbol)
+    if not symbols:
+        return JSONResponse({"ok": False, "error": "empty symbol", "items": []})
+    # llm=-1：默认策略，批量列表走规则、单符号详情走大模型
+    if int(llm) < 0:
+        use_llm = len(symbols) == 1
+    else:
+        use_llm = int(llm) != 0
+    force = int(force_refresh) != 0
+    items: List[Dict[str, object]] = []
+    if force or (len(symbols) == 1 and use_llm):
+        for sym in symbols:
+            result = compute_sixdim_score(
+                sym,
+                exchange=exchange,
+                contract_mode=contract_mode,
+                force_refresh=force,
+                use_llm=use_llm,
+            )
+            items.append(result if int(detail) != 0 else _sixdim_summary_only(result))
+        if len(symbols) == 1:
+            body = dict(items[0])
+            body["items"] = items
+            return JSONResponse(body)
+        return JSONResponse({"ok": True, "items": items})
+    # 批量请求：只返回缓存，未命中的交给后台线程补算，避免长时间阻塞
+    pending = 0
+    use_detail = int(detail) != 0
+    for sym in symbols:
+        result = _sixdim_cache_get(sym, exchange, contract_mode, use_llm)
+        if result is None and not use_detail:
+            # 列表要“打开就有分数”：先用已有 GEX 缓存算规则分，后台随后用新鲜快照刷新
+            result = _sixdim_compute_cached_gex(sym, exchange, contract_mode, use_llm)
+        if result is None:
+            pending += 1
+            # 未命中即入队（已在队列中的不会重复添加），前端轮询即可逐步拿到分数
+            _sixdim_auto_enqueue(sym)
+            continue
+        items.append(result if int(detail) != 0 else _sixdim_summary_only(result))
+    return JSONResponse({"ok": True, "items": items, "pending": pending})
+
+
+# ===== 六维评分：启动后自动后台预计算（自选 + 主力池） =====
+SIXDIM_AUTO_ON_START = str(os.environ.get("SIXDIM_AUTO_ON_START", "1")).strip().lower() not in ("0", "false", "off", "no")
+SIXDIM_AUTO_LIMIT = max(1, int(os.environ.get("SIXDIM_AUTO_LIMIT", "80")))
+SIXDIM_AUTO_USE_LLM = str(os.environ.get("SIXDIM_AUTO_USE_LLM", "1")).strip().lower() not in ("0", "false", "off", "no")
+SIXDIM_AUTO_SCAN_INTERVAL_SEC = max(60, int(os.environ.get("SIXDIM_AUTO_SCAN_INTERVAL_SEC", "900")))
+SIXDIM_AUTO_GEX_POLL_SEC = max(2, int(os.environ.get("SIXDIM_AUTO_GEX_POLL_SEC", "5")))
+SIXDIM_AUTO_SYMBOL_GAP_SEC = max(0.0, float(os.environ.get("SIXDIM_AUTO_SYMBOL_GAP_SEC", "3")))
+_SIXDIM_AUTO_THREAD: Optional[threading.Thread] = None
+_SIXDIM_AUTO_WAKE = threading.Event()
+_SIXDIM_AUTO_STOP = threading.Event()
+_SIXDIM_AUTO_QUEUE: List[str] = []
+_SIXDIM_AUTO_QUEUE_LOCK = threading.RLock()
+
+
+def _sixdim_cache_get(sym: str, exchange: str, contract_mode: str, use_llm: bool) -> Optional[Dict[str, object]]:
+    """读取评分缓存，未命中返回 None（不触发计算）。
+
+    先按请求的 llm/rule 键找；未命中再回退到另一个键，过期的结果同样返回。
+    列表要的是“打开就有分数”，后台补算完成前先展示已有结果，由后台刷新。
+    """
+    base = f"{exchange}|{contract_mode}"
+    norm = _normalize_pool_symbol(sym).lower()
+    keys = [f"{base}|{'llm' if use_llm else 'rule'}|{norm}", f"{base}|{'rule' if use_llm else 'llm'}|{norm}"]
+    found = None
+    with _SIXDIM_CACHE_LOCK:
+        for key in keys:
+            cached = _SIXDIM_CACHE.get(key)
+            if not cached:
+                continue
+            payload = cached.get("payload") or {}
+            if not payload.get("ok"):
+                continue
+            if (time.time() - float(cached.get("t", 0.0))) <= SIXDIM_CACHE_TTL_SEC:
+                return dict(payload)
+            found = found or dict(payload)
+    return found
+
+
+def _sixdim_auto_enqueue(sym: str) -> None:
+    """把品种加入后台补算队列并唤醒线程。"""
+    s = _normalize_pool_symbol(sym)
+    if not s:
+        return
+    with _SIXDIM_AUTO_QUEUE_LOCK:
+        if not any(x.upper() == s.upper() for x in _SIXDIM_AUTO_QUEUE):
+            _SIXDIM_AUTO_QUEUE.append(s)
+    _SIXDIM_AUTO_WAKE.set()
+
+
+def _sixdim_auto_targets() -> List[str]:
+    """自选 + 主力池（自选优先，与前端请求的 symbol 一致，去重、限量）。"""
+    out: List[str] = []
+    seen = set()
+    for raw in list(_load_favorites()) + list(_load_main_pool()):
+        sym = _normalize_pool_symbol(raw)
+        k = sym.upper()
+        if not sym or k in seen:
+            continue
+        seen.add(k)
+        out.append(sym)
+        if len(out) >= SIXDIM_AUTO_LIMIT:
+            break
+    return out
+
+
+def _sixdim_cache_fresh(sym: str, use_llm: bool) -> bool:
+    key = f"AUTO|main|{'llm' if use_llm else 'rule'}|{sym.lower()}"
+    with _SIXDIM_CACHE_LOCK:
+        cached = _SIXDIM_CACHE.get(key)
+    if not cached:
+        return False
+    return (time.time() - float(cached.get("t", 0.0))) <= SIXDIM_CACHE_TTL_SEC
+
+
+def _sixdim_warm_gex(resolved_symbol: str) -> None:
+    """解析期权链并写入 GEX 缓存；调用方需传入解析后的合约（如 DCE.pp2701）。"""
+    sym = str(resolved_symbol or "").strip()
+    if not sym or "." not in sym:
+        return
+    res = _safe_fetch_gex_snapshot(sym, allow_stale_on_error=True)
+    if res.get("ok"):
+        _SIXDIM_GEX_WARMED[sym.upper()] = time.time()
+
+
+def _sixdim_gex_snapshot(resolved_symbol: str) -> Optional[Dict[str, object]]:
+    """六维评分专用 GEX 读取：优先用后台预热的结果，避免逐品种重新解析期权链。
+
+    名单页 GEX 快照 TTL 只有 8 秒，后台预热后到该品种算分时往往已过期，
+    这里单独保留一份较长的有效期（只用于算分，不影响页面 GEX 刷新）。
+    """
+    sym = str(resolved_symbol or "").strip()
+    if not sym:
+        return None
+    warmed_at = float(_SIXDIM_GEX_WARMED.get(sym.upper()) or 0.0)
+    if warmed_at and (time.time() - warmed_at) <= SIXDIM_GEX_WARMED_TTL_SEC:
+        cached = _get_gex_cache_entry(sym)
+        if cached:
+            payload = cached.get("payload") or {}
+            if payload.get("ok") and payload.get("data"):
+                return payload.get("data")
+    if not warmed_at and not _sixdim_gex_snapshot_task_running(sym):
+        _sixdim_warm_gex_async(sym)
+    return None
+
+
+def _sixdim_gex_snapshot_task_running(sym: str) -> bool:
+    with _SIXDIM_GEX_TASK_LOCK:
+        return sym.upper() in _SIXDIM_GEX_TASKS
+
+
+def _sixdim_warm_gex_async(sym: str) -> None:
+    key = sym.upper()
+    with _SIXDIM_GEX_TASK_LOCK:
+        if key in _SIXDIM_GEX_TASKS:
+            return
+        _SIXDIM_GEX_TASKS.add(key)
+
+    def _runner() -> None:
+        try:
+            _sixdim_warm_gex(sym)
+        finally:
+            with _SIXDIM_GEX_TASK_LOCK:
+                _SIXDIM_GEX_TASKS.discard(key)
+
+    threading.Thread(target=_runner, name=f"sixdim-gex-{key}", daemon=True).start()
+
+
+def _sixdim_warm_series(targets: List[str]) -> None:
+    """预热日线订阅，让行情连接在算分前就绪；顺带预热 GEX 快照。"""
+    ok = False
+    for raw in targets:
+        sym = _normalize_pool_symbol(raw) or raw
+        try:
+            res = compute_series(svc, sym, INTERVAL_TO_BAR_SECONDS["1d"], limit=260, exchange="AUTO", contract_mode="main", include_gex=False)
+            ok = ok or bool(res.get("ok"))
+        except Exception:
+            continue
+    # 行情可用后再预热 GEX，否则期权链解析会卡在订阅超时上
+    if ok:
+        _sixdim_start_gex_prewarm(targets)
+
+
+def _sixdim_start_gex_prewarm(targets: List[str], wake_on_done: bool = False) -> None:
+    """在独立线程池里异步预热 GEX 快照，不阻塞算分队列。
+
+    wake_on_done 时，全部预热结束后唤醒后台算分循环，让它立刻回来出分。
+    """
+    resolves = []
+    for raw in targets:
+        try:
+            resolved = _resolve_chart_symbol(_normalize_pool_symbol(raw) or raw, exchange="AUTO", contract_mode="main")
+        except Exception:
+            resolved = ""
+        if resolved:
+            resolves.append(resolved)
+
+    def _runner(items: List[str]) -> None:
+        try:
+            for resolved in items:
+                _sixdim_safe_call(_sixdim_warm_gex, resolved)
+        finally:
+            if wake_on_done:
+                _SIXDIM_AUTO_WAKE.set()
+
+    for i in range(0, len(resolves), max(1, SIXDIM_GEX_WARM_BATCH)):
+        _SIXDIM_GEX_POOL.submit(_runner, resolves[i:i + max(1, SIXDIM_GEX_WARM_BATCH)])
+
+
+def _run_sixdim_auto_loop() -> None:
+    while not _SIXDIM_AUTO_STOP.is_set():
+        # 本轮是否还有 GEX 预热在后台跑（决定下一轮是否短睡快查）
+        resolving = set()
+        try:
+            queued: List[str] = []
+            with _SIXDIM_AUTO_QUEUE_LOCK:
+                queued = list(_SIXDIM_AUTO_QUEUE)
+                _SIXDIM_AUTO_QUEUE.clear()
+            # 前端请求触发的品种优先补算，其余按池子顺序
+            targets = queued + [s for s in _sixdim_auto_targets() if s.upper() not in {q.upper() for q in queued}]
+            queued_keys = {q.upper() for q in queued}
+            # 前端点选的品种优先，本轮至少算一个
+            order = [s for s in targets if s.upper() in queued_keys] + [s for s in targets if s.upper() not in queued_keys]
+            need = [
+                s
+                for s in order
+                if (s.upper() in queued_keys)
+                or not _sixdim_cache_fresh(s, False)
+                or (SIXDIM_AUTO_USE_LLM and not _sixdim_cache_fresh(s, True))
+            ]
+            # 队列里的品种同步补算；池子里其余品种仅提交 GEX 预热，
+            # 等预热线程唤醒本循环后再算，避免在无快照时白跑一次慢算分
+            warm_list = [s for s in need if s.upper() not in queued_keys]
+            if warm_list:
+                _sixdim_start_gex_prewarm(warm_list, wake_on_done=True)
+                resolving = set(warm_list)
+            for sym in need:
+                if _SIXDIM_AUTO_STOP.is_set():
+                    break
+                if sym.upper() not in queued_keys and warm_list:
+                    break
+                try:
+                    res = compute_sixdim_score(
+                        sym,
+                        exchange="AUTO",
+                        contract_mode="main",
+                        force_refresh=False,
+                        use_llm=SIXDIM_AUTO_USE_LLM,
+                    )
+                    if res.get("ok"):
+                        # 计算结果同时供列表（规则）与详情（大模型）缓存键复用
+                        with _SIXDIM_CACHE_LOCK:
+                            for mode in ("rule", "llm"):
+                                _SIXDIM_CACHE[f"AUTO|main|{mode}|{sym.lower()}"] = {
+                                    "t": time.time(),
+                                    "payload": res,
+                                }
+                        logger.info(
+                            "sixdim auto: %s score=%s bias=%s engine=%s",
+                            sym,
+                            res.get("score"),
+                            res.get("bias"),
+                            res.get("engine"),
+                        )
+                    else:
+                        logger.info("sixdim auto: %s failed: %s", sym, res.get("error"))
+                except Exception as exc:
+                    logger.info("sixdim auto: %s error: %s", sym, exc)
+                _sixdim_cache_save()
+                _SIXDIM_AUTO_STOP.wait(timeout=SIXDIM_AUTO_SYMBOL_GAP_SEC)
+        except Exception as exc:
+            logger.info("sixdim auto round error: %r", exc)
+            resolving = set()
+        # GEX 还在预热时不睡整轮，稍等后再看快照是否就绪
+        wait_sec = SIXDIM_AUTO_GEX_POLL_SEC if resolving else SIXDIM_AUTO_SCAN_INTERVAL_SEC
+        _SIXDIM_AUTO_WAKE.wait(timeout=wait_sec)
+        _SIXDIM_AUTO_WAKE.clear()
+        _sixdim_cache_save()
+
+
+def _start_sixdim_auto_thread() -> None:
+    global _SIXDIM_AUTO_THREAD
+    if not SIXDIM_AUTO_ON_START:
+        return
+    if _SIXDIM_AUTO_THREAD and _SIXDIM_AUTO_THREAD.is_alive():
+        return
+    _SIXDIM_AUTO_STOP.clear()
+    _SIXDIM_AUTO_WAKE.set()
+    _SIXDIM_AUTO_THREAD = threading.Thread(target=_run_sixdim_auto_loop, name="sixdim-auto-score", daemon=True)
+    _SIXDIM_AUTO_THREAD.start()
+    logger.info("sixdim auto thread started")
+
+
+def _stop_sixdim_auto_thread() -> None:
+    global _SIXDIM_AUTO_THREAD
+    _SIXDIM_AUTO_STOP.set()
+    _SIXDIM_AUTO_WAKE.set()
+    th = _SIXDIM_AUTO_THREAD
+    if th and th.is_alive():
+        th.join(timeout=2.0)
+    _SIXDIM_AUTO_THREAD = None
+    _sixdim_cache_save()
 
 
 @app.get("/api/prewarm")
@@ -3532,6 +4480,7 @@ def _save_favorites(items: List[str]) -> None:
         payload = {"items": out[:200]}
         FAV_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
     _GEX_BACKGROUND_WAKE.set()
+    _SIXDIM_AUTO_WAKE.set()
 
 
 def _load_main_pool() -> List[str]:
@@ -3557,6 +4506,7 @@ def _save_main_pool(items: List[str]) -> None:
             MAIN_POOL_PATH.write_text(json.dumps({"items": xs}, ensure_ascii=False, indent=2), encoding="utf-8")
         except Exception:
             pass
+    _SIXDIM_AUTO_WAKE.set()
 
 
 def _bootstrap_main_pool_from_disk() -> None:

@@ -1642,6 +1642,62 @@ def _wall_near_spot(prices, values, spot_price: float, side: str):
     return {"strike": round(best[0], 6), "gex": float(best[2]), "side": side}
 
 
+def _strike_ladder(per_option, spot_price: float, risk_free_rate: float, include_s2: bool):
+    """按真实行权价逐档汇总净 Gamma，供前端画阶梯柱状能量条。
+
+    与价格网格不同，这里每个行权价只有一根柱子（范围取到相邻行权价的中点），
+    因此档位是真正离散的，画出来是台阶而不是连续弧线。
+    """
+    by_strike = {}
+    source = per_option.values() if isinstance(per_option, dict) else per_option
+    spot = float(spot_price) if isinstance(spot_price, (int, float)) and math.isfinite(spot_price) and spot_price > 0 else 0.0
+    for item in source:
+        if not isinstance(item, dict):
+            continue
+        strike = float(item.get("strike", float("nan")))
+        iv = float(item.get("iv", float("nan")))
+        years = float(item.get("years", float("nan")))
+        oi = float(item.get("oi", 0.0))
+        multiplier = float(item.get("multiplier", 0.0))
+        option_class = str(item.get("option_class", "") or "").upper()
+        if math.isnan(strike) or strike <= 0 or math.isnan(iv) or iv <= 0 or math.isnan(years) or years <= 0:
+            continue
+        if oi <= 0 or multiplier <= 0 or option_class not in ("CALL", "PUT"):
+            continue
+        # 每个行权价上的 Gamma 用现价评估，这就是“该档在当前价位下的瞬时 Greek 敞口”
+        ref_price = spot if spot > 0 else strike
+        gamma = black76_gamma(ref_price, strike, risk_free_rate, iv, years)
+        if math.isnan(gamma) or gamma <= 0:
+            continue
+        contribution = gamma * oi * multiplier
+        if include_s2:
+            contribution *= ref_price * ref_price
+        bucket = by_strike.setdefault(strike, {"call": 0.0, "put": 0.0})
+        if option_class == "CALL":
+            bucket["call"] += contribution
+        else:
+            bucket["put"] += contribution
+    if not by_strike:
+        return None
+    strikes = sorted(by_strike.keys())
+    rows = []
+    for strike in strikes:
+        bucket = by_strike[strike]
+        rows.append({
+            "strike": strike,
+            "call": bucket["call"],
+            "put": -bucket["put"],
+            "net": bucket["call"] - bucket["put"],
+        })
+    return {
+        "rows": rows,
+        "min": strikes[0],
+        "max": strikes[-1],
+        "count": len(strikes),
+        "units": "gex_s2" if include_s2 else "gamma_oi_mult",
+    }
+
+
 def _compute_gamma_levels(per_option: dict, spot_price: float, risk_free_rate: float, include_s2: bool):
     """一次性给出零 Gamma 翻转、Put 墙、Call 墙（同一网格、同一到期日口径）。"""
     front_years, front = _pick_front_expiry(per_option)
@@ -1688,6 +1744,7 @@ def _compute_gamma_levels(per_option: dict, spot_price: float, risk_free_rate: f
             "put": profile["put"],
             "net": profile["net"],
         },
+        "ladder": _strike_ladder(front["options"], spot_price, risk_free_rate, include_s2),
         "units": "gex_s2" if include_s2 else "gamma_oi_mult",
     }
 
