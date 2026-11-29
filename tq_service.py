@@ -181,9 +181,11 @@ class TqKlineService:
                         }
                         with self._lock:
                             self._subs[key] = sub
-                        # 轻量预热，避免第一次读到空数据
+                        # 预热：拿到足够历史 K 线就立即返回，避免每次新订阅固定等待约 2 秒
                         for _ in range(6):
                             try:
+                                if len(klines) >= 30:
+                                    break
                                 api.wait_update(deadline=time.time() + 0.35)
                             except Exception:
                                 break

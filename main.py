@@ -22,6 +22,7 @@ from typing import Dict, List, Optional
 
 from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
 from starlette.responses import RedirectResponse
 
@@ -2894,6 +2895,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(lifespan=lifespan)
+# /api/series 等接口返回的 JSON 体积较大，开启 gzip 可显著减少传输时间
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
 @app.middleware("http")
@@ -3118,11 +3121,9 @@ def compute_series(
     v: List[float] = []
     oi: List[float] = []
     osc: List[float] = []
-    oi_flow: List[float] = []
-    oi_flow_state: List[int] = []
-    oi_flow_burst: List[int] = []
     n = 0
-    for _ in range(12):
+    # 数据不足时只做少量快速重试，剩余缺口交给 WS 增量补齐，避免首屏被 sleep 拖长
+    for _ in range(4):
         raw_limit = source_limit if source_bar_seconds != target_bar_seconds else limit2
         t_ms, o, h, l, c, v, oi = _series_from_klines(klines, raw_limit)
         if source_bar_seconds != target_bar_seconds:
@@ -3130,14 +3131,10 @@ def compute_series(
             t_ms, o, h, l, c, v, oi = t_ms[-limit2:], o[-limit2:], h[-limit2:], l[-limit2:], c[-limit2:], v[-limit2:], oi[-limit2:]
         candles = candles_from_ohlcv(t_ms, o, h, l, c, v, target_bar_seconds)
         _, _, osc = cvd_oscillator(candles, fast=34, slow=200)
-        rel_oi, _, st, bu, bd = open_interest_flow(c, oi, basis_length=10, sensitivity=3)
-        oi_flow = rel_oi
-        oi_flow_state = st
-        oi_flow_burst = [1 if (bool(bu[i]) or bool(bd[i])) else 0 for i in range(min(len(bu), len(bd), len(rel_oi)))]
-        n = min(len(t_ms), len(o), len(h), len(l), len(c), len(v), len(oi), len(osc), len(oi_flow), len(oi_flow_state), len(oi_flow_burst))
+        n = min(len(t_ms), len(o), len(h), len(l), len(c), len(v), len(oi), len(osc))
         if n >= 30:
             break
-        time.sleep(0.2)
+        time.sleep(0.15)
     t_ms = t_ms[-n:]
     o = o[-n:]
     h = h[-n:]
@@ -3146,9 +3143,6 @@ def compute_series(
     v = v[-n:]
     oi = oi[-n:]
     osc = osc[-n:]
-    oi_flow = oi_flow[-n:]
-    oi_flow_state = oi_flow_state[-n:]
-    oi_flow_burst = oi_flow_burst[-n:]
     tick = _coerce_float(getattr(quote, "price_tick", None))
     if not math.isfinite(tick) or tick <= 0:
         tick = 0.0
@@ -3185,9 +3179,6 @@ def compute_series(
             "volume": _json_safe_float_list(v),
             "open_interest": _json_safe_float_list(oi),
             "cvd_osc": _json_safe_float_list(osc),
-            "oi_flow": _json_safe_float_list(oi_flow),
-            "oi_flow_state": oi_flow_state,
-            "oi_flow_burst": oi_flow_burst,
         },
         "gex": gex_payload.get("data"),
         "gex_error": gex_payload.get("error") or "",
@@ -3206,6 +3197,31 @@ def _profile_time_range_ms(candles, lookback_days: int) -> Optional[Dict[str, in
     return {"start_ms": start_ms, "end_ms": end_ms}
 
 
+SERIES_CACHE_TTL_SEC = max(1.0, float(os.environ.get("SERIES_CACHE_TTL_SEC", "10") or 10))
+_SERIES_CACHE: Dict[tuple, Dict[str, object]] = {}
+_SERIES_CACHE_LOCK = threading.RLock()
+_SERIES_CACHE_MAX = 128
+
+
+def _series_cache_get(key: tuple) -> Optional[Dict[str, object]]:
+    with _SERIES_CACHE_LOCK:
+        entry = _SERIES_CACHE.get(key)
+        if not entry:
+            return None
+        if (time.time() - float(entry.get("t") or 0.0)) > SERIES_CACHE_TTL_SEC:
+            return None
+        payload = entry.get("payload")
+        return payload if isinstance(payload, dict) else None
+
+
+def _series_cache_put(key: tuple, payload: Dict[str, object]) -> None:
+    with _SERIES_CACHE_LOCK:
+        _SERIES_CACHE[key] = {"t": time.time(), "payload": payload}
+        if len(_SERIES_CACHE) > _SERIES_CACHE_MAX:
+            for stale_key in sorted(_SERIES_CACHE, key=lambda k: float(_SERIES_CACHE[k].get("t") or 0.0))[:_SERIES_CACHE_MAX // 2]:
+                _SERIES_CACHE.pop(stale_key, None)
+
+
 @app.get("/api/series")
 def api_series(
     symbol: str = Query(default="au"),
@@ -3217,6 +3233,15 @@ def api_series(
 ):
     bar_seconds = _bar_seconds_of_interval(interval)
     try:
+        # 同一合约/周期的短时间重复切换直接命中缓存，避免重复解析与指标计算
+        if _is_bitstamp(exchange, symbol):
+            cache_key = (f"BITSTAMP.{_bitstamp_pair(symbol).upper()}", int(bar_seconds), int(limit), int(include_gex) != 0)
+        else:
+            resolved_symbol = _resolve_chart_symbol(symbol, exchange=exchange, contract_mode=contract_mode)
+            cache_key = (str(resolved_symbol).upper(), int(bar_seconds), int(limit), int(include_gex) != 0)
+        cached = _series_cache_get(cache_key)
+        if cached is not None:
+            return JSONResponse(cached)
         data = compute_series(
             svc,
             symbol,
@@ -3226,6 +3251,8 @@ def api_series(
             contract_mode=contract_mode,
             include_gex=(int(include_gex) != 0),
         )
+        if isinstance(data, dict) and data.get("ok"):
+            _series_cache_put(cache_key, data)
         return JSONResponse(data)
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
@@ -4605,6 +4632,38 @@ def api_kline_latest(
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
 
+def _ws_bars_since(klines, since_ms: int = 0, limit: int = 300) -> List[Dict[str, object]]:
+    """提取断线期间遗漏的 K 线，用于 WS 重连补帧。"""
+    try:
+        t_ms, o, h, l, c, v, oi = _series_from_klines(klines, 4000)
+    except Exception:
+        return []
+    bars: List[Dict[str, object]] = []
+    for i in range(len(t_ms)):
+        tm = int(t_ms[i])
+        if since_ms > 0 and tm <= since_ms:
+            continue
+        oo, hh, ll, cc = o[i], h[i], l[i], c[i]
+        if not (math.isfinite(oo) and math.isfinite(hh) and math.isfinite(ll) and math.isfinite(cc)):
+            continue
+        vv = v[i]
+        oiv = oi[i]
+        bars.append(
+            {
+                "time": tm / 1000.0,
+                "open": oo,
+                "high": hh,
+                "low": ll,
+                "close": cc,
+                "volume": vv if math.isfinite(vv) else 0.0,
+                "open_interest": oiv if math.isfinite(oiv) else None,
+            }
+        )
+    if limit > 0 and len(bars) > limit:
+        bars = bars[-limit:]
+    return bars
+
+
 @app.websocket("/ws/stream")
 async def ws_stream(ws: WebSocket):
     await ws.accept()
@@ -4613,6 +4672,10 @@ async def ws_stream(ws: WebSocket):
     exchange = str(ws.query_params.get("exchange") or "AUTO").strip().upper() or "AUTO"
     contract_mode = str(ws.query_params.get("contract_mode") or "main").strip().lower() or "main"
     bar_seconds = _bar_seconds_of_interval(interval)
+    try:
+        since_ms = int(ws.query_params.get("since") or 0)
+    except Exception:
+        since_ms = 0
     key: Optional[SubKey] = None
     try:
         if _is_bitstamp(exchange, sym):
@@ -4633,8 +4696,16 @@ async def ws_stream(ws: WebSocket):
         resolved_symbol = _resolve_chart_symbol(sym, exchange=exchange, contract_mode=contract_mode)
         key = SubKey(symbol=resolved_symbol, bar_seconds=bar_seconds)
         # svc.ensure() 是阻塞调用（会等待后台线程订阅完成），不能卡住 FastAPI 的事件循环线程
-        await asyncio.to_thread(svc.ensure, resolved_symbol, bar_seconds, 800)
+        klines, _ = await asyncio.to_thread(svc.ensure, resolved_symbol, bar_seconds, 800)
         await hub.add(key, ws)
+        # 重连补帧：把断线期间错过的 K 线一次性补发给前端
+        if since_ms > 0:
+            try:
+                bars = await asyncio.to_thread(_ws_bars_since, klines, since_ms, 300)
+                if bars:
+                    await ws.send_json({"type": "kline_snapshot", "symbol": resolved_symbol, "interval": interval, "bars": bars})
+            except Exception:
+                pass
         while True:
             try:
                 await ws.receive_text()

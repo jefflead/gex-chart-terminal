@@ -1303,8 +1303,8 @@
                 <span>历史数据</span>
                 <select id="limit">
                   <option value="600">600 根</option>
-                  <option value="1200">1200 根</option>
-                  <option value="2000" selected="">2000 根</option>
+                  <option value="1200" selected="">1200 根</option>
+                  <option value="2000">2000 根</option>
                   <option value="4000">4000 根</option>
                   <option value="5000">5000 根</option>
                 </select>
@@ -1558,6 +1558,28 @@
           return j;
         } finally {
           clearTimeout(t);
+        }
+      };
+
+      // /api/series 客户端缓存：短时间内切回同一合约/周期直接复用，省掉一次往返
+      const __seriesCache = new Map();
+      const SERIES_CACHE_TTL_MS = 20000;
+      const SERIES_CACHE_MAX = 24;
+      const seriesCacheGet = (key) => {
+        const entry = __seriesCache.get(key);
+        if (!entry) return null;
+        if (Date.now() - entry.t > SERIES_CACHE_TTL_MS) {
+          __seriesCache.delete(key);
+          return null;
+        }
+        return entry.data;
+      };
+      const seriesCachePut = (key, data) => {
+        if (!data || data.ok === false) return;
+        __seriesCache.set(key, { t: Date.now(), data });
+        if (__seriesCache.size > SERIES_CACHE_MAX) {
+          const firstKey = __seriesCache.keys().next().value;
+          if (firstKey !== undefined) __seriesCache.delete(firstKey);
         }
       };
 
@@ -7298,6 +7320,64 @@
         __compareSkewIvRaf = requestAnimationFrame(drawCompareSkewIvOverlay);
       };
 
+      const applyMainWsBar = (b, opts = {}) => {
+        const bulk = !!opts.bulk;
+        const t = Number(b.time);
+        const o = Number(b.open), h = Number(b.high), l = Number(b.low), c = Number(b.close);
+        const v = Number(b.volume);
+        if (!Number.isFinite(t) || !Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) return false;
+        const n0 = Array.isArray(priceBars) ? priceBars.length : 0;
+        const last = n0 ? priceBars[n0 - 1] : null;
+        const oi = Number(b.open_interest);
+        const oiValue = Number.isFinite(oi) ? oi : (last && Number(last.time) === t ? Number(last.openInterest) : NaN);
+        const isNewBar = !(last && Number(last.time) === t);
+        if (!isNewBar) {
+          priceBars[n0 - 1] = { time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue };
+        } else {
+          priceBars.push({ time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue });
+          if (priceBars.length > 6000) priceBars = priceBars.slice(-6000);
+          if (!bulk) scheduleMainSubchartNewBarRefresh();
+        }
+        // 补帧时批量应用，先跳过逐根重算标记，循环结束后统一刷新一次
+        const state = bulk ? null : refreshMainSignalMarkers({ emitAlerts: isNewBar });
+        if (!bulk) refreshVwapStdev();
+        const styled = state && state.settings.candOn
+          ? state.candleStyles[state.candleStyles.length - 1]
+          : defaultFlowCandle({ time: t, open: o, high: h, low: l, close: c });
+        try {
+          candleSeries.update({
+            time: t,
+            open: o,
+            high: h,
+            low: l,
+            close: c,
+            color: styled.color,
+            borderColor: styled.borderColor,
+            wickColor: styled.wickColor,
+          });
+        } catch {}
+        try {
+          const ma = maLastValue(priceBars, MA_TREND_PERIOD);
+          if (priceMa250Series && Number.isFinite(ma)) priceMa250Series.update({ time: t, value: ma });
+        } catch {}
+        try { __barByTime.set(t, { time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue }); } catch {}
+        if (!bulk) {
+          refreshMainLowerPane(true);
+          scheduleLoadPriceVp();
+        }
+        return true;
+      };
+      const applyMainWsSnapshot = (msg) => {
+        const bars = Array.isArray(msg.bars) ? msg.bars : [];
+        if (!bars.length) return;
+        for (const b of bars) applyMainWsBar(b, { bulk: true });
+        refreshMainSignalMarkers({ emitAlerts: false });
+        refreshVwapStdev();
+        refreshMainLowerPane(true);
+        scheduleMainSubchartNewBarRefresh();
+        scheduleLoadPriceVp();
+      };
+
       const openWs = (resolvedSymbol, interval) => {
         closeWs();
         const liveOn = !!document.getElementById("live").checked;
@@ -7305,7 +7385,11 @@
         const exchange = String(lastExchange || document.getElementById("exchange")?.value || "AUTO").trim().toUpperCase() || "AUTO";
         const contractMode = String(lastContractMode || document.getElementById("contractMode")?.value || "main").trim().toLowerCase() || "main";
         const proto = (location.protocol === "https:") ? "wss" : "ws";
-        const url = `${proto}://${location.host}/ws/stream?symbol=${encodeURIComponent(resolvedSymbol)}&interval=${encodeURIComponent(interval)}&exchange=${encodeURIComponent(exchange)}&contract_mode=${encodeURIComponent(contractMode)}`;
+        const lastBar = Array.isArray(priceBars) && priceBars.length ? priceBars[priceBars.length - 1] : null;
+        const lastBarTime = lastBar ? Number(lastBar.time) : NaN;
+        const sinceMs = Number.isFinite(lastBarTime) ? Math.round(lastBarTime * 1000) : 0;
+        const sinceQs = sinceMs > 0 ? `&since=${sinceMs}` : "";
+        const url = `${proto}://${location.host}/ws/stream?symbol=${encodeURIComponent(resolvedSymbol)}&interval=${encodeURIComponent(interval)}&exchange=${encodeURIComponent(exchange)}&contract_mode=${encodeURIComponent(contractMode)}${sinceQs}`;
         const cur = new WebSocket(url);
         ws = cur;
         cur.onopen = () => {
@@ -7327,49 +7411,12 @@
           let msg = null;
           try { msg = JSON.parse(String(ev.data || "")); } catch { return; }
           if (!msg) return;
-          if (msg.type === "quote") return;
-          if (msg.type !== "kline") return;
-          const b = msg.bar || {};
-          const t = Number(b.time);
-          const o = Number(b.open), h = Number(b.high), l = Number(b.low), c = Number(b.close);
-          const v = Number(b.volume);
-          if (!Number.isFinite(t) || !Number.isFinite(o) || !Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) return;
-          const n0 = Array.isArray(priceBars) ? priceBars.length : 0;
-          const last = n0 ? priceBars[n0 - 1] : null;
-          const oi = Number(b.open_interest);
-          const oiValue = Number.isFinite(oi) ? oi : (last && Number(last.time) === t ? Number(last.openInterest) : NaN);
-          const isNewBar = !(last && Number(last.time) === t);
-          if (!isNewBar) {
-            priceBars[n0 - 1] = { time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue };
-          } else {
-            priceBars.push({ time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue });
-            if (priceBars.length > 6000) priceBars = priceBars.slice(-6000);
-            scheduleMainSubchartNewBarRefresh();
+          if (msg.type === "kline_snapshot") {
+            applyMainWsSnapshot(msg);
+            return;
           }
-          const state = refreshMainSignalMarkers({ emitAlerts: isNewBar });
-          refreshVwapStdev();
-          const styled = state && state.settings.candOn
-            ? state.candleStyles[state.candleStyles.length - 1]
-            : defaultFlowCandle({ time: t, open: o, high: h, low: l, close: c });
-          try {
-            candleSeries.update({
-              time: t,
-              open: o,
-              high: h,
-              low: l,
-              close: c,
-              color: styled.color,
-              borderColor: styled.borderColor,
-              wickColor: styled.wickColor,
-            });
-          } catch {}
-          try {
-            const ma = maLastValue(priceBars, MA_TREND_PERIOD);
-            if (priceMa250Series && Number.isFinite(ma)) priceMa250Series.update({ time: t, value: ma });
-          } catch {}
-          try { __barByTime.set(t, { time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue }); } catch {}
-          refreshMainLowerPane(true);
-          scheduleLoadPriceVp();
+          if (msg.type !== "kline") return;
+          applyMainWsBar(msg.bar || {});
         };
       };
       const openCompareWs = (resolvedSymbol, interval) => {
@@ -8107,7 +8154,7 @@ if (scoreChart) {
         const exchange = String(document.getElementById("exchange").value || "AUTO").trim().toUpperCase();
         const contractMode = String(syncContractModeByInput(requested) || "main").trim().toLowerCase();
         const interval = String(document.getElementById("interval").value || "1h").trim().toLowerCase();
-        const limit = Number(document.getElementById("limit").value || 2000);
+        const limit = Number(document.getElementById("limit").value || 1200);
         if (!requested) {
           showErr("请输入品种或合约，例如：au / au2608 / SHFE.au2608");
           return;
@@ -8117,14 +8164,6 @@ if (scoreChart) {
         const gexSeq = ++__gexRequestSeq;
         // Keep indicator history independent from GEX snapshot refreshes.
         const historySeq = ++__mainHistoryRequestSeq;
-        priceGexSnapshot = null;
-        priceGexError = "";
-        priceGexCacheStatus = "";
-        priceGexCachedAtMs = 0;
-        priceGexRefreshScheduled = false;
-        priceIvSkewSnapshot = null;
-        priceIvSkewError = "";
-        schedulePriceVpDraw();
         const qs = new URLSearchParams({
           symbol: requested,
           interval,
@@ -8133,7 +8172,12 @@ if (scoreChart) {
           contract_mode: contractMode,
           include_gex: "0",
         });
-        const data = await jget(`/api/series?${qs.toString()}`, 120000);
+        const cacheKey = `${exchange}|${contractMode}|${requested.toUpperCase()}|${interval}|${limit}`;
+        let data = seriesCacheGet(cacheKey);
+        if (!data) {
+          data = await jget(`/api/series?${qs.toString()}`, 120000);
+          seriesCachePut(cacheKey, data);
+        }
         hint.textContent = "";
         if (!data || data.ok === false) {
           showErr(data && data.error ? data.error : "加载失败");
@@ -8186,6 +8230,15 @@ if (scoreChart) {
         lastAtmIvFlow = [];
         lastSkewFlow = [];
         lastSeatNetMode = false;
+        // 新数据已就绪后再清空上一品种的 GEX/IV/VP，加载期间保留旧面板避免闪烁
+        priceGexSnapshot = null;
+        priceGexError = "";
+        priceGexCacheStatus = "";
+        priceGexCachedAtMs = 0;
+        priceGexRefreshScheduled = false;
+        priceIvSkewSnapshot = null;
+        priceIvSkewError = "";
+        schedulePriceVpDraw();
         loadGexSnapshot(resolved || requested, exchange, contractMode, gexSeq);
         loadIvSkewSnapshot(resolved || requested, exchange, contractMode, gexSeq);
 
@@ -8231,19 +8284,12 @@ if (scoreChart) {
         const exchange = String(document.getElementById("exchange").value || "AUTO").trim().toUpperCase();
         const contractMode = String(syncContractModeByInput(requested) || "main").trim().toLowerCase();
         const interval = getCompareInterval();
-        const limit = Number(document.getElementById("limit").value || 2000);
+        const limit = Number(document.getElementById("limit").value || 1200);
         if (!requested) {
           showCompareErr("请输入品种后再打开分屏");
           return;
         }
         await ensureLightweightCharts();
-        compareGexSnapshot = null;
-        compareGexError = "";
-        compareGexCacheStatus = "";
-        compareGexCachedAtMs = 0;
-        compareGexRefreshScheduled = false;
-        compareIvSkewSnapshot = null;
-        compareIvSkewError = "";
         __compareGexRequestSeq += 1;
         const qs = new URLSearchParams({
           symbol: requested,
@@ -8253,7 +8299,12 @@ if (scoreChart) {
           contract_mode: contractMode,
           include_gex: "0",
         });
-        const data = await jget(`/api/series?${qs.toString()}`, 120000);
+        const cacheKey = `${exchange}|${contractMode}|${requested.toUpperCase()}|${interval}|${limit}`;
+        let data = seriesCacheGet(cacheKey);
+        if (!data) {
+          data = await jget(`/api/series?${qs.toString()}`, 120000);
+          seriesCachePut(cacheKey, data);
+        }
         if (!__splitViewOn) return;
         if (!data || data.ok === false) {
           showCompareErr(data && data.error ? data.error : "右图加载失败");
@@ -8300,6 +8351,14 @@ if (scoreChart) {
         const compareGexSeq = __compareGexRequestSeq;
         // Compare-pane history has its own request guard for the same reason.
         const compareHistorySeq = ++__compareHistoryRequestSeq;
+        // 新数据已就绪后再清空上一品种的右图 GEX/IV，加载期间保留旧面板
+        compareGexSnapshot = null;
+        compareGexError = "";
+        compareGexCacheStatus = "";
+        compareGexCachedAtMs = 0;
+        compareGexRefreshScheduled = false;
+        compareIvSkewSnapshot = null;
+        compareIvSkewError = "";
         loadCompareGexSnapshot(compareLastResolvedSymbol || requested, exchange, contractMode, compareGexSeq);
         loadCompareIvSkewSnapshot(compareLastResolvedSymbol || requested, exchange, contractMode, compareGexSeq);
         setCompareSubchartTitles();
