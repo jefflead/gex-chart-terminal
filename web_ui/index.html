@@ -817,8 +817,7 @@
       #btnNextMain,
       #btnMore,
       #btnFavQuick,
-      #btnSplitView,
-      #btnToggleSidebar {
+      #btnSplitView {
         width: 32px;
         height: 32px;
         padding: 0;
@@ -830,8 +829,7 @@
       .tool-button svg,
       #btnFavQuick svg,
       #btnSplitView svg,
-      #btnMore svg,
-      #btnToggleSidebar svg {
+      #btnMore svg {
         width: 17px;
         height: 17px;
         stroke-width: 1.8;
@@ -854,9 +852,6 @@
         grid-template-columns: 48px minmax(0, 1fr) 286px;
         overflow: hidden;
         transition: grid-template-columns 160ms ease;
-      }
-      .wrap.sidebar-collapsed .workbench {
-        grid-template-columns: 48px minmax(0, 1fr) 0;
       }
       .left-rail {
         min-width: 0;
@@ -933,7 +928,6 @@
         background: #131722;
         overflow: hidden;
       }
-      .wrap.sidebar-collapsed .right-sidebar { visibility: hidden; }
       .sidebar-header {
         flex: 0 0 39px;
         height: 39px;
@@ -1156,7 +1150,6 @@
       .status-live { display: inline-flex; align-items: center; gap: 6px; }
       .status-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--positive); }
       .status-live.is-off::before { background: var(--muted); }
-      #btnToggleSidebar.is-active { color: #fff; background: rgba(41,98,255,0.20); }
       .topbar-adv {
         position: fixed;
         top: 48px;
@@ -1176,7 +1169,6 @@
 
       @media (max-width: 1180px) {
         .workbench { grid-template-columns: 44px minmax(0, 1fr) 250px; }
-        .wrap.sidebar-collapsed .workbench { grid-template-columns: 44px minmax(0, 1fr) 0; }
         .topbar .title { min-width: auto; }
         .brand-copy { display: none; }
       }
@@ -1192,14 +1184,19 @@
         #intervalQuick { width: 58px; flex-basis: 58px; }
         #btnFavQuick,
         #btnSplitView,
-        #btnToggleSidebar,
         .toolbar-divider { display: none; }
         .live-status { width: 32px; min-width: 32px; padding: 0; }
         .live-label { display: none; }
-        .workbench,
-        .wrap.sidebar-collapsed .workbench { grid-template-columns: minmax(0, 1fr); }
+        .workbench {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: minmax(0, 1fr) minmax(140px, 34svh);
+        }
         .left-rail { display: none; }
-        .right-sidebar { display: none; }
+        .right-sidebar {
+          display: flex;
+          border-left: 0;
+          border-top: 1px solid var(--border);
+        }
         .grid { gap: 0; }
         .panel-hd { min-height: 34px; padding: 4px 7px; }
         .statusbar { height: 22px; flex-basis: 22px; padding-left: 8px; }
@@ -1256,7 +1253,6 @@
             <span class="live-label">实时</span>
           </button>
           <span class="topbar-spacer"></span>
-          <button id="btnToggleSidebar" class="icon-button" type="button" title="显示或隐藏市场侧栏" aria-label="显示或隐藏市场侧栏"><i data-lucide="panel-right"></i></button>
           <button id="btnMore" class="icon-button" type="button" title="图层与设置" aria-label="打开图层与设置" aria-expanded="false"><i data-lucide="settings"></i></button>
         </div>
         <span id="hint" class="hint load-hint" aria-live="polite"></span>
@@ -1307,9 +1303,10 @@
                 <span>历史数据</span>
                 <select id="limit">
                   <option value="600">600 根</option>
-                  <option value="1200" selected="">1200 根</option>
-                  <option value="2000">2000 根</option>
+                  <option value="1200">1200 根</option>
+                  <option value="2000" selected="">2000 根</option>
                   <option value="4000">4000 根</option>
+                  <option value="5000">5000 根</option>
                 </select>
               </label>
             </div>
@@ -1683,6 +1680,7 @@
       const SHOW_SKEW_ON_PRICE_PANE = false;
       const SHOW_IV_IN_SKEW_PANE = false;
       const EMA_TREND_PERIODS = [21, 55, 144];
+      const MA_TREND_PERIOD = 250;
       const VWAP_VOLUME_ANCHOR_LOOKBACK = 120;
       // 周期规则：
       // - 2m/5m：显示 VWAP 标准差带（按交易日 session 重置），不显示 EMA 趋势线
@@ -1723,6 +1721,7 @@
       let priceEma21Series = null;
       let priceEma55Series = null;
       let priceEma144Series = null;
+      let priceMa250Series = null;
       let mainSignalMarkers = [];
       let orderFlowMainState = null;
       let orderFlowMainCanvas = null;
@@ -1932,6 +1931,7 @@
       let __sixDimDetailTimer = 0;
       let __sixDimDetailKey = "";
       let __sixDimDetailAt = 0;
+      let __sixDimDetailBusyKey = "";
       let __loading = false;
       let __pending = false;
       let __pendingRequested = "";
@@ -1971,6 +1971,7 @@
       let compareEma21Series = null;
       let compareEma55Series = null;
       let compareEma144Series = null;
+      let compareMa250Series = null;
       let compareMainSignalMarkers = [];
       let orderFlowCompareState = null;
       let orderFlowCompareCanvas = null;
@@ -3515,6 +3516,53 @@
           if (Number.isFinite(value144)) ema144.push({ time, value: value144 });
         }
         return { ema21, ema55, ema144 };
+      };
+      const smaSeriesJs = (values, period = MA_TREND_PERIOD) => {
+        const xs = Array.isArray(values) ? values.map(numOrNaN) : [];
+        const n = xs.length;
+        const p = Math.max(1, Math.floor(Number(period) || MA_TREND_PERIOD));
+        const out = new Array(n).fill(NaN);
+        if (!n) return out;
+        let sum = 0;
+        let nanCount = 0;
+        for (let i = 0; i < n; i += 1) {
+          const cur = xs[i];
+          if (Number.isFinite(cur)) sum += cur;
+          else nanCount += 1;
+          if (i >= p) {
+            const old = xs[i - p];
+            if (Number.isFinite(old)) sum -= old;
+            else nanCount -= 1;
+          }
+          if (i >= p - 1 && nanCount === 0) out[i] = sum / p;
+        }
+        return out;
+      };
+      const buildMaTrendData = (bars, period = MA_TREND_PERIOD) => {
+        const xs = Array.isArray(bars) ? bars : [];
+        if (!xs.length) return [];
+        const closes = xs.map((b) => Number(b && b.close));
+        const values = smaSeriesJs(closes, period);
+        const pts = [];
+        const n = Math.min(xs.length, values.length);
+        for (let i = 0; i < n; i += 1) {
+          const time = Number(xs[i] && xs[i].time);
+          const value = Number(values[i]);
+          if (Number.isFinite(time) && Number.isFinite(value)) pts.push({ time, value });
+        }
+        return pts;
+      };
+      const maLastValue = (bars, period = MA_TREND_PERIOD) => {
+        const xs = Array.isArray(bars) ? bars : [];
+        const p = Math.max(1, Math.floor(Number(period) || MA_TREND_PERIOD));
+        if (xs.length < p) return NaN;
+        let sum = 0;
+        for (let i = xs.length - p; i < xs.length; i += 1) {
+          const v = Number(xs[i] && xs[i].close);
+          if (!Number.isFinite(v)) return NaN;
+          sum += v;
+        }
+        return sum / p;
       };
       const decorateLowerPaneTitle = (el, scorePts, oiPts) => {
         if (!el) return;
@@ -5274,7 +5322,22 @@
         const dimsEl = document.getElementById("sixdimDims");
         if (!totalEl || !subEl || !dimsEl) return;
         const key = sixDimScoreKey(lastResolvedSymbol || lastRequestedSymbol || "");
-        const data = key ? __sixDimDetails[key] : null;
+        let data = key ? __sixDimDetails[key] : null;
+        let staleNote = "";
+        // 新评分还在计算时，先展示已有的旧结果，避免面板一直停在“加载中”
+        if (!data) {
+          const oldKey = __sixDimDetailKey;
+          const oldData = oldKey ? __sixDimDetails[oldKey] : null;
+          if (oldData && oldData.ok) {
+            data = oldData;
+            staleNote = key && oldKey !== key
+              ? `正在加载 ${key} 的新评分，先展示 ${oldKey} 上一份结果`
+              : "正在刷新评分，先展示上一份结果";
+          } else if (key && __sixDimScores[key] && __sixDimScores[key].ok && Number.isFinite(Number(__sixDimScores[key].score))) {
+            data = __sixDimScores[key];
+            staleNote = "评分明细计算中，先展示缓存评分";
+          }
+        }
         if (!data) {
           totalEl.textContent = "--";
           totalEl.className = "sixdim-total";
@@ -5299,8 +5362,14 @@
         const engine = String(data.engine || "rule");
         const llmModel = data.llm && data.llm.model ? String(data.llm.model) : "";
         const engineText = engine === "llm" ? `大模型 ${llmModel || "已判读"}` : "本地规则";
-        subEl.textContent = `${symbolText} · ${engineText} · 有效权重 ${avail}${missing ? ` · 缺失 ${missing} 维` : ""}`;
+        subEl.textContent = staleNote || `${symbolText} · ${engineText} · 有效权重 ${avail}${missing ? ` · 缺失 ${missing} 维` : ""}`;
         const dims = data.dims && typeof data.dims === "object" ? data.dims : {};
+        if (!Object.keys(dims).length) {
+          // 只有摘要（来自列表缓存）时先给出总分，六维明细等后台算完再替换
+          const summaryOnly = data.llm && data.llm.summary ? String(data.llm.summary) : "";
+          dimsEl.innerHTML = `${summaryOnly ? `<div class="sixdim-dim-desc" style="padding:4px 0 6px">${escapeHtml(summaryOnly)}</div>` : ""}<div class="sixdim-dim-desc" style="padding:4px 0 6px">六维明细计算中，完成后自动替换…</div>`;
+          return;
+        }
         const order = SIXDIM_DIM_ORDER;
         const html = order.map((name) => {
           const d = dims[name] || {};
@@ -5385,9 +5454,14 @@
           renderSixDimReport();
           return;
         }
+        // 该品种已有详情请求在飞，直接沿用当前展示，等结果回来再刷新
+        if (!force && __sixDimDetailBusyKey === key) return;
         if (__sixDimDetailTimer) clearTimeout(__sixDimDetailTimer);
         __sixDimDetailTimer = setTimeout(async () => {
           __sixDimDetailTimer = 0;
+          // 同一品种已有请求在跑时不再重复发起，避免 GEX 高频刷新叠加出重复的慢请求
+          if (__sixDimDetailBusyKey === key) return;
+          __sixDimDetailBusyKey = key;
           try {
             const q = new URLSearchParams({ symbol, detail: "1", llm: "1" });
             if (force) q.set("force_refresh", "1");
@@ -5407,7 +5481,10 @@
               renderWorkbenchWatchlist();
             }
             renderSixDimReport();
-          } catch {}
+          } catch {
+          } finally {
+            if (__sixDimDetailBusyKey === key) __sixDimDetailBusyKey = "";
+          }
         }, force ? 0 : 260);
       };
       const refreshSixDimReportSoon = () => {
@@ -5534,6 +5611,7 @@
         priceEma21Series = null;
         priceEma55Series = null;
         priceEma144Series = null;
+        priceMa250Series = null;
         cvdHist = null;
         cvdZeroLine = null;
         oiHist = null;
@@ -5593,6 +5671,7 @@
         compareEma21Series = null;
         compareEma55Series = null;
         compareEma144Series = null;
+        compareMa250Series = null;
         compareCvdHist = null;
         compareCvdZeroLine = null;
         compareSkewHist = null;
@@ -7284,6 +7363,10 @@
               wickColor: styled.wickColor,
             });
           } catch {}
+          try {
+            const ma = maLastValue(priceBars, MA_TREND_PERIOD);
+            if (priceMa250Series && Number.isFinite(ma)) priceMa250Series.update({ time: t, value: ma });
+          } catch {}
           try { __barByTime.set(t, { time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue }); } catch {}
           refreshMainLowerPane(true);
           scheduleLoadPriceVp();
@@ -7334,6 +7417,10 @@
             ? state.candleStyles[state.candleStyles.length - 1]
             : defaultFlowCandle({ time: t, open: o, high: h, low: l, close: c });
           try { compareSeries.update({ time: t, open: o, high: h, low: l, close: c, color: styled.color, borderColor: styled.borderColor, wickColor: styled.wickColor }); } catch {}
+          try {
+            const ma = maLastValue(comparePriceBars, MA_TREND_PERIOD);
+            if (compareMa250Series && Number.isFinite(ma)) compareMa250Series.update({ time: t, value: ma });
+          } catch {}
           try { __compareBarByTime.set(t, { time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue }); } catch {}
           refreshCompareLowerPane(true);
           scheduleLoadCompareVp();
@@ -7402,6 +7489,19 @@
           wickDownColor: "#ef5350",
           priceFormat,
         });
+        try {
+          compareMa250Series = compareChart.addLineSeries({
+            priceScaleId: "right",
+            color: "rgba(242, 184, 75, 0.92)",
+            lineWidth: 2,
+            priceLineVisible: false,
+            lastValueVisible: true,
+            crosshairMarkerVisible: false,
+            priceFormat,
+            title: "MA250",
+          });
+          compareMa250Series.setData(buildMaTrendData(comparePriceBars, MA_TREND_PERIOD));
+        } catch {}
         comparePriceOiChangeHist = null;
         if (showEmaTrendsOnPricePane(compareLastInterval)) {
           try {
@@ -7718,6 +7818,19 @@
           wickDownColor: "#ef5350",
           priceFormat,
         });
+        try {
+          priceMa250Series = priceChart.addLineSeries({
+            priceScaleId: "right",
+            color: "rgba(242, 184, 75, 0.92)",
+            lineWidth: 2,
+            priceLineVisible: false,
+            lastValueVisible: true,
+            crosshairMarkerVisible: false,
+            priceFormat,
+            title: "MA250",
+          });
+          priceMa250Series.setData(buildMaTrendData(priceBars, MA_TREND_PERIOD));
+        } catch {}
         const invisibleVwapScaleOptions = {
           priceScaleId: "right",
           color: "rgba(0,0,0,0)",
@@ -7994,7 +8107,7 @@ if (scoreChart) {
         const exchange = String(document.getElementById("exchange").value || "AUTO").trim().toUpperCase();
         const contractMode = String(syncContractModeByInput(requested) || "main").trim().toLowerCase();
         const interval = String(document.getElementById("interval").value || "1h").trim().toLowerCase();
-        const limit = Number(document.getElementById("limit").value || 1200);
+        const limit = Number(document.getElementById("limit").value || 2000);
         if (!requested) {
           showErr("请输入品种或合约，例如：au / au2608 / SHFE.au2608");
           return;
@@ -8118,7 +8231,7 @@ if (scoreChart) {
         const exchange = String(document.getElementById("exchange").value || "AUTO").trim().toUpperCase();
         const contractMode = String(syncContractModeByInput(requested) || "main").trim().toLowerCase();
         const interval = getCompareInterval();
-        const limit = Number(document.getElementById("limit").value || 1200);
+        const limit = Number(document.getElementById("limit").value || 2000);
         if (!requested) {
           showCompareErr("请输入品种后再打开分屏");
           return;
@@ -8336,20 +8449,6 @@ if (scoreChart) {
           try { chart.timeScale().fitContent(); } catch {}
         }
       };
-      const setWorkbenchSidebarCollapsed = (collapsed) => {
-        const wrap = document.querySelector(".wrap");
-        if (!wrap) return;
-        wrap.classList.toggle("sidebar-collapsed", !!collapsed);
-        const btn = document.getElementById("btnToggleSidebar");
-        if (btn) btn.classList.toggle("is-active", !collapsed);
-        try { localStorage.setItem("gex.workbench.sidebar.v1", collapsed ? "0" : "1"); } catch {}
-        requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
-        // The grid columns animate; resize again after the transition so the
-        // chart canvas and right-side GEX wall use the final available width.
-        setTimeout(() => {
-          try { if (__resizeCharts) __resizeCharts(); else window.dispatchEvent(new Event("resize")); } catch {}
-        }, 220);
-      };
       const updateWorkbenchClock = () => {
         const el = document.getElementById("statusClock");
         if (!el) return;
@@ -8389,10 +8488,6 @@ if (scoreChart) {
       document.getElementById("btnWorkbenchFullscreen").addEventListener("click", () => {
         if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
         else document.documentElement.requestFullscreen?.().catch(() => {});
-      });
-      document.getElementById("btnToggleSidebar").addEventListener("click", () => {
-        const wrap = document.querySelector(".wrap");
-        setWorkbenchSidebarCollapsed(!(wrap && wrap.classList.contains("sidebar-collapsed")));
       });
       document.querySelectorAll("[data-sidebar-tab]").forEach((btn) => {
         btn.addEventListener("click", () => selectWorkbenchSidebarTab(btn.dataset.sidebarTab));
@@ -8621,12 +8716,6 @@ if (scoreChart) {
         scheduleResumeRecovery(__hiddenAt ? (Date.now() - __hiddenAt) : 0);
         startActiveGexAutoRefresh();
       });
-      try {
-        const sidebarVisible = localStorage.getItem("gex.workbench.sidebar.v1") !== "0";
-        setWorkbenchSidebarCollapsed(!sidebarVisible);
-      } catch {
-        setWorkbenchSidebarCollapsed(false);
-      }
       updateWorkbenchClock();
       setInterval(updateWorkbenchClock, 1000);
       selectWorkbenchSidebarTab("watchlist");
