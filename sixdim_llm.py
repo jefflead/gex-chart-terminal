@@ -231,8 +231,26 @@ def _compact_context(ctx: Mapping[str, Any]) -> Dict[str, Any]:
                 )
             )
         rows.sort(key=lambda r: (r[1] if isinstance(r[1], (int, float)) else 1e9))
+        # 剔除临近交割（散户无法参与）与极低持仓的月份，避免扭曲曲线判读
+        oi_values = sorted(
+            float(r[3]) for r in rows if isinstance(r[3], (int, float)) and float(r[3]) > 0
+        )
+        median_oi = oi_values[len(oi_values) // 2] if oi_values else 0.0
+        min_oi = median_oi * 0.05
+        valid = [
+            r for r in rows
+            if not (isinstance(r[1], (int, float)) and r[1] <= 20)
+            and not (median_oi > 0 and isinstance(r[3], (int, float)) and float(r[3]) < min_oi)
+        ]
+        if len(valid) >= 2:
+            rows = valid
+        # 覆盖整条曲线：样本多时按均匀间隔抽样，保证中远端月份也进入提示词
+        sample = rows
+        if len(rows) > 16:
+            step = (len(rows) - 1) / 15.0
+            sample = [rows[round(i * step)] for i in range(16)]
         out["term_structure"] = [
-            {"expiry": code, "days": days, "price": price, "oi": oi} for code, days, price, oi in rows[:8]
+            {"expiry": code, "days": days, "price": price, "oi": oi} for code, days, price, oi in sample
         ]
 
     seat = ctx.get("seat_net") or {}
@@ -247,8 +265,15 @@ def _compact_context(ctx: Mapping[str, Any]) -> Dict[str, Any]:
     if wh:
         out["warehouse"] = {
             k: wh.get(k)
-            for k in ("product_name", "increaseNumber", "increaseRatio", "trading_day", "type")
+            for k in ("product_name", "source", "latest", "week_change", "increaseNumber", "increaseRatio", "trading_day", "asof", "type")
             if wh.get(k) is not None
+        }
+
+    # GEX 期权链缺失时，规则层用东方财富同品种期货持仓/成交作资金参与度兜底
+    options_fallback = ctx.get("options_fallback")
+    if isinstance(options_fallback, Mapping) and options_fallback:
+        out["options_fallback"] = {
+            k: options_fallback.get(k) for k in ("score", "label", "evidence") if options_fallback.get(k) is not None
         }
 
     gex = ctx.get("gex") or {}
@@ -286,15 +311,16 @@ _SYSTEM_PROMPT = """你是大宗商品期货的六维评分引擎。请基于给
 
 六个维度：
 1. trend 趋势：价格相对均线、ATR 偏离、区间位置
-2. term_structure 期限结构：近远月升贴水（backwardation 偏多 / contango 偏空）
+2. term_structure 期限结构：分析整条远期曲线（近端主力/次月、中段远月、近月与最远月整体斜率），backwardation 偏多 / contango 偏空，注意曲线形态是否单调倾斜或局部背离；临近交割（散户无法参与）或持仓极低的月份已剔除，不应据此判断流动性差
 3. position 持仓：机构与散户净持仓变化、总持仓与价格配合
 4. inventory 库存仓单：累库偏空、去库偏多
-5. options 期权情绪：OI PCR 与净 Gamma 偏向
+5. options 期权情绪：OI PCR 与净 Gamma 偏向（若仅有 options_fallback，则为东方财富期货持仓/成交，属资金参与度，不能作为方向依据）
 6. fundamental 基本面：供需、政策、季节性、宏观（可结合你掌握的知识，但必须说明依据）
 
 要求：
 - 分数区间 [-1, 1]，0 表示中性；|score| >= 0.3 才算给出方向。
 - 数据缺失（null 或未提供）的维度，score 置为 null，并在 evidence 写明缺失原因，禁止编造数值。
+- options 维度只有 options_fallback 时，score 置为 0，并在 evidence 说明“仅有期货持仓，缺少期权 PCR 与 Gamma”。
 - evidence 用中文，一句话讲清判断依据，引用具体数值。
 - 只输出 JSON，不要输出任何解释或 markdown。
 

@@ -1,14 +1,52 @@
 @echo off
-setlocal
+setlocal EnableExtensions
+chcp 65001 >nul
+cd /d "%~dp0"
+title GEX Chart Terminal
 
-cd /d %~dp0
+rem 1) Prefer the project virtualenv over whatever "python" is on PATH
+set "PY=%~dp0.venv\Scripts\python.exe"
+if not exist "%PY%" set "PY=python"
 
-if not "%PORT%"=="" (
-  echo PORT=%PORT%
-) else (
-  set PORT=8012
+rem 2) Port: external PORT > PORT in .env > 8012
+set "ENV_PORT="
+if exist ".env" (
+  for /f "usebackq tokens=1,* delims==" %%A in (".env") do (
+    if /i "%%A"=="PORT" set "ENV_PORT=%%B"
+  )
+)
+if defined ENV_PORT set "ENV_PORT=%ENV_PORT:"=%"
+if not defined PORT if defined ENV_PORT set "PORT=%ENV_PORT%"
+if not defined PORT set "PORT=8012"
+
+echo ================================================
+echo   GEX Chart Terminal
+echo   Python : %PY%
+echo   Port   : %PORT%
+echo   URL    : http://localhost:%PORT%/
+echo ================================================
+echo.
+
+rem 3) Fail fast when the port is already taken by an old instance
+netstat -ano | findstr /r /c:":%PORT% .*LISTENING" >nul
+if not errorlevel 1 (
+  echo [ERROR] Port %PORT% is already in use. An old instance is probably still running:
+  netstat -ano | findstr /r /c:":%PORT% .*LISTENING"
+  echo.
+  echo         Stop it with:  taskkill /F /PID ^<pid^>
+  echo.
+  pause
+  exit /b 1
 )
 
-python main.py
+rem 4) Start the server; keep the window open on failure
+"%PY%" main.py
+set "EXIT_CODE=%ERRORLEVEL%"
 
-endlocal
+if not "%EXIT_CODE%"=="0" (
+  echo.
+  echo [ERROR] Server exited with code %EXIT_CODE%. See the log above.
+  pause
+)
+
+endlocal & exit /b %EXIT_CODE%

@@ -4361,11 +4361,19 @@
       const scheduleResumeRecovery = (hiddenForMs = 0) => {
         if (!__hasLoadedOnce || document.hidden) return;
         clearResumeRecoveryTimers();
-        refreshOverlaysAndSnapshots(false);
+        // 1) 立即重连 K 线 WS（不等指数退避定时器），避免切回后长时间“冻住”
+        if (hiddenForMs > 1500) {
+          try { if (lastResolvedSymbol) openWs(lastResolvedSymbol, lastInterval); } catch {}
+          try { if (__splitViewOn) openCompareWs(compareLastResolvedSymbol, compareLastInterval); } catch {}
+        }
+        // 2) 放开 GEX/IV 快照限流，立刻拉一次最新快照（仅网络，不重复 openWs）
+        try { __lastResumeReloadAt = 0; } catch {}
+        refreshOverlaysAndSnapshots(true);
+        // 3) 后续几帧只做本地重绘，不再触发网络/WS，避免刚连上又被断开重连
         const stages = hiddenForMs > 3000 ? [120, 420, 1100] : [80, 260, 700];
         for (const delay of stages) {
           const timerId = setTimeout(() => {
-            refreshOverlaysAndSnapshots(delay >= 260);
+            refreshOverlaysAndSnapshots(false);
           }, delay);
           __resumeRecoveryTimers.push(timerId);
         }
@@ -5223,7 +5231,7 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;");
-      const buildPanelMetaHtml = (metrics, gexSnapshot) => {
+      const buildPanelMetaHtml = (metrics, gexSnapshot, symbolHint = "") => {
         const m = metrics && typeof metrics === "object" ? metrics : null;
         const out = [];
         if (m) {
@@ -5242,11 +5250,26 @@
           }
           if (rv22) out.push(`<span class="metric-chip">实波=${escapeHtml(rv22)}</span>`);
         }
-        const g = gexSnapshot && gexSnapshot.gex ? gexSnapshot.gex : gexSnapshot;
-        const oiPcrRaw = g && g.oi_pcr ? g.oi_pcr.value : null;
-        const oiPcr = oiPcrRaw == null ? NaN : Number(oiPcrRaw);
-        const oiPcrText = Number.isFinite(oiPcr) ? fmtMetric(oiPcr, 2) : "--";
-        out.push(`<span class="metric-chip">OI-PCR ${escapeHtml(oiPcrText)}</span>`);
+        const gex = gexSnapshot && gexSnapshot.gex ? gexSnapshot.gex : gexSnapshot;
+        const sixDimHit = __sixDimScores[sixDimScoreKey(symbolHint || lastResolvedSymbol || lastRequestedSymbol || "")];
+        // 现货价优先取六维评分返回的市场现货（真实现货，否则为期限结构外推），不再用期货现价代替
+        const spotNum = sixDimHit && Number(sixDimHit.spot);
+        const spotText = Number.isFinite(spotNum) && spotNum > 0 ? fmtMetric(spotNum, 4) : "";
+        const spotIsImplied = sixDimHit && sixDimHit.spot_source === "implied";
+        let spotTitle = "现货价";
+        if (spotIsImplied) spotTitle = "现货价（由期限结构外推，非实盘现货报价）";
+        else if (sixDimHit && sixDimHit.spot_source === "100ppi_base") spotTitle = "现货价（来源：生意社基准价）";
+        else if (sixDimHit && sixDimHit.spot_source === "100ppi") spotTitle = "现货价（来源：生意社现期表 100ppi.com）";
+        out.push(`<span class="metric-chip" title="${spotTitle}">现货 ${escapeHtml(spotText || "--")}${spotIsImplied ? "≈" : ""}</span>`);
+        if (sixDimHit && sixDimHit.ok && Number.isFinite(Number(sixDimHit.score))) {
+          const sixDimScore = Number(sixDimHit.score);
+          const sixDimCls = sixDimScore > 0 ? "metric-green" : (sixDimScore < 0 ? "metric-red" : "");
+          const sixDimText = `${sixDimScore > 0 ? "+" : ""}${sixDimScore}`;
+          const biasText = sixDimHit.bias ? `（${escapeHtml(sixDimHit.bias)}）` : "";
+          out.push(`<span class="metric-chip ${sixDimCls}" title="六维评分">六维 ${escapeHtml(sixDimText)}${biasText}</span>`);
+        } else {
+          out.push(`<span class="metric-chip" title="六维评分计算中">六维 --</span>`);
+        }
         return out;
       };
       const sixDimScoreKey = (raw) => {
@@ -5346,18 +5369,19 @@
         const key = sixDimScoreKey(lastResolvedSymbol || lastRequestedSymbol || "");
         let data = key ? __sixDimDetails[key] : null;
         let staleNote = "";
-        // 新评分还在计算时，先展示已有的旧结果，避免面板一直停在“加载中”
+        // 新评分还在计算时，优先展示当前品种自身的缓存；自身也没有则沿用上一份结果过渡，避免面板卡在“加载中”
         if (!data) {
+          const ownSummary = key ? __sixDimScores[key] : null;
           const oldKey = __sixDimDetailKey;
           const oldData = oldKey ? __sixDimDetails[oldKey] : null;
-          if (oldData && oldData.ok) {
-            data = oldData;
-            staleNote = key && oldKey !== key
-              ? `正在加载 ${key} 的新评分，先展示 ${oldKey} 上一份结果`
-              : "正在刷新评分，先展示上一份结果";
-          } else if (key && __sixDimScores[key] && __sixDimScores[key].ok && Number.isFinite(Number(__sixDimScores[key].score))) {
-            data = __sixDimScores[key];
+          if (ownSummary && ownSummary.ok && Number.isFinite(Number(ownSummary.score))) {
+            data = ownSummary;
             staleNote = "评分明细计算中，先展示缓存评分";
+          } else if (oldData && oldData.ok) {
+            data = oldData;
+            staleNote = oldKey === key
+              ? "正在刷新评分，先展示上一份结果"
+              : `正在加载 ${key} 的新评分，先展示上一份结果`;
           }
         }
         if (!data) {
@@ -5452,6 +5476,7 @@
             pending = r && r.pending != null ? Number(r.pending) || 0 : 0;
             renderWorkbenchWatchlist();
             renderSixDimReport();
+            renderPanelMeta();
           } catch {
           } finally {
             __sixDimListBusy = false;
@@ -5497,17 +5522,27 @@
             __sixDimDetailKey = key;
             __sixDimDetailAt = Date.now();
             if (r.ok) {
-              const sum = { symbol: r.symbol, ok: r.ok, score: r.score, bias: r.bias, label: r.label };
+              const sum = { symbol: r.symbol, ok: r.ok, score: r.score, bias: r.bias, label: r.label, spot: r.spot, spot_source: r.spot_source };
               __sixDimScores[key] = sum;
               if (r.symbol) __sixDimScores[sixDimScoreKey(r.symbol)] = sum;
               renderWorkbenchWatchlist();
             }
             renderSixDimReport();
+            renderPanelMeta();
+            // 后端返回缓存（切品种时秒回）。若该品种今天还没算过，后端已入队补算，
+            // 这里错开几秒再取一次拿刷新后的评分；当天已算过的则不再请求，避免重复计算
+            if (r.cached && r.stale_refreshing) {
+              if (__sixDimDetailTimer) clearTimeout(__sixDimDetailTimer);
+              __sixDimDetailTimer = setTimeout(() => {
+                __sixDimDetailTimer = 0;
+                refreshSixDimDetail();
+              }, 15000);
+            }
           } catch {
           } finally {
             if (__sixDimDetailBusyKey === key) __sixDimDetailBusyKey = "";
           }
-        }, force ? 0 : 260);
+        }, force || !__sixDimDetails[key] ? 0 : 260);
       };
       const refreshSixDimReportSoon = () => {
         const key = sixDimScoreKey(lastResolvedSymbol || lastRequestedSymbol || "");
@@ -5583,9 +5618,13 @@
         const poolSymbol = String((Array.isArray(__mainPool) && __mainPool[0]) || "").trim();
         if (poolSymbol) loadMainPoolSymbol(poolSymbol);
       };
+      const renderPanelMeta = () => {
+        const el = document.getElementById("panelMeta");
+        if (!el) return;
+        el.innerHTML = buildPanelMetaHtml(priceIvSkewSnapshot && priceIvSkewSnapshot.metrics, priceGexSnapshot).join(" | ");
+      };
       const updatePanelMeta = () => {
-        const parts = buildPanelMetaHtml(priceIvSkewSnapshot && priceIvSkewSnapshot.metrics, priceGexSnapshot);
-        document.getElementById("panelMeta").innerHTML = parts.join(" | ");
+        renderPanelMeta();
         renderWorkbenchGex();
       };
 
@@ -5778,7 +5817,7 @@
       const updateComparePanelMeta = () => {
         const el = document.getElementById("comparePanelMeta");
         if (!el) return;
-        const parts = buildPanelMetaHtml(compareIvSkewSnapshot && compareIvSkewSnapshot.metrics, compareGexSnapshot);
+        const parts = buildPanelMetaHtml(compareIvSkewSnapshot && compareIvSkewSnapshot.metrics, compareGexSnapshot, compareLastResolvedSymbol || compareLastRequestedSymbol || "");
         el.innerHTML = parts.join(" | ");
       };
       const updateComparePanelTitle = () => {
@@ -6832,16 +6871,12 @@
             : `rgba(150,250,210,${(alpha * 0.85).toFixed(3)})`;
           ctx.fillRect(axisX + barLen - 1.5, top, 1.5, barH);
         }
-        // 顶部刻度：最大绝对值与会话侧含义
+        // 顶部刻度：最大绝对值
         ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
         ctx.textBaseline = "top";
         ctx.textAlign = "left";
         ctx.fillStyle = "rgba(190,204,220,0.72)";
         ctx.fillText(`±${maxAbs >= 1e8 ? (maxAbs / 1e8).toFixed(2) + "亿" : (maxAbs / 1e4).toFixed(0) + "万"}`, axisX + 4, 4);
-        ctx.fillStyle = "rgba(255,140,150,0.80)";
-        ctx.fillText("Call+", axisX + 4, 16);
-        ctx.fillStyle = "rgba(90,220,170,0.80)";
-        ctx.fillText("Put−", axisX + 4, 28);
         ctx.restore();
       };
 

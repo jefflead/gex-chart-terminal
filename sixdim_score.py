@@ -186,49 +186,136 @@ def _trend_dim(closes: Sequence[float], highs: Sequence[float], lows: Sequence[f
     return _dim(score, "；".join(parts))
 
 
+def _term_month_label(code: Any) -> str:
+    """合约代码一般形如 202612 / 2612，转成可读的“26-12”；无法解析时退回原始值。"""
+    text = str(code or "").strip()
+    if len(text) == 6 and text.isdigit():
+        return f"{text[2:4]}-{text[4:6]}"
+    if len(text) == 4 and text.isdigit():
+        return f"{text[:2]}-{text[2:]}"
+    return text or "--"
+
+
+# 临近交割月（散户无法参与、流动性枯竭）不再参与曲线拟合
+_TERM_NEAR_EXPIRY_DAYS = 20
+# 单月持仓低于全曲线中位数该比例，视为流动性不足
+_TERM_MIN_OI_RATIO = 0.05
+
+
 def _term_structure_dim(term: Optional[Mapping[str, Any]], spot: Optional[float]) -> Dict[str, Any]:
-    """期限结构：近月相对远月升水为 backwardation（偏多），贴水为 contango（偏空）。"""
+    """期限结构：分析整条远期曲线（不止相邻两个月）。
+
+    先剔除失效月份——临近交割（剩余天数很少、散户无法参与）或持仓极低的月份，
+    其报价买卖价差大、不具参考意义，强行排序会扭曲曲线形态。
+    再用三段价差刻画曲线：
+      - 近端：主力 vs 次月
+      - 中段：主力 vs 曲线上更远的一个月份
+      - 整体：近月 vs 最远月（曲线总斜率）
+    三段按 0.5 / 0.3 / 0.2 加权，任一缺失时按剩余权重归一化。
+    """
     if not isinstance(term, Mapping):
         return _missing("无期限结构数据")
     exps = term.get("exps")
     if not isinstance(exps, Mapping) or not exps:
         return _missing("期限结构无有效月份")
-    rows: List[tuple] = []
+
+    raw: List[Dict[str, Any]] = []
     for code, info in exps.items():
         if not isinstance(info, Mapping):
             continue
-        mat = _num(info.get("maturity"))
         px = _num(info.get("future_tday")) or _num(info.get("future_yday"))
-        if mat is None or px is None or px <= 0:
+        if px is None or px <= 0:
             continue
-        rows.append((mat, px, _num(info.get("oi_tday")) or 0.0))
-    if len(rows) < 2:
+        days = _num(info.get("days_to_expiry"))
+        if days is None:
+            # maturity 在此接口中是“到期年数”，乘以 365 换算成天
+            mat_years = _num(info.get("maturity"))
+            days = mat_years * 365 if mat_years is not None else None
+        raw.append({
+            "code": code,
+            "px": px,
+            "days": days,
+            "oi": _num(info.get("oi_tday")) or 0.0,
+            "bid": _num(info.get("bid")),
+            "ask": _num(info.get("ask")),
+        })
+    if len(raw) < 2:
         return _missing("期限结构可比较月份不足")
-    rows.sort(key=lambda x: x[0])
+
+    # 按剩余天数排序（缺失天数的排最后，但仍保留）
+    raw.sort(key=lambda r: (r["days"] is None, r["days"] if r["days"] is not None else 1e9))
+
+    oi_sorted = sorted(r["oi"] for r in raw if r["oi"] > 0)
+    median_oi = oi_sorted[len(oi_sorted) // 2] if oi_sorted else 0.0
+    min_oi = median_oi * _TERM_MIN_OI_RATIO
+
+    rows: List[Dict[str, Any]] = []
+    dropped: List[str] = []
+    for r in raw:
+        if r["days"] is not None and r["days"] <= _TERM_NEAR_EXPIRY_DAYS:
+            dropped.append(f"{_term_month_label(r['code'])}（剩余{int(r['days'])}天，已进交割月）")
+            continue
+        if median_oi > 0 and r["oi"] < min_oi:
+            dropped.append(f"{_term_month_label(r['code'])}（仅{int(r['oi'])}手，流动性差）")
+            continue
+        rows.append(r)
+    if len(rows) < 2:
+        return _missing("剔除近月与低流动性月份后可比较月份不足")
+
     near, far = rows[0], rows[-1]
-    total_oi = sum(r[2] for r in rows) or 0.0
+    total_oi = sum(r["oi"] for r in rows) or 0.0
     # 以主力（持仓最大）月份为基准更稳健
-    main = max(rows, key=lambda x: x[2]) if total_oi > 0 else near
+    main = max(rows, key=lambda r: r["oi"]) if total_oi > 0 else near
     main_idx = rows.index(main)
+
+    def _pct(base_px: float, other_px: float) -> float:
+        return (other_px - base_px) / base_px
+
+    def _tag(r: Dict[str, Any]) -> str:
+        return f"{_term_month_label(r['code'])} {r['px']:.2f}"
+
+    legs: List[tuple] = []  # (权重, slope, 描述)
+    # 近端：主力 vs 次月
     if main_idx + 1 < len(rows):
-        next_row = rows[main_idx + 1]
-        slope = (next_row[1] - main[1]) / main[1]
-        base_desc = f"主力 {main[0] * 12:.0f}月 {main[1]:.2f} vs 次月 {next_row[1]:.2f}"
-    else:
-        slope = (far[1] - near[1]) / near[1]
-        base_desc = f"近月 {near[1]:.2f} vs 远月 {far[1]:.2f}"
-    # slope < 0（远月更贵）= contango；slope > 0（远月更便宜）= backwardation
+        nxt = rows[main_idx + 1]
+        legs.append((0.5, _pct(main["px"], nxt["px"]), f"主力 {_tag(main)} vs 次月 {_tag(nxt)}"))
+    # 中段：主力 vs 曲线上更远的月份
+    mid_leg = None
+    if len(rows) - main_idx >= 4:
+        mid_leg = rows[main_idx + (len(rows) - main_idx) // 2]
+    elif main_idx + 2 < len(rows):
+        mid_leg = rows[main_idx + 2]
+    if mid_leg is not None:
+        legs.append((0.3, _pct(main["px"], mid_leg["px"]), f"主力 vs 远月 {_tag(mid_leg)}"))
+    # 整体：近月 vs 最远月
+    if far is not near:
+        legs.append((0.2, _pct(near["px"], far["px"]), f"近月 {_tag(near)} vs 远月 {_tag(far)}"))
+    if not legs:
+        return _missing("期限结构可比较月份不足")
+    weight_sum = sum(w for w, _, _ in legs) or 1.0
+    slope = sum(w * s for w, s, _ in legs) / weight_sum
+    # slope > 0（远月更贵）= contango；slope < 0（远月更便宜）= backwardation
     score = max(-1.0, min(1.0, -slope / 0.05))
-    parts = [base_desc, f"价差 {slope * 100:+.2f}%"]
-    if slope < 0:
+    parts = ["；".join(desc for _, _, desc in legs), f"综合价差 {slope * 100:+.2f}%"]
+    # 曲线形态：用近端与整体斜率判断单调还是背离
+    if len(legs) >= 2:
+        near_slope = legs[0][1]
+        far_slope = legs[-1][1]
+        if near_slope * far_slope > 0:
+            parts.append("曲线单边倾斜" if abs(near_slope - far_slope) < 0.01 else "曲线斜率递变")
+        else:
+            parts.append("曲线近远段方向背离（局部陡峭）")
+    if slope > 0.002:
         parts.append("远月升水（contango，偏空）")
-    elif slope > 0:
+    elif slope < -0.002:
         parts.append("远月贴水（backwardation，偏多）")
     else:
         parts.append("曲线走平")
+    if dropped:
+        parts.append("已剔除 " + "、".join(dropped[:4]))
     spot_px = _num(spot)
-    if spot_px and near[1] > 0:
-        basis = (spot_px - near[1]) / near[1] * 100
+    if spot_px and near["px"] > 0:
+        basis = (spot_px - near["px"]) / near["px"] * 100
         parts.append(f"近月基差 {basis:+.2f}%")
     return _dim(score, "；".join(parts))
 
@@ -279,24 +366,40 @@ def _position_dim(seat: Optional[Mapping[str, Any]], oi_series: Sequence[float],
     return _dim(score, "；".join(parts))
 
 
+def _inventory_dim_from_change(inc: float, warehouse: Mapping[str, Any]) -> Dict[str, Any]:
+    """仓单存量缺失（如苹果常年 0 张）时，用单日仓单变化量定性判断累库/去库。"""
+    score = max(-1.0, min(1.0, -inc / 1000.0))
+    day = str(warehouse.get("asof") or warehouse.get("trading_day") or warehouse.get("day") or "").strip()
+    parts = [f"仓单单日变化 {inc:+.0f}"]
+    parts.append("累库（偏空）" if inc > 0 else "去库（偏多）" if inc < 0 else "库存持平")
+    if day:
+        parts.append(f"截至 {day}")
+    return _dim(score, "；".join(parts))
+
+
 def _inventory_dim(warehouse: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     """库存：仓单增加偏空（供给压力），减少偏多。
 
     优先用最近一周的仓单变化（opvlab 的「周变化」口径），缺失时退回单日变化比例。
+    当前仓单为 0（如苹果）时退化为单日变化量，按 ±1000 张折算方向。
     """
     if not isinstance(warehouse, Mapping):
         return _missing("无仓单库存数据")
     latest = _num(warehouse.get("latest"))
     week_change = _num(warehouse.get("week_change"))
-    ratio = _num(warehouse.get("increaseRatio"))
-    if latest and week_change is not None:
+    week_ratio = _num(warehouse.get("weekRatio"))
+    ratio = week_ratio if week_ratio is not None else _num(warehouse.get("increaseRatio"))
+    if ratio is None and latest and week_change is not None:
         ratio = week_change / latest
     if ratio is None:
-        return _missing("仓单变化比例缺失")
+        inc = _num(warehouse.get("increaseNumber"))
+        if inc is None:
+            return _missing("仓单变化比例缺失")
+        return _inventory_dim_from_change(inc, warehouse)
     score = max(-1.0, min(1.0, -ratio * 25))
     day = str(warehouse.get("asof") or warehouse.get("trading_day") or warehouse.get("day") or "").strip()
     parts = [f"仓单变化 {ratio * 100:+.2f}%"]
-    if latest is not None:
+    if latest is not None and week_change is not None:
         parts.append(f"最新 {latest:.0f}")
     inc = week_change if week_change is not None else _num(warehouse.get("increaseNumber"))
     if inc is not None:
@@ -461,4 +564,6 @@ def summarize(result: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
         "bias": bias,
         "label": label,
         "engine": str(result.get("engine") or "rule"),
+        "spot": result.get("spot"),
+        "spot_source": str(result.get("spot_source") or ""),
     }
