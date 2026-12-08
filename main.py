@@ -1149,7 +1149,16 @@ def _json_safe_float(v):
 
 
 def _json_safe_float_list(values):
-    return [_json_safe_float(x) for x in (values or [])]
+    if not values:
+        return []
+    # 快路径：列表推导（C 层循环）+ math.isfinite 内联，比逐个函数调用快数倍。
+    # 非有限值统一替换为 None（JSON null），与 _json_safe_float 语义一致。
+    isfinite = math.isfinite
+    try:
+        return [x if isfinite(x) else None for x in values]
+    except TypeError:
+        # 兜底：包含 None/字符串等非数值元素时走慢路径
+        return [_json_safe_float(x) for x in values]
 
 
 def _normalize_symbol(raw: str) -> str:
@@ -3032,6 +3041,42 @@ app = FastAPI(lifespan=lifespan)
 app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 
+class StaticCacheMiddleware:
+    """为前端静态资源补充缓存策略，避免每次刷新重复下载。
+
+    - HTML：no-cache，配合 home() 的 ETag 协商返回 304。
+    - .js：no-cache + must-revalidate，浏览器每次校验，未改动则复用。
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path") or "")
+        is_static = path == "/" or path.endswith(".html") or path.endswith(".js")
+        if not is_static:
+            await self.app(scope, receive, send)
+            return
+
+        async def send_wrapper(message):
+            if message.get("type") == "http.response.start" and int(message.get("status") or 0) == 200:
+                headers = list(message.get("headers") or [])
+                names = {k.decode("latin-1").lower() for k, _ in headers}
+                if "cache-control" not in names:
+                    is_html = path == "/" or path.endswith(".html")
+                    headers.append((b"cache-control", b"no-cache" if is_html else b"no-cache, must-revalidate"))
+                    message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
+
+
+app.add_middleware(StaticCacheMiddleware)
+
+
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     if not _auth_enabled():
@@ -3053,11 +3098,24 @@ async def auth_middleware(request: Request, call_next):
 
 
 @app.get("/")
-def home():
+def home(request: Request):
     p = WEB_UI / "index.html"
-    if p.exists():
-        return FileResponse(str(p))
-    return HTMLResponse("<h1>missing web_ui/index.html</h1>", status_code=404)
+    if not p.exists():
+        return HTMLResponse("<h1>missing web_ui/index.html</h1>", status_code=404)
+    # 用 mtime+size 生成强 ETag；命中浏览器缓存条件请求时直接 304，
+    # 避免每次刷新都重传 ~450KB 的单文件页面。
+    try:
+        st = p.stat()
+        etag = '"%x-%x"' % (int(st.st_mtime), int(st.st_size))
+    except Exception:
+        etag = ""
+    headers = {"Cache-Control": "no-cache"}
+    if etag:
+        headers["ETag"] = etag
+        inm = str(request.headers.get("if-none-match") or "").strip()
+        if inm and inm == etag:
+            return Response(status_code=304, headers=headers)
+    return FileResponse(str(p), headers=headers)
 
 
 @app.get("/order_flow.js")
@@ -3074,6 +3132,19 @@ def vwap_stdev_script():
     if p.exists():
         return FileResponse(str(p), media_type="application/javascript")
     return HTMLResponse("// missing web_ui/vwap_stdev.js", status_code=404, media_type="application/javascript")
+
+
+@app.get("/vendor/{filename}")
+def vendor_asset(filename: str):
+    # 本地化的第三方库（lightweight-charts / lucide），避免外网 CDN 阻塞首屏或离线不可用
+    safe = os.path.basename(str(filename or ""))
+    if not safe or safe != filename or not safe.endswith((".js", ".css")):
+        return HTMLResponse("not found", status_code=404)
+    p = WEB_UI / "vendor" / safe
+    if not p.exists():
+        return HTMLResponse("not found", status_code=404)
+    # 版本固定，可长期缓存，减少重复下载
+    return FileResponse(str(p), headers={"Cache-Control": "public, max-age=31536000, immutable"})
 
 
 @app.get("/login")
@@ -3362,7 +3433,7 @@ def _series_cache_put(key: tuple, payload: Dict[str, object]) -> None:
 
 
 @app.get("/api/series")
-def api_series(
+async def api_series(
     symbol: str = Query(default="au"),
     interval: str = Query(default="1h"),
     limit: int = Query(default=1200, ge=50, le=5000),
@@ -3391,13 +3462,16 @@ def api_series(
                 _SERIES_FLIGHT[cache_key] = flight
                 leader = True
         if not leader:
-            flight["event"].wait(timeout=60)
+            # 等待共享计算结束用线程（不阻塞事件循环），否则本 async 路由会卡住其它请求
+            await asyncio.to_thread(flight["event"].wait, 60)
             if flight["data"] is not None:
                 return JSONResponse(flight["data"])
             if flight["error"]:
                 return JSONResponse({"ok": False, "error": flight["error"]}, status_code=500)
         try:
-            data = compute_series(
+            # compute_series 是同步阻塞的 CPU/IO 计算，放到线程池执行，避免拖慢事件循环
+            data = await asyncio.to_thread(
+                compute_series,
                 svc,
                 symbol,
                 bar_seconds,
@@ -3409,6 +3483,8 @@ def api_series(
             if isinstance(data, dict) and data.get("ok"):
                 _series_cache_put(cache_key, data)
             flight["data"] = data
+            if data is None:  # 理论上不会发生；唤醒等待者避免其空等 60s
+                flight["error"] = "empty series result"
             return JSONResponse(data)
         except Exception as e:
             flight["error"] = str(e)

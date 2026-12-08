@@ -15,33 +15,37 @@ class Candle:
 
 
 def ema_series(values: Sequence[float], period: int) -> List[float]:
-    xs = [float(x) for x in (values or [])]
+    xs = values or []
     n = len(xs)
     if n <= 0:
         return []
     p = max(1, int(period))
     k = 2.0 / float(p + 1)
-    out: List[float] = []
-    ema = xs[0]
-    out.append(float(ema))
+    out: List[float] = [float(xs[0])]
+    ap = out.append
+    ema = out[0]
     for i in range(1, n):
-        ema = float(ema) + float(k) * (float(xs[i]) - float(ema))
-        out.append(float(ema))
+        ema = ema + k * (xs[i] - ema)
+        ap(ema)
     return out
 
 
 def cvd_delta_series(candles: Sequence[Candle]) -> List[float]:
+    xs = candles or []
+    n = len(xs)
+    if n <= 0:
+        return []
+    # 直接读取 Candle 属性值，避免循环内重复 float() 包装；非有限值兜底为 0
+    isfinite = math.isfinite
     out: List[float] = []
-    for c in candles or []:
-        rng = float(c.high) - float(c.low)
-        if not math.isfinite(rng) or abs(rng) <= 0:
-            out.append(0.0)
+    ap = out.append
+    for c in xs:
+        rng = c.high - c.low
+        if not isfinite(rng) or rng == 0.0:
+            ap(0.0)
             continue
-        v = float(c.volume) if math.isfinite(float(c.volume)) else 0.0
-        delta = v * (float(c.close) - float(c.open)) / rng
-        if not math.isfinite(delta):
-            delta = 0.0
-        out.append(float(delta))
+        delta = c.volume * (c.close - c.open) / rng
+        ap(delta if isfinite(delta) else 0.0)
     return out
 
 
@@ -51,11 +55,12 @@ def cvd_oscillator(
     slow: int = 200,
 ) -> Tuple[List[float], List[float], List[float]]:
     delta = cvd_delta_series(candles)
+    if not delta:
+        return [], [], []
     ema_fast = ema_series(delta, fast)
     ema_slow = ema_series(delta, slow)
-    n = min(len(delta), len(ema_fast), len(ema_slow))
-    osc = [float(ema_fast[i]) - float(ema_slow[i]) for i in range(n)]
-    return delta[:n], ema_fast[:n], osc
+    osc = [x - y for x, y in zip(ema_fast, ema_slow)]
+    return delta, ema_fast, osc
 
 
 def candles_from_ohlcv(

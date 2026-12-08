@@ -52,14 +52,10 @@
       }
       .topbar-main {
         display: grid;
-        grid-template-columns: auto 34px minmax(180px, 280px) minmax(140px, 220px) 34px 78px 74px 34px;
+        grid-template-columns: auto 34px minmax(0, 1fr) 34px 78px 74px 34px;
         gap: 6px;
         align-items: center;
         justify-content: start;
-      }
-      #marketQuick {
-        width: 100%;
-        min-width: 0;
       }
       #sym {
         width: 100%;
@@ -544,7 +540,7 @@
         .topbar { padding: 4px 5px; }
         .topbar-main {
           display: grid;
-          grid-template-columns: 32px minmax(0, 1fr) minmax(0, 1fr) 32px 62px 32px 32px;
+          grid-template-columns: 32px minmax(0, 1fr) 32px 62px 32px 32px;
           gap: 5px;
           align-items: center;
         }
@@ -562,28 +558,22 @@
           padding: 0;
         }
         #btnPrevMain { grid-column: 1 / 2; }
-        #marketQuick {
+        #sym {
           display: inline-flex;
           grid-column: 2 / 3;
           width: 100%;
           min-width: 0;
         }
-        #sym {
-          display: inline-flex;
-          grid-column: 3 / 4;
-          width: 100%;
-          min-width: 0;
-        }
         #btnNextMain {
-          grid-column: 4 / 5;
+          grid-column: 3 / 4;
         }
         #intervalQuick {
-          grid-column: 5 / 6;
+          grid-column: 4 / 5;
           width: 100%;
           min-width: 0;
         }
         .live-status {
-          grid-column: 6 / 7;
+          grid-column: 5 / 6;
           width: 32px;
           min-width: 32px;
           height: 30px;
@@ -591,7 +581,7 @@
           gap: 0;
         }
         .live-label { display: none; }
-        #btnMore { grid-column: 7 / 8; }
+        #btnMore { grid-column: 6 / 7; }
         .topbar-adv {
           position: fixed;
           top: auto;
@@ -764,12 +754,6 @@
         height: 24px;
         margin: 0 2px;
         background: var(--border);
-      }
-      #marketQuick {
-        width: clamp(170px, 17vw, 260px);
-        height: 32px;
-        flex: 0 1 260px;
-        font-weight: 600;
       }
       #intervalQuick {
         width: 70px;
@@ -1192,8 +1176,7 @@
         .topbar-main { display: flex; gap: 4px; }
         .topbar-main .title { display: flex; margin-right: 0; }
         .brand-mark { width: 30px; height: 30px; }
-        #marketQuick { min-width: 0; width: auto; flex: 1 1 45%; }
-        #sym { min-width: 0; width: auto; flex: 1 1 45%; }
+        #sym { min-width: 0; width: auto; flex: 1 1 90%; }
         #intervalQuick { width: 58px; flex-basis: 58px; }
         #btnFavQuick,
         #btnSplitView,
@@ -1203,7 +1186,12 @@
         .workbench {
           grid-template-columns: minmax(0, 1fr);
           grid-template-rows: minmax(0, 1fr) minmax(140px, 34svh);
+          grid-template-areas:
+            "grid"
+            "sidebar";
         }
+        .grid { grid-area: grid; }
+        .right-sidebar { grid-area: sidebar; }
         .left-rail { display: none; }
         .right-sidebar {
           display: flex;
@@ -1229,8 +1217,8 @@
         .settings-backdrop { top: 44px; bottom: 0; }
       }
     </style>
-  <script src="./recovery_original_files/lightweight-charts.standalone.production.js.下载"></script>
-  <script src="https://unpkg.com/lucide@0.468.0/dist/umd/lucide.min.js"></script>
+  <script src="/vendor/lightweight-charts.standalone.production.js"></script>
+  <script src="/vendor/lucide.min.js"></script>
   <script src="/order_flow.js" onload="document.documentElement.dataset.orderFlowCore = typeof window.OrderFlowIndicator" onerror="document.documentElement.dataset.orderFlowCore = 'error'"></script>
   <script src="/vwap_stdev.js" onload="document.documentElement.dataset.vwapStdevCore = typeof window.VwapStdevBands" onerror="document.documentElement.dataset.vwapStdevCore = 'error'"></script></head>
   <body>
@@ -1245,14 +1233,13 @@
             </span>
           </div>
           <button id="btnPrevMain" class="icon-button" type="button" title="上一个主力品种" aria-label="上一个主力品种"><i data-lucide="chevron-left"></i></button>
-          <select id="marketQuick" aria-label="选择收藏"><option value="">选择收藏</option></select>
           <input id="sym" class="mono" type="text" value="" placeholder="品种或精确合约，如 au、au2608" aria-label="品种或精确合约" title="品种或精确合约">
           <button id="btnNextMain" class="icon-button" type="button" title="下一个主力品种" aria-label="下一个主力品种"><i data-lucide="chevron-right"></i></button>
           <span class="toolbar-divider" aria-hidden="true"></span>
           <select id="intervalQuick" aria-label="图表周期" title="图表周期">
             <option value="2m">2m</option>
-            <option value="5m">5m</option>
-            <option value="15m" selected="">15m</option>
+            <option value="5m" selected="">5m</option>
+            <option value="15m">15m</option>
             <option value="30m">30m</option>
             <option value="1h">1h</option>
             <option value="4h">4h</option>
@@ -1304,8 +1291,8 @@
                 <span>周期</span>
                 <select id="interval">
                   <option value="2m">2m</option>
-                  <option value="5m">5m</option>
-                  <option value="15m" selected="">15m</option>
+                  <option value="5m" selected="">5m</option>
+                  <option value="15m">15m</option>
                   <option value="30m">30m</option>
                   <option value="1h">1h</option>
                   <option value="4h">4h</option>
@@ -1600,13 +1587,17 @@
         return async () => {
           if (window.LightweightCharts && window.LightweightCharts.createChart) return;
           if (p) return p;
-          p = new Promise((resolve, reject) => {
+          // 首选本地 /vendor 资源（已随服务部署）；本地缺失时才回退外网 CDN
+          const loadScript = (src) => new Promise((resolve, reject) => {
             const s = document.createElement("script");
-            s.src = "https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js";
+            s.src = src;
             s.onload = () => resolve();
-            s.onerror = () => reject(new Error("load lightweight-charts failed"));
+            s.onerror = () => reject(new Error("load " + src + " failed"));
             document.head.appendChild(s);
           });
+          p = loadScript("/vendor/lightweight-charts.standalone.production.js").catch(() =>
+            loadScript("https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js")
+          );
           return p;
         };
       })();
@@ -1956,7 +1947,7 @@
       let __mainHistoryRequestSeq = 0;
       let __compareHistoryRequestSeq = 0;
       let lastResolvedSymbol = "";
-      let lastInterval = "1h";
+      let lastInterval = "5m";
       let lastTick = 0;
       let lastVolumeMultiple = 0;
       let lastRequestedSymbol = "";
@@ -3840,7 +3831,7 @@
         const grid = document.querySelector(".grid");
         try { if (grid) grid.classList.toggle("split-mode", __splitViewOn); } catch {}
         if (__splitViewOn && resetIntervals) {
-          syncMainIntervalControls("15m");
+          syncMainIntervalControls("5m");
           const compareIntervalEl = document.getElementById("compareInterval");
           try { if (compareIntervalEl) compareIntervalEl.value = "4h"; } catch {}
         }
@@ -4109,20 +4100,6 @@
         return __mainPool.findIndex((x) => String(x).toUpperCase() === cur.toUpperCase());
       };
 
-      const syncMainPoolSelector = () => {
-        const sel = document.getElementById("marketQuick");
-        if (!sel) return;
-        const resolved = String(lastResolvedSymbol || "").trim();
-        const favorite = resolved && Array.isArray(__favorites)
-          ? __favorites.find((x) => String(x).toUpperCase() === resolved.toUpperCase())
-          : "";
-        if (favorite) {
-          try { sel.value = String(favorite); } catch {}
-          return;
-        }
-        try { sel.value = ""; } catch {}
-      };
-
       const persistMainPool = () => {
         try {
           localStorage.setItem(MAIN_POOL_STORAGE_KEY, JSON.stringify({ items: __mainPool }));
@@ -4139,29 +4116,9 @@
       };
 
       const renderMainPool = () => {
-        const sel = document.getElementById("marketQuick");
         const input = document.getElementById("marketPoolInput");
-        if (sel) {
-          const cur = String(sel.value || "");
-          sel.innerHTML = "";
-          const opt0 = document.createElement("option");
-          opt0.value = "";
-          opt0.textContent = "选择收藏";
-          sel.appendChild(opt0);
-          const favorites = Array.isArray(__favorites) ? __favorites.filter(Boolean) : [];
-          for (const item of favorites) {
-            const s = String(item || "");
-            const opt = document.createElement("option");
-            opt.value = s;
-            opt.textContent = s;
-            sel.appendChild(opt);
-          }
-          const values = favorites.map((x) => String(x));
-          try { sel.value = values.includes(cur) ? cur : ""; } catch {}
-        }
         if (input) input.value = __mainPool.join(", ");
         if (__mainPool.length < 2) stopMainPoolAuto();
-        syncMainPoolSelector();
         syncMainPoolAutoButton();
         updatePanelMeta();
         try { renderWorkbenchWatchlist(); } catch {}
@@ -4211,7 +4168,6 @@
         try { if (sym) sym.value = v; } catch {}
         try { if (exchange) exchange.value = "AUTO"; } catch {}
         try { if (contractMode) contractMode.value = browseMode; } catch {}
-        syncMainPoolSelector();
         try {
           if (isPortraitCompact()) setSettingsOpen(false);
         } catch {}
@@ -8753,7 +8709,6 @@
         startActiveGexAutoRefresh();
         syncFavoriteSelectors();
         syncFavButton();
-        syncMainPoolSelector();
         __hasLoadedOnce = true;
         syncLowLatencySubchartPolling();
         prewarmSymbol(requested, interval, exchange, contractMode, true);
@@ -9104,12 +9059,6 @@
         if (!live) return;
         live.checked = !live.checked;
         live.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      document.getElementById("marketQuick").addEventListener("change", () => {
-        const quick = document.getElementById("marketQuick");
-        const v = String(quick && quick.value || "").trim();
-        if (!v) return;
-        loadFavoriteSymbol(v);
       });
       document.getElementById("btnPrevMain").addEventListener("click", () => stepMainPool(-1));
       document.getElementById("btnNextMain").addEventListener("click", () => stepMainPool(1));
