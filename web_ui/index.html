@@ -2158,15 +2158,44 @@
         const i = String(interval || "").trim().toLowerCase();
         return s && i ? `${p}|${s}|${i}` : "";
       };
+      // 视图存储缓存：拖拽/缩放时 subscribeVisibleLogicalRangeChange 每帧都会调
+      // saveChartView，原先每次 getItem+JSON.parse+JSON.stringify+setItem（同步 IO），
+      // 双图模式下会掉帧。这里改为内存缓存 + 300ms debounce 合并写盘。
+      const CHART_VIEW_STORE_MAX_KEYS = 200;
+      const CHART_VIEW_SAVE_DEBOUNCE_MS = 300;
+      let __chartViewStoreCache = null;
+      let __chartViewSaveTimer = null;
       const readChartViewStore = () => {
+        if (__chartViewStoreCache) return __chartViewStoreCache;
         try {
           const raw = localStorage.getItem(CHART_VIEW_STORAGE_KEY);
           const parsed = raw ? JSON.parse(raw) : {};
-          return parsed && typeof parsed === "object" ? parsed : {};
-        } catch { return {}; }
+          __chartViewStoreCache = parsed && typeof parsed === "object" ? parsed : {};
+        } catch { __chartViewStoreCache = {}; }
+        return __chartViewStoreCache;
       };
       const writeChartViewStore = (store) => {
-        try { localStorage.setItem(CHART_VIEW_STORAGE_KEY, JSON.stringify(store || {})); } catch {}
+        __chartViewStoreCache = store && typeof store === "object" ? store : {};
+        if (__chartViewSaveTimer) clearTimeout(__chartViewSaveTimer);
+        __chartViewSaveTimer = setTimeout(() => {
+          __chartViewSaveTimer = null;
+          flushChartViewStore();
+        }, CHART_VIEW_SAVE_DEBOUNCE_MS);
+      };
+      const flushChartViewStore = () => {
+        if (!__chartViewStoreCache) return;
+        try { localStorage.setItem(CHART_VIEW_STORAGE_KEY, JSON.stringify(__chartViewStoreCache)); } catch {}
+      };
+      const pruneChartViewStore = (store) => {
+        try {
+          const keys = Object.keys(store);
+          if (keys.length <= CHART_VIEW_STORE_MAX_KEYS) return store;
+          // 只保留最近保存的 N 个，避免 store 随浏览品种无限膨胀
+          keys.sort((a, b) => Number((store[b] || {}).savedAt || 0) - Number((store[a] || {}).savedAt || 0));
+          const kept = {};
+          for (const k of keys.slice(0, CHART_VIEW_STORE_MAX_KEYS)) kept[k] = store[k];
+          return kept;
+        } catch { return store; }
       };
       const getChartView = (pane, symbol, interval) => {
         const key = chartViewKey(pane, symbol, interval);
@@ -2201,7 +2230,7 @@
           rightOffset,
           savedAt: Date.now(),
         };
-        writeChartViewStore(store);
+        writeChartViewStore(pruneChartViewStore(store));
       };
       const saveMainChartView = () => saveChartView("main", lastResolvedSymbol || lastRequestedSymbol, lastInterval, priceChart);
       const saveCompareChartView = () => saveChartView("compare", compareLastResolvedSymbol || compareLastRequestedSymbol, compareLastInterval, compareChart);
@@ -9006,17 +9035,20 @@
           try { chart.timeScale().fitContent(); } catch {}
         }
       };
+      // Intl.DateTimeFormat 构造开销大（约 0.1~0.5ms），但实例不可变可复用。
+      // 原先每秒 updateWorkbenchClock 都新建一次，纯属白开销。
+      const WORKBENCH_CLOCK_FMT = new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      });
       const updateWorkbenchClock = () => {
         const el = document.getElementById("statusClock");
         if (!el) return;
         try {
-          const value = new Intl.DateTimeFormat("zh-CN", {
-            timeZone: "Asia/Shanghai",
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-            hour12: false,
-          }).format(new Date());
+          const value = WORKBENCH_CLOCK_FMT.format(new Date());
           el.textContent = `北京时间 ${value}`;
         } catch {
           el.textContent = "北京时间";
@@ -9252,6 +9284,8 @@
         if (document.hidden) {
           __hiddenAt = Date.now();
           saveCurrentChartViews();
+          // 视图写盘是 debounce 的，页面隐藏时立即落盘，避免丢失最后一次视窗
+          flushChartViewStore();
           stopActiveGexAutoRefresh();
           clearResumeRecoveryTimers();
           clearMainSubchartLowLatencyTimer();
