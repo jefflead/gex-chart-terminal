@@ -2937,11 +2937,16 @@ class WsHub:
             xs = list(self._clients.get(key) or [])
         if not xs:
             return
-        for ws in xs:
+        # 并发发送：单个慢客户端不再拖住同 key 的其它客户端。
+        results = await asyncio.gather(
+            *(ws.send_json(payload) for ws in xs), return_exceptions=True
+        )
+        failed = [ws for ws, r in zip(xs, results) if isinstance(r, BaseException)]
+        for ws in failed:
             try:
-                await ws.send_json(payload)
-            except Exception:
                 await self.remove(key, ws)
+            except Exception:
+                pass
 
     async def _run(self) -> None:
         while True:
@@ -3191,6 +3196,43 @@ def _series_from_klines(klines, limit: int):
         df = klines.tail(int(limit))
     except Exception:
         df = klines
+    if df is None:
+        return [], [], [], [], [], [], []
+    try:
+        n_rows = int(len(df))
+    except Exception:
+        return [], [], [], [], [], [], []
+    if n_rows <= 0:
+        return [], [], [], [], [], [], []
+    # 列式取数：一次性 tolist() 比 iterrows() 逐行 row.get() 快一个数量级。
+    # 缺列时退回等长占位，保持与原先“缺列 -> nan”的语义一致。
+    def col(name):
+        try:
+            if name in df.columns:
+                return df[name].tolist()
+        except Exception:
+            pass
+        return [float("nan")] * n_rows
+
+    raw_dt = col("datetime")
+    o_col = col("open")
+    h_col = col("high")
+    l_col = col("low")
+    c_col = col("close")
+    v_col = col("volume")
+    # open_interest 兼容老字段：open_interest > open_oi > oi
+    try:
+        if "open_interest" in df.columns:
+            oi_col = df["open_interest"].tolist()
+        elif "open_oi" in df.columns:
+            oi_col = df["open_oi"].tolist()
+        elif "oi" in df.columns:
+            oi_col = df["oi"].tolist()
+        else:
+            oi_col = [float("nan")] * n_rows
+    except Exception:
+        oi_col = [float("nan")] * n_rows
+
     t_ms: List[int] = []
     o: List[float] = []
     h: List[float] = []
@@ -3198,35 +3240,39 @@ def _series_from_klines(klines, limit: int):
     c: List[float] = []
     v: List[float] = []
     oi: List[float] = []
-    for _, row in df.iterrows():
-        dt = row.get("datetime")
-        tm = None
+    to_float = float
+    isfinite = math.isfinite
+    nan = float("nan")
+    for i in range(n_rows):
+        # 时间单位推断：ns > 1e13 转 ms，秒级 < 1e10 转 ms，其余视为 ms 原值
         try:
-            x = int(dt)
+            x = int(raw_dt[i])
             tm = x // 1_000_000 if x > 10_000_000_000_000 else (x if x > 10_000_000_000 else x * 1000)
         except Exception:
-            tm = None
-        oo = _coerce_float(row.get("open"))
-        hh = _coerce_float(row.get("high"))
-        ll = _coerce_float(row.get("low"))
-        cc = _coerce_float(row.get("close"))
-        vv = _coerce_float(row.get("volume"))
-        oiv = _coerce_float(
-            row.get("open_interest")
-            if row.get("open_interest") is not None
-            else (row.get("open_oi") if row.get("open_oi") is not None else row.get("oi"))
-        )
-        if tm is None or tm <= 0:
             continue
-        if not (math.isfinite(oo) and math.isfinite(hh) and math.isfinite(ll) and math.isfinite(cc) and math.isfinite(vv)):
+        if tm <= 0:
             continue
+        try:
+            oo = to_float(o_col[i])
+            hh = to_float(h_col[i])
+            ll = to_float(l_col[i])
+            cc = to_float(c_col[i])
+            vv = to_float(v_col[i])
+        except Exception:
+            continue
+        if not (isfinite(oo) and isfinite(hh) and isfinite(ll) and isfinite(cc) and isfinite(vv)):
+            continue
+        try:
+            oiv = to_float(oi_col[i])
+        except Exception:
+            oiv = nan
         t_ms.append(int(tm))
-        o.append(float(oo))
-        h.append(float(hh))
-        l.append(float(ll))
-        c.append(float(cc))
-        v.append(float(vv))
-        oi.append(float(oiv) if math.isfinite(oiv) else float("nan"))
+        o.append(oo)
+        h.append(hh)
+        l.append(ll)
+        c.append(cc)
+        v.append(vv)
+        oi.append(oiv if isfinite(oiv) else nan)
     return t_ms, o, h, l, c, v, oi
 
 
@@ -3247,37 +3293,40 @@ def _aggregate_ohlcv_series(
         return t_ms, o, h, l, c, v, oi
     n = min(len(t_ms or []), len(o or []), len(h or []), len(l or []), len(c or []), len(v or []), len(oi or []))
     bucket_ms = int(dst * 1000)
-    buckets: Dict[int, Dict[str, float]] = {}
+    # 每个 bucket 用一个定长 list 直接存 [time, open, high, low, close, volume, oi]，
+    # 避免原先“建 dict -> 再遍历拆回 7 个 list”的两次全量往返。
+    buckets: Dict[int, List[float]] = {}
     order: List[int] = []
+    isfinite = math.isfinite
+    nan = float("nan")
     for i in range(n):
         tm = int(t_ms[i])
-        oo = _coerce_float(o[i])
-        hh = _coerce_float(h[i])
-        ll = _coerce_float(l[i])
-        cc = _coerce_float(c[i])
-        vv = _coerce_float(v[i])
-        oiv = _coerce_float(oi[i])
-        if tm <= 0 or not (math.isfinite(oo) and math.isfinite(hh) and math.isfinite(ll) and math.isfinite(cc) and math.isfinite(vv)):
+        oo = float(o[i])
+        hh = float(h[i])
+        ll = float(l[i])
+        cc = float(c[i])
+        vv = float(v[i])
+        if tm <= 0 or not (isfinite(oo) and isfinite(hh) and isfinite(ll) and isfinite(cc) and isfinite(vv)):
             continue
+        try:
+            oiv = float(oi[i])
+        except Exception:
+            oiv = nan
+        if not isfinite(oiv):
+            oiv = nan
         bucket = (tm // bucket_ms) * bucket_ms
         cur = buckets.get(bucket)
         if cur is None:
-            buckets[bucket] = {
-                "time": float(bucket),
-                "open": float(oo),
-                "high": float(hh),
-                "low": float(ll),
-                "close": float(cc),
-                "volume": float(vv),
-                "open_interest": float(oiv) if math.isfinite(oiv) else float("nan"),
-            }
+            buckets[bucket] = [float(bucket), oo, hh, ll, cc, vv, oiv]
             order.append(bucket)
             continue
-        cur["high"] = max(float(cur["high"]), float(hh))
-        cur["low"] = min(float(cur["low"]), float(ll))
-        cur["close"] = float(cc)
-        cur["volume"] = float(cur["volume"]) + float(vv)
-        cur["open_interest"] = float(oiv) if math.isfinite(oiv) else float("nan")
+        if hh > cur[2]:
+            cur[2] = hh
+        if ll < cur[3]:
+            cur[3] = ll
+        cur[4] = cc
+        cur[5] = cur[5] + vv
+        cur[6] = oiv
     out_t: List[int] = []
     out_o: List[float] = []
     out_h: List[float] = []
@@ -3286,14 +3335,14 @@ def _aggregate_ohlcv_series(
     out_v: List[float] = []
     out_oi: List[float] = []
     for key in order:
-        item = buckets.get(key) or {}
-        out_t.append(int(item.get("time") or key))
-        out_o.append(float(item.get("open")))
-        out_h.append(float(item.get("high")))
-        out_l.append(float(item.get("low")))
-        out_c.append(float(item.get("close")))
-        out_v.append(float(item.get("volume")))
-        out_oi.append(float(item.get("open_interest", float("nan"))))
+        item = buckets[key]
+        out_t.append(int(item[0]))
+        out_o.append(item[1])
+        out_h.append(item[2])
+        out_l.append(item[3])
+        out_c.append(item[4])
+        out_v.append(item[5])
+        out_oi.append(item[6])
     return out_t, out_o, out_h, out_l, out_c, out_v, out_oi
 
 

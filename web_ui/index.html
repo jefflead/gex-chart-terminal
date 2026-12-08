@@ -8611,7 +8611,22 @@
         }
 
         const series = data.series || {};
-        const tms = Array.isArray(series.t_ms) ? series.t_ms.map(numOrNaN) : [];
+        // 先按原始数组长度判断，数据不足时直接退出，省掉 7 次整数组 map
+        const rawTmsLen = Array.isArray(series.t_ms) ? series.t_ms.length : 0;
+        const rawMinLen = Math.min(
+          rawTmsLen,
+          Array.isArray(series.open) ? series.open.length : 0,
+          Array.isArray(series.high) ? series.high.length : 0,
+          Array.isArray(series.low) ? series.low.length : 0,
+          Array.isArray(series.close) ? series.close.length : 0,
+          Array.isArray(series.volume) ? series.volume.length : 0
+        );
+        if (rawMinLen < 30) {
+          hint.textContent = "";
+          showErr("数据不足（<30根）");
+          return;
+        }
+        const tms = rawTmsLen ? series.t_ms.map(numOrNaN) : [];
         const o = Array.isArray(series.open) ? series.open.map(numOrNaN) : [];
         const h = Array.isArray(series.high) ? series.high.map(numOrNaN) : [];
         const l = Array.isArray(series.low) ? series.low.map(numOrNaN) : [];
@@ -8759,7 +8774,21 @@
           return;
         }
         const series = data.series || {};
-        const tms = Array.isArray(series.t_ms) ? series.t_ms.map(numOrNaN) : [];
+        // 先按原始数组长度判断，数据不足时直接退出，省掉 7 次整数组 map
+        const rawTmsLen = Array.isArray(series.t_ms) ? series.t_ms.length : 0;
+        const rawMinLen = Math.min(
+          rawTmsLen,
+          Array.isArray(series.open) ? series.open.length : 0,
+          Array.isArray(series.high) ? series.high.length : 0,
+          Array.isArray(series.low) ? series.low.length : 0,
+          Array.isArray(series.close) ? series.close.length : 0,
+          Array.isArray(series.volume) ? series.volume.length : 0
+        );
+        if (rawMinLen < 30) {
+          showCompareErr("右图数据不足（<30根）");
+          return;
+        }
+        const tms = rawTmsLen ? series.t_ms.map(numOrNaN) : [];
         const o = Array.isArray(series.open) ? series.open.map(numOrNaN) : [];
         const h = Array.isArray(series.high) ? series.high.map(numOrNaN) : [];
         const l = Array.isArray(series.low) ? series.low.map(numOrNaN) : [];

@@ -4,9 +4,11 @@ import os
 import re
 import time
 import threading
+import atexit
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
+from typing import Optional
 
 from tq_proxy import TqApi, TqAuth
 
@@ -43,6 +45,17 @@ _OI_HISTORY_LOCK = threading.Lock()
 _OI_HISTORY = {}
 _OI_HISTORY_DISK_LOADED = False
 _OI_HISTORY_MAX_AGE_SEC = max(60.0, float(os.getenv("GEX_CORE_OI_HISTORY_MAX_AGE_SEC", "604800")))  # 默认保留 7 天
+
+# OI 历史落盘节流：缓冲达数 MB 后，每次记录都全量 json.dumps 会阻塞请求线程
+# （实测 6.2MB 单次约 145ms，且需持 _OI_HISTORY_LOCK）。
+# 改为记录时只置脏标记，由后台线程按间隔合并落盘一次。
+_OI_HISTORY_DIRTY = False
+_OI_HISTORY_SEQ = 0          # 每次写入记录自增，用于判断后台落盘期间是否有新数据
+_OI_HISTORY_SAVED_SEQ = 0    # 最近一次成功落盘对应的 seq（仅用于观测/调试）
+_OI_HISTORY_FLUSH_INTERVAL_SEC = max(5.0, float(os.getenv("GEX_CORE_OI_HISTORY_FLUSH_INTERVAL_SEC", "30")))
+_OI_HISTORY_FLUSH_THREAD: Optional[threading.Thread] = None
+_OI_HISTORY_FLUSH_STOP = threading.Event()
+_OI_HISTORY_FLUSH_START_LOCK = threading.Lock()
 
 _SUGGEST_LOCK = threading.Lock()
 _SUGGEST_CACHE = {}  # (exchange_id, product_id_upper, expired_flag) -> {"t": epoch_sec, "symbols": [str]}
@@ -1802,13 +1815,60 @@ def _load_oi_history_from_disk() -> None:
         _OI_HISTORY_DISK_LOADED = True
 
 
-def _flush_oi_history_to_disk_locked() -> None:
-    """把 OI 历史缓冲写盘（调用方需持有 _OI_HISTORY_LOCK）。"""
-    _write_json_file(OI_HISTORY_CACHE_PATH, _OI_HISTORY)
+def _start_oi_history_flush_thread_locked() -> None:
+    """惰性启动后台合并落盘线程（调用方需持有 _OI_HISTORY_FLUSH_START_LOCK）。"""
+    global _OI_HISTORY_FLUSH_THREAD
+    if _OI_HISTORY_FLUSH_THREAD is not None and _OI_HISTORY_FLUSH_THREAD.is_alive():
+        return
+    _OI_HISTORY_FLUSH_STOP.clear()
+
+    def _runner() -> None:
+        global _OI_HISTORY_DIRTY, _OI_HISTORY_SAVED_SEQ
+        while not _OI_HISTORY_FLUSH_STOP.wait(_OI_HISTORY_FLUSH_INTERVAL_SEC):
+            try:
+                with _OI_HISTORY_LOCK:
+                    if not _OI_HISTORY_DIRTY:
+                        continue
+                    payload = dict(_OI_HISTORY)
+                    seq = _OI_HISTORY_SEQ
+                # 锁外序列化 + 写盘，避免阻塞 GEX 请求线程
+                _write_json_file(OI_HISTORY_CACHE_PATH, payload)
+                with _OI_HISTORY_LOCK:
+                    _OI_HISTORY_SAVED_SEQ = seq
+                    # 快照之后若又有新记录写入（seq 变化），保留脏标记等下一轮
+                    if _OI_HISTORY_SEQ == seq:
+                        _OI_HISTORY_DIRTY = False
+            except Exception:
+                continue
+
+    _OI_HISTORY_FLUSH_THREAD = threading.Thread(
+        target=_runner, name="oi-history-flush", daemon=True
+    )
+    _OI_HISTORY_FLUSH_THREAD.start()
+
+
+def _flush_oi_history_on_exit() -> None:
+    """进程退出/服务停机时，把尚未落盘的 OI 历史补写一次。"""
+    global _OI_HISTORY_DIRTY, _OI_HISTORY_SAVED_SEQ
+    try:
+        with _OI_HISTORY_LOCK:
+            if not _OI_HISTORY_DIRTY:
+                return
+            payload = dict(_OI_HISTORY)
+            seq = _OI_HISTORY_SEQ
+        _write_json_file(OI_HISTORY_CACHE_PATH, payload)
+        _OI_HISTORY_SAVED_SEQ = seq
+        _OI_HISTORY_DIRTY = False
+    except Exception:
+        pass
+
+
+atexit.register(_flush_oi_history_on_exit)
 
 
 def _record_oi_history_locked(underlying: str, per_option: dict, now_ts: float) -> None:
     """记录一次当前逐合约 OI 到环形缓冲（调用方需持有 _OI_HISTORY_LOCK）。"""
+    global _OI_HISTORY_DIRTY, _OI_HISTORY_SEQ
     if not underlying or not isinstance(per_option, dict):
         return
     snap = {}
@@ -1831,8 +1891,12 @@ def _record_oi_history_locked(underlying: str, per_option: dict, now_ts: float) 
     max_len = int(_OI_HISTORY_MAX_AGE_SEC // 30) + 16
     if len(buf) > max_len:
         del buf[: len(buf) - max_len]
-    # 落盘持久化：每次记录后同步写盘，重启后可按周期回溯
-    _flush_oi_history_to_disk_locked()
+    # 只置脏标记，由后台线程合并落盘（原先每次同步全量写盘 ~6MB / 145ms）
+    _OI_HISTORY_DIRTY = True
+    _OI_HISTORY_SEQ += 1
+    # 首次记录时惰性启动后台落盘线程
+    with _OI_HISTORY_FLUSH_START_LOCK:
+        _start_oi_history_flush_thread_locked()
 
 
 def _oi_snapshot_at_or_before(underlying: str, target_ts: float):
