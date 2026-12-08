@@ -6616,7 +6616,17 @@
           ctx.restore();
           return false;
         }
-        // 不再绘制贯穿主图的横线，仅保留右侧标签与左侧说明
+        // 默认不绘制横线，仅保留右侧标签与左侧说明；opts.drawLine 为真时画一条贯穿主图的横线
+        if (opts.drawLine) {
+          ctx.strokeStyle = opts.lineColor || opts.color || "rgba(214,214,214,0.6)";
+          ctx.lineWidth = Number(opts.width) || 1;
+          ctx.setLineDash(Array.isArray(opts.dash) ? opts.dash : []);
+          ctx.beginPath();
+          ctx.moveTo(lineLeft + 0.5, py);
+          ctx.lineTo(lineRight + 0.5, py);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        }
 
         const priceText = typeof orderFlowPriceText === "function"
           ? orderFlowPriceText(strike, tick)
@@ -6736,7 +6746,7 @@
         if (Number.isFinite(zeroGamma)) {
           const zeroY = Number(series.priceToCoordinate(zeroGamma));
           if (zeroY < 0 || zeroY > height) {
-            drawOffscreenTag(zeroY, zeroGamma, fmt(spotGamma.net), {
+            drawOffscreenTag(zeroY, zeroGamma, "", {
               color: "rgba(220,220,220,0.95)",
               title: zeroWeak ? "零Gamma(弱)" : "零Gamma",
               titleColor: "rgba(232,232,232,0.98)",
@@ -6747,13 +6757,15 @@
           } else {
             drawGexLevelLine(ctx, series, zeroGamma, tick, width, height, {
               lineLeft: energyLeft,
+              drawLine: true,
               color: zeroWeak ? "rgba(200,200,200,0.5)" : "rgba(214,214,214,0.85)",
+              lineColor: zeroWeak ? "rgba(200,200,200,0.35)" : "rgba(214,214,214,0.55)",
               dash: [6, 5],
               width: 1,
               label: zeroWeak ? "零Gamma(弱)" : "零Gamma",
               bg: "rgba(30,30,34,0.86)",
               textColor: "rgba(238,238,238,0.98)",
-              leftNote: Number.isFinite(spotGamma.net) ? `零Gamma ${fmt(spotGamma.net)}` : "零Gamma",
+              leftNote: zeroWeak ? "零Gamma(弱)" : "零Gamma",
               noteBg: "rgba(30,30,34,0.78)",
               noteColor: "rgba(236,236,236,0.98)",
             });
