@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <!-- saved from url=(0022)http://localhost:8012/ -->
 <html lang="zh-CN"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     
@@ -477,7 +477,7 @@
         min-height: 0;
         min-width: 0;
         overflow: hidden;
-        grid-template-rows: minmax(0, 19fr) minmax(134px, 6fr);
+        grid-template-rows: minmax(0, 1fr);
       }
       .compare-panel {
         display: none;
@@ -489,13 +489,7 @@
         grid-template-rows: minmax(0, 1fr);
       }
       .oi-pane {
-        display: block;
-      }
-      .charts.two-subcharts {
-        grid-template-rows: minmax(0, 19fr) minmax(134px, 6fr);
-      }
-      .charts.two-subcharts .oi-pane {
-        display: block;
+        display: none !important;
       }
       .skew-pane {
         display: none !important;
@@ -520,11 +514,7 @@
         letter-spacing: 0.2px;
         text-shadow: 0 1px 2px rgba(0,0,0,0.35);
       }
-      #oiChartTitle,
-      #compareOiChartTitle {
-        display: block;
-      }
-      #priceChart, #oiChart, #skewChart, #comparePriceChart, #compareOiChart, #compareSkewChart {
+      #priceChart, #comparePriceChart {
         width: 100%;
         height: 100%;
         min-height: 0;
@@ -666,8 +656,7 @@
           font-size: 11px;
           padding: 4px 6px;
         }
-        .charts { flex: 1; min-height: 0; grid-template-rows: minmax(0, 19fr) minmax(115px, 6fr); }
-        .charts.two-subcharts { grid-template-rows: minmax(0, 19fr) minmax(115px, 6fr); }
+        .charts { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); }
         .subchart-title {
           top: 4px;
           left: 8px;
@@ -680,7 +669,7 @@
         .grid.split-mode .compare-panel {
           display: none !important;
         }
-        #priceChart, #oiChart, #skewChart, #comparePriceChart, #compareOiChart, #compareSkewChart { min-height: 0; }
+        #priceChart, #comparePriceChart { min-height: 0; }
         .order-flow-checks { grid-template-columns: 1fr; }
         .order-flow-hud { display: none !important; }
         .order-flow-hud.is-top-right,
@@ -913,9 +902,12 @@
       .grid.split-mode .panel-hd-actions { width: 100%; justify-content: space-between; }
       .grid.split-mode .order-flow-hud { width: min(240px, calc(100% - 24px)); }
       .panel-meta .metric-chip {
-        border-color: transparent;
+        border-color: rgba(255,255,255,0.10);
         border-radius: 4px;
         background: var(--surface);
+      }
+      .panel-meta .metric-chip:not(.metric-red):not(.metric-green):not(.metric-amber) {
+        color: rgba(255, 255, 255, 0.88);
       }
       .subchart-wrap { background: #131722; }
       .right-sidebar {
@@ -1055,6 +1047,26 @@
         margin: 12px 0 8px;
       }
       .sixdim-title { color: var(--muted); font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+      .sixdim-head-right { display: inline-flex; align-items: center; gap: 6px; }
+      .sixdim-refresh {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 18px;
+        height: 18px;
+        padding: 0;
+        border: 1px solid rgba(42,46,57,0.9);
+        border-radius: 3px;
+        background: transparent;
+        color: var(--muted);
+        cursor: pointer;
+        transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+      }
+      .sixdim-refresh:hover { color: #d1d4dc; border-color: #4a4f60; background: rgba(255,255,255,0.04); }
+      .sixdim-refresh:disabled { cursor: default; opacity: 0.6; }
+      .sixdim-refresh-icon { display: inline-block; font-size: 12px; line-height: 1; }
+      .sixdim-refresh.is-busy .sixdim-refresh-icon { animation: sixdim-spin 0.8s linear infinite; }
+      @keyframes sixdim-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
       .sixdim-total {
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         font-size: 15px;
@@ -1079,6 +1091,7 @@
       .sixdim-dim.is-bear .sixdim-bar-fill { background: #ea3943; }
       .sixdim-bar-fill.is-negative { right: 50%; left: auto; }
       .sixdim-dim-desc { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.4; }
+      .sixdim-dim-src { margin-top: 3px; color: #8a93a6; font-size: 10px; line-height: 1.4; }
       .watchlist-remove {
         display: inline-grid;
         place-items: center;
@@ -1394,6 +1407,8 @@
                 <label class="settings-checkbox"><input id="vwapShowDv4" type="checkbox"> 显示第 4 组</label>
                 <label class="settings-checkbox"><input id="vwapShowDv5" type="checkbox"> 显示第 5 组</label>
                 <label class="settings-checkbox"><input id="vwapShowPrev" type="checkbox"> 上一交易日 VWAP</label>
+                <label class="settings-checkbox" title="仅影响 15m 及以上周期的主图，默认不展示"><input id="mainHighVwapToggle" type="checkbox"> 15m 及以上显示 VWAP 带</label>
+                <label class="settings-checkbox" title="仅影响 15m 及以上周期的主图，默认不展示"><input id="mainHighEmaToggle" type="checkbox"> 15m 及以上显示 EMA 趋势线</label>
               </div>
             </div>
           </section>
@@ -1451,12 +1466,8 @@
             <div class="name" id="panelTitle">图表（SHFE.fu2609 / 15m）</div>
             <div class="panel-meta mono" id="panelMeta"></div>
           </div>
-          <div class="charts two-subcharts">
+          <div class="charts">
             <div id="priceChart" style="position: relative;"><div class="tv-lightweight-charts" style="overflow: hidden; direction: ltr; width: 1890px; height: 596px; user-select: none; -webkit-tap-highlight-color: transparent;"><table cellspacing="0" style="height: 596px; width: 1890px;"><tr><td style="padding: 0px;"></td><td style="padding: 0px; position: relative; width: 1822px; height: 568px;"><div style="width: 100%; height: 100%; position: relative; overflow: hidden;"><canvas width="1822" height="568" style="width: 1822px; height: 568px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="1822" height="568" style="width: 1822px; height: 568px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div><style>a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}</style><a href="https://www.tradingview.com/?utm_medium=lwc-link&amp;utm_campaign=lwc-chart&amp;utm_source=localhost/" title="Charting by TradingView" id="tv-attr-logo" target="_blank" data-dark=""><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 35 19" width="35" height="19" fill="none"><g fill-rule="evenodd" clip-path="url(#a)" clip-rule="evenodd"><path fill="var(--stroke)" d="M2 0H0v10h6v9h21.4l.5-1.3 6-15 1-2.7H23.7l-.5 1.3-.2.6a5 5 0 0 0-7-.9V0H2Zm20 17h4l5.2-13 .8-2h-7l-1 2.5-.2.5-1.5 3.8-.3.7V17Zm-.8-10a3 3 0 0 0 .7-2.7A3 3 0 1 0 16.8 7h4.4ZM14 7V2H2v6h6v9h4V7h2Z"></path><path fill="var(--fill)" d="M14 2H2v6h6v9h6V2Zm12 15h-7l6-15h7l-6 15Zm-7-9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></g><defs><clippath id="a"><path fill="var(--stroke)" d="M0 0h35v19H0z"></path></clippath></defs></svg></a></td><td style="padding: 0px;"><div style="height: 568px; overflow: hidden; width: 68px; left: 0px; position: relative; cursor: default;"><canvas width="68" height="568" style="width: 68px; height: 568px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="68" height="568" style="width: 68px; height: 568px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div></td></tr><tr><td style="padding: 0px;"></td><td style="height: 28px; padding: 0px; width: 1822px; cursor: default;"><div style="width: 100%; height: 100%; position: relative; overflow: hidden;"><canvas width="1822" height="28" style="width: 1822px; height: 28px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="1822" height="28" style="width: 1822px; height: 28px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div></td><td style="padding: 0px;"><div style="width: 68px; height: 28px; overflow: hidden;"><canvas width="68" height="28" style="width: 68px; height: 28px;"></canvas></div></td></tr></table></div><div id="ch_price_vp_overlay" style="position: absolute; inset: 0px; pointer-events: none; z-index: 18;"><canvas width="1890" height="596" style="width: 100%; height: 100%;"></canvas></div></div>
-            <div class="subchart-wrap oi-pane">
-              <div class="subchart-title" id="oiChartTitle" title="PTT CVD/OI 连续线">PTT CVD/OI</div>
-              <div id="oiChart"><div class="tv-lightweight-charts" style="overflow: hidden; direction: ltr; width: 1890px; height: 166px; user-select: none; -webkit-tap-highlight-color: transparent;"><table cellspacing="0" style="height: 166px; width: 1890px;"><tr><td style="padding: 0px;"></td><td style="padding: 0px; position: relative; width: 1822px; height: 166px;"><div style="width: 100%; height: 100%; position: relative; overflow: hidden;"><canvas width="1822" height="166" style="width: 1822px; height: 166px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="1822" height="166" style="width: 1822px; height: 166px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div><style>a#tv-attr-logo{--fill:#131722;--stroke:#fff;position:absolute;left:10px;bottom:10px;height:19px;width:35px;margin:0;padding:0;border:0;z-index:3;}a#tv-attr-logo[data-dark]{--fill:#D1D4DC;--stroke:#131722;}</style><a href="https://www.tradingview.com/?utm_medium=lwc-link&amp;utm_campaign=lwc-chart&amp;utm_source=localhost/" title="Charting by TradingView" id="tv-attr-logo" target="_blank" data-dark=""><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 35 19" width="35" height="19" fill="none"><g fill-rule="evenodd" clip-path="url(#a)" clip-rule="evenodd"><path fill="var(--stroke)" d="M2 0H0v10h6v9h21.4l.5-1.3 6-15 1-2.7H23.7l-.5 1.3-.2.6a5 5 0 0 0-7-.9V0H2Zm20 17h4l5.2-13 .8-2h-7l-1 2.5-.2.5-1.5 3.8-.3.7V17Zm-.8-10a3 3 0 0 0 .7-2.7A3 3 0 1 0 16.8 7h4.4ZM14 7V2H2v6h6v9h4V7h2Z"></path><path fill="var(--fill)" d="M14 2H2v6h6v9h6V2Zm12 15h-7l6-15h7l-6 15Zm-7-9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"></path></g><defs><clippath id="a"><path fill="var(--stroke)" d="M0 0h35v19H0z"></path></clippath></defs></svg></a></td><td style="padding: 0px;"><div style="height: 166px; overflow: hidden; width: 68px; left: 0px; position: relative;"><canvas width="68" height="166" style="width: 68px; height: 166px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas width="68" height="166" style="width: 68px; height: 166px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div></td></tr><tr style="display: none;"><td style="padding: 0px;"></td><td style="height: 25px; padding: 0px;"><div style="width: 100%; height: 100%; position: relative; overflow: hidden;"><canvas style="width: 16px; height: 16px; position: absolute; z-index: 1; left: 0px; top: 0px;"></canvas><canvas style="width: 16px; height: 16px; position: absolute; z-index: 2; left: 0px; top: 0px;"></canvas></div></td><td style="padding: 0px;"><div style="width: 25px; height: 100%; overflow: hidden;"><canvas style="width: 16px; height: 16px;"></canvas></div></td></tr></table></div></div>
-            </div>
           </div>
           <div id="err" class="bad" style="display:none;"></div>
         </div>
@@ -1468,20 +1479,16 @@
               <select id="compareInterval" title="右图周期">
                 <option value="2m">2m</option>
                 <option value="5m">5m</option>
-                <option value="15m" selected="">15m</option>
+                <option value="15m">15m</option>
                 <option value="30m">30m</option>
                 <option value="1h">1h</option>
-                <option value="4h">4h</option>
+                <option value="4h" selected="">4h</option>
                 <option value="1d">1d</option>
               </select>
             </div>
           </div>
-          <div class="charts compare-charts two-subcharts">
+          <div class="charts compare-charts">
             <div id="comparePriceChart"></div>
-            <div class="subchart-wrap oi-pane">
-              <div class="subchart-title" id="compareOiChartTitle" title="PTT CVD/OI 连续线">PTT CVD/OI</div>
-              <div id="compareOiChart"></div>
-            </div>
           </div>
           <div id="compareErr" class="bad" style="display:none;"></div>
         </div>
@@ -1518,7 +1525,12 @@
             <div class="sixdim-report" id="sixdimReport">
               <div class="sixdim-head">
                 <span class="sixdim-title">六维评分</span>
-                <span class="sixdim-total" id="sixdimTotal">--</span>
+                <span class="sixdim-head-right">
+                  <span class="sixdim-total" id="sixdimTotal">--</span>
+                  <button class="sixdim-refresh" id="sixdimRefreshBtn" type="button" title="手动刷新六维评分（重新联网检索研报并重算）" aria-label="刷新六维评分">
+                    <span class="sixdim-refresh-icon" aria-hidden="true">↻</span>
+                  </button>
+                </span>
               </div>
               <div class="sixdim-sub" id="sixdimSub">等待评分数据</div>
               <div class="sixdim-dims" id="sixdimDims"></div>
@@ -1696,8 +1708,20 @@
       // ======================
       // 图表叠加/刷新开关
       // ======================
-      // 隐波改在副图显示，主图仅保留价格相关叠加
-      const SHOW_IV_ON_PRICE_PANE = false;
+      // 平值隐波叠加到主图（参考 purple line overlay）
+      const SHOW_IV_ON_PRICE_PANE = true;
+      // 仅 15m 及以上周期在主图显示平值隐波，15m 以下不显示
+      const ATM_IV_MIN_INTERVAL_MINUTES = 15;
+      const shouldShowAtmIvOnPricePane = (interval) => {
+        if (!SHOW_IV_ON_PRICE_PANE) return false;
+        const itv = String(interval || "").trim().toLowerCase();
+        const minutesByInterval = {
+          "1m": 1, "2m": 2, "3m": 3, "5m": 5, "10m": 10, "15m": 15,
+          "30m": 30, "45m": 45, "1h": 60, "2h": 120, "4h": 240, "1d": 1440,
+        };
+        const minutes = minutesByInterval[itv] != null ? minutesByInterval[itv] : 60;
+        return minutes >= ATM_IV_MIN_INTERVAL_MINUTES;
+      };
       const SHOW_OI_ON_PRICE_PANE = true;
       const SHOW_SKEW_ON_PRICE_PANE = false;
       const SHOW_IV_IN_SKEW_PANE = false;
@@ -1706,14 +1730,42 @@
       const VWAP_VOLUME_ANCHOR_LOOKBACK = 120;
       // 周期规则：
       // - 2m/5m：显示 VWAP 标准差带（按交易日 session 重置），不显示 EMA 趋势线
-      // - 15m/30m/1h：显示 VWAP 标准差带（最大成交量锚定），不显示 EMA 趋势线
+      // - 15m 及以上（15m/30m/1h/...）：默认不显示 VWAP 标准差带与 EMA 趋势线，
+      //   可在设置面板勾选“显示 VWAP 标准差带 / EMA 趋势线”后恢复
       // - 其他周期：显示 EMA 趋势线，不显示 VWAP 标准差带
       const normInterval = (interval) => String(interval || "").trim().toLowerCase();
+      const isMainHighInterval = (interval) => {
+        // 15m 及以上（按分钟数判断，兼容 1h/4h/1d 等写法）
+        const itv = normInterval(interval);
+        const minutesByInterval = {
+          "1m": 1, "2m": 2, "3m": 3, "5m": 5, "10m": 10, "15m": 15,
+          "30m": 30, "45m": 45, "1h": 60, "2h": 120, "4h": 240, "1d": 1440,
+        };
+        const minutes = minutesByInterval[itv] != null ? minutesByInterval[itv] : 60;
+        return minutes >= ATM_IV_MIN_INTERVAL_MINUTES;
+      };
       const showVwapStdevOnPricePane = (interval) => {
         const itv = normInterval(interval);
-        return itv === "2m" || itv === "5m" || itv === "15m" || itv === "30m" || itv === "1h";
+        if (itv === "2m" || itv === "5m") return true;
+        if (isMainHighInterval(itv)) return readMainOverlayToggle("vwap");
+        return false;
       };
-      const showEmaTrendsOnPricePane = (interval) => !showVwapStdevOnPricePane(interval);
+      const showEmaTrendsOnPricePane = (interval) => {
+        const itv = normInterval(interval);
+        if (isMainHighInterval(itv)) return readMainOverlayToggle("ema");
+        return !showVwapStdevOnPricePane(interval);
+      };
+      let __syncMainActive = false;
+      let pendingViewRange = null;
+      // 15m 及以上周期的 VWAP/EMA 覆盖开关，默认关闭（不展示），可在设置面板中开启
+      const MAIN_OVERLAY_TOGGLE_KEY = "gex.main_overlay_toggles.v1";
+      const readMainOverlayToggle = (name) => {
+        try {
+          const saved = JSON.parse(localStorage.getItem(MAIN_OVERLAY_TOGGLE_KEY) || "null");
+          if (saved && typeof saved === "object" && saved[name] !== undefined) return !!saved[name];
+        } catch {}
+        return false;
+      };
       // High contrast is needed for trend overlays on the pure-black price pane.
       const EMA_TREND_LINE_ALPHA = 0.85;
       const PRICE_PANE_SCALE_MARGINS = { top: 0.05, bottom: 0.05 };
@@ -1732,13 +1784,8 @@
       let skewChart = null;
       let candleSeries = null;
       let priceOiChangeHist = null;
-      let scoreChart = null;
-      let scoreHist = null;
-      let scoreOiLine = null;
-      let scoreCvdLine = null;
-      let scoreOiLowerLine = null;
-      let scoreOiUpperLine = null;
       let priceIvSeries = null;
+      let priceIvRawSeries = null;
       let priceOiSeries = null;
       let priceEma21Series = null;
       let priceEma55Series = null;
@@ -1794,6 +1841,7 @@
       let priceGexCachedAtMs = 0;
       let priceGexRefreshScheduled = false;
       let priceIvSkewSnapshot = null;
+      let __atmMetrics = null; // 当前品种平值隐波指标（/api/atm_metrics）
       let priceIvSkewError = "";
       let priceOrderBook = null; // {last_price,bid_price1,ask_price1,bid_volume1,ask_volume1}
       let priceOrderBookMaxVol = 0;
@@ -1902,22 +1950,8 @@
         }
         ctx.setLineDash([]);
       };
-      const scheduleMainDivergenceDraw = () => {
-        if (__mainDivergenceRaf) return;
-        __mainDivergenceRaf = requestAnimationFrame(() => {
-          __mainDivergenceRaf = 0;
-          const div = document.getElementById("oiChart");
-          drawMacdDivergenceLines(priceChart, scoreCvdLine, div, lastMacdData, __mainLowerCrosshairTime);
-        });
-      };
-      const scheduleCompareDivergenceDraw = () => {
-        if (__compareDivergenceRaf) return;
-        __compareDivergenceRaf = requestAnimationFrame(() => {
-          __compareDivergenceRaf = 0;
-          const div = document.getElementById("compareOiChart");
-          drawMacdDivergenceLines(compareChart, compareScoreCvdLine, div, compareLastMacdData, __compareLowerCrosshairTime);
-        });
-      };
+      const scheduleMainDivergenceDraw = () => {};
+      const scheduleCompareDivergenceDraw = () => {};
       let __gexRequestSeq = 0;
       let __mainHistoryRequestSeq = 0;
       let __compareHistoryRequestSeq = 0;
@@ -1965,6 +1999,9 @@
       let __autoTimer = 0;
       let __resizeCharts = null;
       let __syncRightScaleMinWidth = null;
+      // 用户是否手动缩放过价格轴：为 true 时不再强制把价格轴打回自动缩放。
+      let __mainUserPriceScaled = false;
+      let __compareUserPriceScaled = false;
       let __resizeInstalled = false;
       let __chartsResizeObserver = null;
       let __skewIvRaf = 0;
@@ -1982,18 +2019,9 @@
       let compareSkewChart = null;
       let compareSeries = null;
       let comparePriceOiChangeHist = null;
-      let compareScoreChart = null;
-      let compareScoreHist = null;
-      let compareScoreOiLine = null;
-      let compareScoreCvdLine = null;
-      let compareScoreOiLowerLine = null;
-      let compareScoreOiUpperLine = null;
       let comparePriceIvSeries = null;
+      let comparePriceIvRawSeries = null;
       let comparePriceOiSeries = null;
-      let compareEma21Series = null;
-      let compareEma55Series = null;
-      let compareEma144Series = null;
-      let compareMa250Series = null;
       let compareMainSignalMarkers = [];
       let orderFlowCompareState = null;
       let orderFlowCompareCanvas = null;
@@ -2026,6 +2054,22 @@
       let compareOiBandMid2 = null;
       let compareWs = null;
       let comparePriceBars = [];
+      // 逐价位主动买卖量分布（来自 /api/tick_profile，真 tick 方向）
+      // 主图与右图共用一个容器，保证左右两侧持仓分布完全一致（同一次数据快照）
+      // 逐笔分布缓存：主图用 volume 口径（成交量），右图增量用 open 口径（ΔOI 开仓量）
+      // 两套口径各自独立缓存/节流，避免互相覆盖。
+      const __posTickBuckets = () => ({
+        bins: null,       // 最近一次非空 bins
+        key: "",          // "品种|口径"
+        at: 0,            // 拉取时刻（用于节流）
+        startMs: 0,       // tick 覆盖起始时间（ms）
+        inFlight: false,
+        retryTimer: 0,
+        pumpTimer: 0,
+        etag: "",         // 上次响应的 ETag，用于 304 协商缓存
+      });
+      const __posTickStore = __posTickBuckets();        // 主图：成交量口径
+      const __posTickStoreOpen = __posTickBuckets();    // 右图增量：ΔOI 开仓口径
       let __compareSubchartLowLatencyTimer = 0;
       let __compareSubchartFollowupTimers = [];
       let __compareSubchartNewBarTimer = 0;
@@ -2055,7 +2099,7 @@
       let compareSeatNetMode = false;
       let compareLastResolvedSymbol = "";
       let compareLastRequestedSymbol = "";
-      let compareLastInterval = "15m";
+      let compareLastInterval = "4h";
       let compareLastTick = 0;
       let __compareBarByTime = new Map();
       let __compareCvdByTime = new Map();
@@ -2528,6 +2572,24 @@
         return value;
       };
 
+      const readMainOverlayToggles = () => ({
+        vwap: !!document.getElementById("mainHighVwapToggle")?.checked,
+        ema: !!document.getElementById("mainHighEmaToggle")?.checked,
+      });
+
+      const syncMainOverlayToggleControls = (raw) => {
+        const value = raw && typeof raw === "object" ? raw : {};
+        const setChecked = (id, next) => { const el = document.getElementById(id); if (el) el.checked = !!next; };
+        setChecked("mainHighVwapToggle", value.vwap);
+        setChecked("mainHighEmaToggle", value.ema);
+      };
+
+      const persistMainOverlayToggles = () => {
+        const value = readMainOverlayToggles();
+        try { localStorage.setItem(MAIN_OVERLAY_TOGGLE_KEY, JSON.stringify(value)); } catch {}
+        return value;
+      };
+
       const orderFlowBarSeconds = (interval) => ({
         "1m": 60, "2m": 120, "5m": 300, "15m": 900,
         "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400,
@@ -2588,6 +2650,7 @@
           .filter((point) => Number.isFinite(point.time) && Number.isFinite(point.value));
         try { if (vwapScaleUpperSeries) vwapScaleUpperSeries.setData(toScaleData(vwapStdevState.scaleUpper)); } catch {}
         try { if (vwapScaleLowerSeries) vwapScaleLowerSeries.setData(toScaleData(vwapStdevState.scaleLower)); } catch {}
+        // 注意：不要在这里强制 autoScale，否则用户手动缩放价格轴后会被打回自动缩放。
         schedulePriceVpDraw();
         return vwapStdevState;
       };
@@ -3374,8 +3437,6 @@
         const drawToPane = (div, x) => {
           if (!div) return;
           window.__xhairMirrorXByDiv.set(div, Number.isFinite(x) ? x : null);
-          if (div.id === "compareOiChart") scheduleCompareDivergenceDraw();
-          else scheduleMainDivergenceDraw();
         };
         window.__drawDivergenceInLowerPane = drawToPane;
         // 副图没有时间序列数据时 setCrosshairPosition 画不出竖线，改为在副图上自己绘制竖线。
@@ -3489,6 +3550,52 @@
           .filter((p) => Number.isFinite(p.time) && Number.isFinite(p.value));
         return xs;
       };
+      // 平值隐波平滑：对已对齐的点做指数移动平均(EMA)，消除逐根锯齿抖动。
+      const ATM_IV_SMOOTH_PERIOD = 9;
+      const buildSmoothedIvLineData = (pts, period = ATM_IV_SMOOTH_PERIOD) => {
+        const xs = buildIvLineData(pts);
+        if (!xs.length) return xs;
+        const k = 2 / (Math.max(1, Number(period) || 1) + 1);
+        let prev = xs[0].value;
+        return xs.map((p) => {
+          prev = prev + k * (p.value - prev);
+          return { time: p.time, value: prev };
+        });
+      };
+      // 判断合约对应期权是否已到期：隐波数据的最新点若明显落后于最新 K 线时间，
+      // 说明期权已到期（期货仍在交易），此时不应再画平值隐波。
+      // 阈值取「3 个自然日」与「5 根 K 线跨度」中较大者，兼容周末/节假日的正常缺口。
+      const ATM_IV_EXPIRED_MIN_GAP_SEC = 3 * 86400;
+      const ATM_IV_EXPIRED_BARS = 5;
+      const isAtmIvExpired = (ivPts, bars, interval) => {
+        const ivArr = Array.isArray(ivPts) ? ivPts : [];
+        const barArr = Array.isArray(bars) ? bars : [];
+        if (!ivArr.length || !barArr.length) return false;
+        // 对齐后的 IV 数组会被前向填充到每根 K 线，最后一点时间会被抬到最新 K 线时间，
+        // 无法反映真实数据截止点。这里优先取「真实点(raw:true)」的最新时间；
+        // 若无 raw 标记（旧数据），退回全部点。
+        const hasRawFlag = ivArr.some((p) => p && p.raw === true);
+        let ivLast = -Infinity;
+        for (const p of ivArr) {
+          if (hasRawFlag && !(p && p.raw === true)) continue;
+          const t = Number(p && p.time);
+          if (Number.isFinite(t) && t > ivLast) ivLast = t;
+        }
+        let barLast = -Infinity;
+        for (const b of barArr) {
+          const t = Number(b && b.time);
+          if (Number.isFinite(t) && t > barLast) barLast = t;
+        }
+        if (!Number.isFinite(ivLast) || !Number.isFinite(barLast)) return false;
+        const minutesByInterval = {
+          "1m": 1, "2m": 2, "3m": 3, "5m": 5, "10m": 10, "15m": 15,
+          "30m": 30, "45m": 45, "1h": 60, "2h": 120, "4h": 240, "1d": 1440,
+        };
+        const itv = String(interval || "").trim().toLowerCase();
+        const barSec = (minutesByInterval[itv] != null ? minutesByInterval[itv] : 60) * 60;
+        const threshold = Math.max(ATM_IV_EXPIRED_MIN_GAP_SEC, ATM_IV_EXPIRED_BARS * barSec);
+        return (barLast - ivLast) > threshold;
+      };
       // Lightweight Charts rejects a series when points are duplicated or out
       // of order. History and websocket updates can briefly overlap while a
       // symbol is being replaced, so normalize each indicator independently.
@@ -3509,12 +3616,10 @@
           for (const scaleId of ["right", "left", "oi", "cvd"]) {
             try { chart.priceScale(scaleId).applyOptions({ autoScale: true }); } catch {}
           }
-          requestAnimationFrame(() => {
-            if (chart === scoreChart) scheduleMainDivergenceDraw();
-            if (chart === compareScoreChart) scheduleCompareDivergenceDraw();
-          });
+          requestAnimationFrame(() => {});
         });
       };
+
       const buildEmaTrendData = (bars, periods = EMA_TREND_PERIODS) => {
         const xs = Array.isArray(bars) ? bars : [];
         if (!xs.length) return { ema21: [], ema55: [], ema144: [] };
@@ -3631,77 +3736,16 @@
         minMove: 1,
         formatter: (value) => compactSignedNumber(value),
       };
-      const setMainSubchartTitles = (md = null) => {
-        const el = document.getElementById("oiChartTitle");
-          if (el) { el.textContent = "PTT CVD/OI · 平值隐波"; el.title = "PTT CVD/OI 连续线与平值隐含波动率"; }
-      };
+      const setMainSubchartTitles = (md = null) => {};
 
-      const setCompareSubchartTitles = (md = null) => {
-        const el = document.getElementById("compareOiChartTitle");
-          if (el) { el.textContent = "PTT CVD/OI · 平值隐波"; el.title = "PTT CVD/OI 连续线与平值隐含波动率"; }
-      };
+      const setCompareSubchartTitles = (md = null) => {};
 
-      const toggleMainSubchartLayout = (showTwo) => {
-        const charts = document.querySelector(".panel .charts");
-        if (!charts) return;
-        charts.classList.toggle("two-subcharts", !!showTwo);
-      };
-
-      const toggleCompareSubchartLayout = (showTwo) => {
-        const charts = document.querySelector(".compare-panel .charts.compare-charts");
-        if (!charts) return;
-        charts.classList.toggle("two-subcharts", !!showTwo);
-      };
       const refreshMainLowerPane = (orderFlowFresh = false) => {
         if (!orderFlowFresh) refreshMainSignalMarkers();
-        if (!lastAtmIvFlow.length) {
-          const cached = __atmIvHistoryCache.get(`${String(lastResolvedSymbol || lastRequestedSymbol).trim().toUpperCase()}|${String(lastInterval).trim().toLowerCase()}`);
-          if (Array.isArray(cached) && cached.length) lastAtmIvFlow = cached.slice();
-        }
-        const pts = normalizeIndicatorData(buildIvLineData(lastAtmIvFlow));
-        const md = buildMacdData(priceBars);
-        const cvdPts = normalizeIndicatorData(md.macd);
-        md.iv = pts;
-        lastMacdData = md;
-        __scoreByTime = new Map(pts.map((p) => [Number(p.time), p]));
-        __cvdByTime = new Map(cvdPts.map((p) => [Number(p.time), p]));
-        try {
-          if (scoreOiLine) {
-            scoreOiLine.applyOptions({ priceFormat: { type: "price", precision: 1, minMove: 0.1 } });
-            scoreOiLine.setData(pts);
-            setSeriesMarkersSafe(scoreOiLine, []);
-          }
-        } catch {}
-        try { if (scoreCvdLine) scoreCvdLine.setData(cvdPts); } catch {}
-        try { if (scoreOiLowerLine) scoreOiLowerLine.setData([]); } catch {}
-        try { if (scoreOiUpperLine) scoreOiUpperLine.setData([]); } catch {}
-        setMainSubchartTitles(md);
         scheduleMainDivergenceDraw();
       };
       const refreshCompareLowerPane = (orderFlowFresh = false) => {
         if (!orderFlowFresh) refreshCompareOrderFlow();
-        if (!compareLastAtmIvFlow.length) {
-          const cached = __compareAtmIvHistoryCache.get(`${String(compareLastResolvedSymbol || compareLastRequestedSymbol).trim().toUpperCase()}|${String(compareLastInterval).trim().toLowerCase()}`);
-          if (Array.isArray(cached) && cached.length) compareLastAtmIvFlow = cached.slice();
-        }
-        const pts = normalizeIndicatorData(buildIvLineData(compareLastAtmIvFlow));
-        const md = buildMacdData(comparePriceBars);
-        const cvdPts = normalizeIndicatorData(md.macd);
-        md.iv = pts;
-        compareLastMacdData = md;
-        __compareScoreByTime = new Map(pts.map((p) => [Number(p.time), p]));
-        __compareCvdByTime = new Map(cvdPts.map((p) => [Number(p.time), p]));
-        try {
-          if (compareScoreOiLine) {
-            compareScoreOiLine.applyOptions({ priceFormat: { type: "price", precision: 1, minMove: 0.1 } });
-            compareScoreOiLine.setData(pts);
-            setSeriesMarkersSafe(compareScoreOiLine, []);
-          }
-        } catch {}
-        try { if (compareScoreCvdLine) compareScoreCvdLine.setData(cvdPts); } catch {}
-        try { if (compareScoreOiLowerLine) compareScoreOiLowerLine.setData([]); } catch {}
-        try { if (compareScoreOiUpperLine) compareScoreOiUpperLine.setData([]); } catch {}
-        setCompareSubchartTitles(md);
         scheduleCompareDivergenceDraw();
       };
 
@@ -3749,6 +3793,24 @@
           try { chart.applyOptions({ rightPriceScale: { minimumWidth: Math.ceil(target) } }); } catch {}
         }
       };
+      // 当用户直接操作右侧价格轴（滚轮缩放/上下拖拽）时标记为“手动缩放”。
+      // 一旦标记，后续程序性的 autoScale 兜底都会跳过，避免把用户缩放取消掉。
+      const installUserPriceScaleDetector = (chart, onUserScale) => {
+        if (!chart || !chart.priceScale || typeof chart.priceScale !== "function") return;
+        let el = null;
+        try { el = chart.priceScale("right").getElement?.() || null; } catch {}
+        if (!el || typeof el.addEventListener !== "function") return;
+        let dragStartY = null;
+        el.addEventListener("wheel", () => onUserScale(), { passive: true });
+        el.addEventListener("pointerdown", (e) => { dragStartY = Number(e.clientY) || 0; }, { passive: true });
+        el.addEventListener("pointermove", (e) => {
+          if (dragStartY == null) return;
+          if (Math.abs((Number(e.clientY) || 0) - dragStartY) > 3) onUserScale();
+        }, { passive: true });
+        el.addEventListener("pointerup", () => { dragStartY = null; }, { passive: true });
+        el.addEventListener("pointercancel", () => { dragStartY = null; }, { passive: true });
+        el.addEventListener("dblclick", () => onUserScale(), { passive: true });
+      };
       const isSplitViewAllowed = () => !isPortraitCompact();
       const getCompareInterval = () => String(document.getElementById("compareInterval")?.value || compareLastInterval || "15m").trim().toLowerCase() || "15m";
       const syncMainIntervalControls = (value) => {
@@ -3778,9 +3840,9 @@
         const grid = document.querySelector(".grid");
         try { if (grid) grid.classList.toggle("split-mode", __splitViewOn); } catch {}
         if (__splitViewOn && resetIntervals) {
-          syncMainIntervalControls("1h");
+          syncMainIntervalControls("15m");
           const compareIntervalEl = document.getElementById("compareInterval");
-          try { if (compareIntervalEl) compareIntervalEl.value = "15m"; } catch {}
+          try { if (compareIntervalEl) compareIntervalEl.value = "4h"; } catch {}
         }
         if (!__splitViewOn) {
           closeCompareView();
@@ -4538,12 +4600,14 @@
       };
 
       const loadGexSnapshot = (requested, exchange, contractMode, gexSeq, pollRemaining = GEX_POLL_MAX_ATTEMPTS) => {
+        const gexInterval = String(document.getElementById("interval")?.value || "1h").trim().toLowerCase();
         const gexQs = new URLSearchParams({
           symbol: requested,
           exchange,
           contract_mode: contractMode,
           net_mode: "flow_weighted",
           active: "1",
+          interval: gexInterval,
         });
         updatePanelMeta();
         jget(`/api/gex_snapshot?${gexQs.toString()}`, 60000)
@@ -4594,32 +4658,26 @@
           });
       };
       const loadIvSkewSnapshot = (requested, exchange, contractMode, reqSeq) => {
-        const qs = new URLSearchParams({
-          symbol: requested,
-          exchange,
-          contract_mode: contractMode,
-        });
-        updatePanelMeta();
-        jget(`/api/iv_skew_snapshot?${qs.toString()}`, 15000)
-          .then((r) => {
+        // /api/iv_skew_snapshot 已在后端弃用，前端不再请求；偏度/隐波改由 atmvol_history 提供。
+        // 右上角“隐波分位”改用 /api/atm_metrics（OpenVLab ctamap，带签名鉴权）。
+        fetch(`/api/atm_metrics?symbol=${encodeURIComponent(requested || "")}&exchange=${encodeURIComponent(exchange || "AUTO")}&contract_mode=${encodeURIComponent(contractMode || "main")}`, { credentials: "same-origin" })
+          .then((r) => r.json())
+          .then((data) => {
             if (reqSeq !== __gexRequestSeq) return;
-            if (r && r.ok && r.metrics) {
-              priceIvSkewSnapshot = r;
-              priceIvSkewError = "";
-            } else {
-              priceIvSkewSnapshot = null;
-              priceIvSkewError = String((r && r.error) || "");
-            }
+            __atmMetrics = (data && data.ok && data.metrics) ? data.metrics : null;
             updatePanelMeta();
-            scheduleSkewIvDraw();
           })
-          .catch((e) => {
+          .catch(() => {
             if (reqSeq !== __gexRequestSeq) return;
-            priceIvSkewSnapshot = null;
-            priceIvSkewError = String(e && e.message ? e.message : e || "");
+            __atmMetrics = null;
             updatePanelMeta();
-            scheduleSkewIvDraw();
           });
+        if (reqSeq === __gexRequestSeq) {
+          priceIvSkewSnapshot = null;
+          priceIvSkewError = "";
+          updatePanelMeta();
+          scheduleSkewIvDraw();
+        }
       };
       const alignOpenvlabHistoryToBars = (symbol, rawPoints, resolution, interval, bars) => {
         const xs = Array.isArray(bars) ? bars : [];
@@ -4736,7 +4794,7 @@
             const v = Number(item && item.directValue);
             if (Number.isFinite(v)) {
               carryValue = v;
-              out.push({ time: item.time, value: v });
+              out.push({ time: item.time, value: v, raw: true });
             } else if (Number.isFinite(carryValue)) {
               out.push({ time: item.time, value: carryValue });
             } else if (Number.isFinite(firstFinite)) {
@@ -4876,24 +4934,8 @@
         return alignOpenvlabHistoryToBars(requested, r.points, r && r.resolution, interval, bars);
       };
       const loadSkewHistory = async (requested, exchange, contractMode, interval, bars) => {
-        const xs = Array.isArray(bars) ? bars : [];
-        const first = xs.length ? Number(xs[0].time) : 0;
-        const last = xs.length ? Number(xs[xs.length - 1].time) : 0;
-        const resolutionMin = intervalToResolutionMinutes(interval);
-        const stepSec = inferBarsStepSec(xs, resolutionMin);
-        const qs = new URLSearchParams({
-          symbol: requested,
-          exchange,
-          contract_mode: contractMode,
-          interval,
-          from_sec: String(Math.max(0, Math.floor((first || 0) - stepSec))),
-          to_sec: String(Math.max(0, Math.floor((last || 0) + stepSec))),
-        });
-        const r = await jget(`/api/skew_history?${qs.toString()}`, 20000);
-        if (!(r && r.ok && Array.isArray(r.points))) {
-          throw new Error(String((r && r.error) || "历史偏度加载失败"));
-        }
-        return alignOpenvlabHistoryToBars(requested, r.points, r && r.resolution, interval, bars);
+        // /api/skew_history 已在后端弃用，前端不再请求；历史偏度随 atmvol_history 一并停用。
+        return [];
       };
       const loadCompareGexSnapshot = (requested, exchange, contractMode, gexSeq, pollRemaining = GEX_POLL_MAX_ATTEMPTS) => {
         const gexQs = new URLSearchParams({
@@ -4950,32 +4992,13 @@
           });
       };
       const loadCompareIvSkewSnapshot = (requested, exchange, contractMode, reqSeq) => {
-        const qs = new URLSearchParams({
-          symbol: requested,
-          exchange,
-          contract_mode: contractMode,
-        });
-        updateComparePanelMeta();
-        jget(`/api/iv_skew_snapshot?${qs.toString()}`, 15000)
-          .then((r) => {
-            if (reqSeq !== __compareGexRequestSeq) return;
-            if (r && r.ok && r.metrics) {
-              compareIvSkewSnapshot = r;
-              compareIvSkewError = "";
-            } else {
-              compareIvSkewSnapshot = null;
-              compareIvSkewError = String((r && r.error) || "");
-            }
-            updateComparePanelMeta();
-            scheduleCompareSkewIvDraw();
-          })
-          .catch((e) => {
-            if (reqSeq !== __compareGexRequestSeq) return;
-            compareIvSkewSnapshot = null;
-            compareIvSkewError = String(e && e.message ? e.message : e || "");
-            updateComparePanelMeta();
-            scheduleCompareSkewIvDraw();
-          });
+        // /api/iv_skew_snapshot 已在后端弃用，前端不再请求。
+        if (reqSeq === __compareGexRequestSeq) {
+          compareIvSkewSnapshot = null;
+          compareIvSkewError = "";
+          updateComparePanelMeta();
+          scheduleCompareSkewIvDraw();
+        }
       };
 
       // ======================
@@ -5020,33 +5043,47 @@
         }
         return out;
       };
-      const applyMainSkewIvHistory = (bars, skewPts, ivPts) => {
+      const applyMainSkewIvHistory = (bars, skewPts, ivPts, ivLoaded = false) => {
         const barList = Array.isArray(bars) && bars.length ? bars : (Array.isArray(priceBars) ? priceBars : []);
         // A transient/failed history request returns an empty array. Keep the
         // last valid series so the lower pane does not flash and then vanish.
+        // ivLoaded=true 表示本次请求成功完成（即便无点）：合约期权已到期/无期权时
+        // 接口返回成功且 0 点，此情况下应清空而不再保留旧合约的隐波。
         if (Array.isArray(ivPts) && ivPts.length) {
           lastAtmIvFlow = ivPts.slice();
           __atmIvHistoryCache.set(`${String(lastResolvedSymbol || lastRequestedSymbol).trim().toUpperCase()}|${String(lastInterval).trim().toLowerCase()}`, lastAtmIvFlow.slice());
+        } else if (ivLoaded) {
+          lastAtmIvFlow = [];
+          __atmIvHistoryCache.delete(`${String(lastResolvedSymbol || lastRequestedSymbol).trim().toUpperCase()}|${String(lastInterval).trim().toLowerCase()}`);
         }
         if (Array.isArray(skewPts) && skewPts.length) lastSkewFlow = skewPts.slice();
         __skewByTime = rebuildSkewPointMap(lastSkewFlow);
+        // 期权到期判断：隐波数据的最新点若明显落后于最新 K 线，
+        // 说明该合约对应期权已到期（期货仍在交易），此时不应再画平值隐波。
+        const ivExpired = isAtmIvExpired(lastAtmIvFlow, barList, lastInterval);
+        const ivToDraw = ivExpired ? [] : lastAtmIvFlow;
         try { if (SHOW_SKEW_ON_PRICE_PANE && skewHist) skewHist.setData(buildSkewHistogramData(lastSkewFlow)); } catch {}
         try { if (skewZeroLine) skewZeroLine.setData(barList.map((b) => ({ time: b.time, value: 0 }))); } catch {}
-        try { if (SHOW_IV_ON_PRICE_PANE && priceIvSeries) priceIvSeries.setData(buildIvLineData(lastAtmIvFlow)); } catch {}
-        decorateSkewIvComboTitle(document.getElementById("skewChartTitle"), lastSkewFlow, lastAtmIvFlow);
+        try { if (shouldShowAtmIvOnPricePane(lastInterval) && priceIvSeries) { if (priceIvRawSeries) priceIvRawSeries.setData(buildIvLineData(ivToDraw)); priceIvSeries.setData(buildSmoothedIvLineData(ivToDraw)); } } catch {}
+        decorateSkewIvComboTitle(document.getElementById("skewChartTitle"), lastSkewFlow, ivToDraw);
       };
-      const applyCompareSkewIvHistory = (bars, skewPts, ivPts) => {
+      const applyCompareSkewIvHistory = (bars, skewPts, ivPts, ivLoaded = false) => {
         const barList = Array.isArray(bars) && bars.length ? bars : (Array.isArray(comparePriceBars) ? comparePriceBars : []);
         if (Array.isArray(ivPts) && ivPts.length) {
           compareLastAtmIvFlow = ivPts.slice();
           __compareAtmIvHistoryCache.set(`${String(compareLastResolvedSymbol || compareLastRequestedSymbol).trim().toUpperCase()}|${String(compareLastInterval).trim().toLowerCase()}`, compareLastAtmIvFlow.slice());
+        } else if (ivLoaded) {
+          compareLastAtmIvFlow = [];
+          __compareAtmIvHistoryCache.delete(`${String(compareLastResolvedSymbol || compareLastRequestedSymbol).trim().toUpperCase()}|${String(compareLastInterval).trim().toLowerCase()}`);
         }
         if (Array.isArray(skewPts) && skewPts.length) compareLastSkewFlow = skewPts.slice();
         __compareSkewByTime = rebuildSkewPointMap(compareLastSkewFlow);
+        const compareIvExpired = isAtmIvExpired(compareLastAtmIvFlow, barList, compareLastInterval);
+        const compareIvToDraw = compareIvExpired ? [] : compareLastAtmIvFlow;
         try { if (SHOW_SKEW_ON_PRICE_PANE && compareSkewHist) compareSkewHist.setData(buildSkewHistogramData(compareLastSkewFlow)); } catch {}
         try { if (compareSkewZeroLine) compareSkewZeroLine.setData(barList.map((b) => ({ time: b.time, value: 0 }))); } catch {}
-        try { if (SHOW_IV_ON_PRICE_PANE && comparePriceIvSeries) comparePriceIvSeries.setData(buildIvLineData(compareLastAtmIvFlow)); } catch {}
-        decorateSkewIvComboTitle(document.getElementById("compareSkewChartTitle"), compareLastSkewFlow, compareLastAtmIvFlow);
+        try { if (shouldShowAtmIvOnPricePane(compareLastInterval) && comparePriceIvSeries) { if (comparePriceIvRawSeries) comparePriceIvRawSeries.setData(buildIvLineData(compareIvToDraw)); comparePriceIvSeries.setData(buildSmoothedIvLineData(compareIvToDraw)); } } catch {}
+        decorateSkewIvComboTitle(document.getElementById("compareSkewChartTitle"), compareLastSkewFlow, compareIvToDraw);
       };
       const clearMainSubchartLowLatencyTimer = () => {
         try { if (__subchartLowLatencyTimer) clearTimeout(__subchartLowLatencyTimer); } catch {}
@@ -5102,14 +5139,16 @@
         const reqSeq = __gexRequestSeq;
         try {
           const results = await Promise.allSettled([
-            loadAtmvolHistory(resolved, exchange, contractMode, lastInterval, barsSnapshot),
+            shouldShowAtmIvOnPricePane(lastInterval)
+              ? loadAtmvolHistory(resolved, exchange, contractMode, lastInterval, barsSnapshot)
+              : Promise.resolve(null),
             loadSkewHistory(resolved, exchange, contractMode, lastInterval, barsSnapshot),
           ]);
           if (reqSeq !== __gexRequestSeq) return;
           const ivHistory = results[0].status === "fulfilled" && Array.isArray(results[0].value) ? results[0].value : null;
           const skewHistory = results[1].status === "fulfilled" && Array.isArray(results[1].value) ? results[1].value : null;
           if ((ivHistory && ivHistory.length) || (skewHistory && skewHistory.length)) {
-            applyMainSkewIvHistory(barsSnapshot, skewHistory, ivHistory);
+            applyMainSkewIvHistory(barsSnapshot, skewHistory, ivHistory, results[0].status === "fulfilled");
             refreshMainLowerPane(true);
           }
           loadIvSkewSnapshot(resolved, exchange, contractMode, reqSeq);
@@ -5133,14 +5172,16 @@
         const reqSeq = __compareGexRequestSeq;
         try {
           const results = await Promise.allSettled([
-            loadAtmvolHistory(resolved, exchange, contractMode, compareLastInterval, barsSnapshot),
+            shouldShowAtmIvOnPricePane(compareLastInterval)
+              ? loadAtmvolHistory(resolved, exchange, contractMode, compareLastInterval, barsSnapshot)
+              : Promise.resolve(null),
             loadSkewHistory(resolved, exchange, contractMode, compareLastInterval, barsSnapshot),
           ]);
           if (reqSeq !== __compareGexRequestSeq) return;
           const ivHistory = results[0].status === "fulfilled" && Array.isArray(results[0].value) ? results[0].value : null;
           const skewHistory = results[1].status === "fulfilled" && Array.isArray(results[1].value) ? results[1].value : null;
           if ((ivHistory && ivHistory.length) || (skewHistory && skewHistory.length)) {
-            applyCompareSkewIvHistory(barsSnapshot, skewHistory, ivHistory);
+            applyCompareSkewIvHistory(barsSnapshot, skewHistory, ivHistory, results[0].status === "fulfilled");
             refreshCompareLowerPane(true);
           }
           loadCompareIvSkewSnapshot(resolved, exchange, contractMode, reqSeq);
@@ -5234,33 +5275,17 @@
       const buildPanelMetaHtml = (metrics, gexSnapshot, symbolHint = "") => {
         const m = metrics && typeof metrics === "object" ? metrics : null;
         const out = [];
-        if (m) {
-          const atmPct = fmtMetric(m.atmv_percentile, 2);
-          const atmCurrent = fmtMetric(m.atmv_current, 2);
-          const rv22 = fmtMetric(m.rv22, 2);
-          const atmPctNum = Number(m.atmv_percentile);
-          const atmCurrentNum = Number(m.atmv_current);
-          const rv22Num = Number(m.rv22);
-          if (atmPct || atmCurrent) {
-            const atmCls = atmPctNum >= 80 ? "metric-red" : (atmPctNum >= 60 ? "metric-amber" : (atmPctNum <= 20 ? "metric-green" : ""));
-            const atmPctHtml = atmPct ? `隐波=${escapeHtml(atmPct)}%` : "隐波=--";
-            const currentCls = Number.isFinite(atmCurrentNum) && Number.isFinite(rv22Num) && atmCurrentNum > rv22Num ? "metric-red" : "";
-            const currentHtml = atmCurrent ? ` <span class="${currentCls}">${escapeHtml(atmCurrent)}</span>` : "";
-            out.push(`<span class="metric-chip ${atmCls}">${atmPctHtml}${currentHtml}</span>`);
-          }
-          if (rv22) out.push(`<span class="metric-chip">实波=${escapeHtml(rv22)}</span>`);
+        // 原“隐波/实波”chip 依赖已弃用的接口，数据取不到，移除；隐波相关改由下方“隐波分位”展示。
+        // 右上角原“现货价”chip 改为展示平值隐波历史百分位（atmv_percentile）
+        const atmPctForChip = m ? fmtMetric(m.atmv_percentile, 2) : "";
+        if (atmPctForChip) {
+          const atmPctChipNum = Number(m.atmv_percentile);
+          const atmPctChipCls = atmPctChipNum >= 80 ? "metric-red" : (atmPctChipNum >= 60 ? "metric-amber" : (atmPctChipNum <= 20 ? "metric-green" : ""));
+          out.push(`<span class="metric-chip ${atmPctChipCls}" title="平值隐波历史百分位（atmv_percentile）">隐波分位 ${escapeHtml(atmPctForChip)}%</span>`);
+        } else {
+          out.push(`<span class="metric-chip" title="平值隐波历史百分位（atmv_percentile）">隐波分位 --</span>`);
         }
-        const gex = gexSnapshot && gexSnapshot.gex ? gexSnapshot.gex : gexSnapshot;
         const sixDimHit = __sixDimScores[sixDimScoreKey(symbolHint || lastResolvedSymbol || lastRequestedSymbol || "")];
-        // 现货价优先取六维评分返回的市场现货（真实现货，否则为期限结构外推），不再用期货现价代替
-        const spotNum = sixDimHit && Number(sixDimHit.spot);
-        const spotText = Number.isFinite(spotNum) && spotNum > 0 ? fmtMetric(spotNum, 4) : "";
-        const spotIsImplied = sixDimHit && sixDimHit.spot_source === "implied";
-        let spotTitle = "现货价";
-        if (spotIsImplied) spotTitle = "现货价（由期限结构外推，非实盘现货报价）";
-        else if (sixDimHit && sixDimHit.spot_source === "100ppi_base") spotTitle = "现货价（来源：生意社基准价）";
-        else if (sixDimHit && sixDimHit.spot_source === "100ppi") spotTitle = "现货价（来源：生意社现期表 100ppi.com）";
-        out.push(`<span class="metric-chip" title="${spotTitle}">现货 ${escapeHtml(spotText || "--")}${spotIsImplied ? "≈" : ""}</span>`);
         if (sixDimHit && sixDimHit.ok && Number.isFinite(Number(sixDimHit.score))) {
           const sixDimScore = Number(sixDimHit.score);
           const sixDimCls = sixDimScore > 0 ? "metric-green" : (sixDimScore < 0 ? "metric-red" : "");
@@ -5429,14 +5454,31 @@
           const metric = available && Number.isFinite(dimScore) ? `${dimScore > 0 ? "+" : ""}${dimScore.toFixed(2)}` : "--";
           const weight = data.weights && Number.isFinite(Number(data.weights[name])) ? Number(data.weights[name]) : null;
           const desc = String(d.evidence || d.desc || "").trim();
+          // 期权已到期回退到其他月份时，提示实际取数用的期权标的
+          const optU = String(data.options_underlying || "").trim();
+          const resolvedU = String(data.resolved_symbol || data.symbol || key || "").trim();
+          const note = name === "options" && optU && resolvedU && optU.toUpperCase() !== resolvedU.toUpperCase()
+            ? `（信号取数合约 ${optU} 期权）`
+            : "";
           const byLlm = String(d.source || "") === "llm";
+          const sources = name === "fundamental" && Array.isArray(d.sources) ? d.sources : [];
+          const srcHtml = sources.length
+            ? `<div class="sixdim-dim-src">研报：${sources.map((s) => {
+                const firm = String(s && s.firm || "").trim();
+                const title = String(s && s.title || "").trim();
+                const date = String(s && s.date || "").trim();
+                const label = [firm, title].filter(Boolean).join(" · ");
+                return escapeHtml(label + (date ? `（${date}）` : ""));
+              }).join("；")}</div>`
+            : "";
           return `<div class="sixdim-dim ${cls}">
             <div class="sixdim-dim-hd">
               <span class="sixdim-dim-label">${escapeHtml(SIXDIM_DIM_LABELS[name] || name)}</span>
               <span class="sixdim-bar"><span class="sixdim-bar-center"></span><span class="sixdim-bar-fill${neg ? " is-negative" : ""}" style="width:${absPct}%"></span></span>
               <span class="sixdim-dim-tag">${escapeHtml(available ? `${tag} ${metric}` : tag)}</span>
             </div>
-            ${desc ? `<div class="sixdim-dim-desc">${escapeHtml(desc)}${weight != null ? ` · 权重 ${(weight * 100).toFixed(0)}%` : ""}${byLlm ? " · 模型判读" : ""}</div>` : ""}
+            ${desc ? `<div class="sixdim-dim-desc">${escapeHtml(desc)}${weight != null ? ` · 权重 ${(weight * 100).toFixed(0)}%` : ""}${byLlm ? " · 模型判读" : ""}${escapeHtml(note)}</div>` : (note ? `<div class="sixdim-dim-desc">${escapeHtml(note.replace(/^（|）$/g, ""))}</div>` : "")}
+            ${srcHtml}
           </div>`;
         }).join("");
         const summary = data.llm && data.llm.summary ? String(data.llm.summary) : "";
@@ -5504,7 +5546,7 @@
         // 该品种已有详情请求在飞，直接沿用当前展示，等结果回来再刷新
         if (!force && __sixDimDetailBusyKey === key) return;
         if (__sixDimDetailTimer) clearTimeout(__sixDimDetailTimer);
-        __sixDimDetailTimer = setTimeout(async () => {
+        const run = async () => {
           __sixDimDetailTimer = 0;
           // 同一品种已有请求在跑时不再重复发起，避免 GEX 高频刷新叠加出重复的慢请求
           if (__sixDimDetailBusyKey === key) return;
@@ -5542,7 +5584,10 @@
           } finally {
             if (__sixDimDetailBusyKey === key) __sixDimDetailBusyKey = "";
           }
-        }, force || !__sixDimDetails[key] ? 0 : 260);
+        };
+        // 手动强制刷新时直接返回 Promise，供按钮等待真实完成状态；其余场景沿用定时防抖
+        if (force) return run();
+        __sixDimDetailTimer = setTimeout(run, !__sixDimDetails[key] ? 0 : 260);
       };
       const refreshSixDimReportSoon = () => {
         const key = sixDimScoreKey(lastResolvedSymbol || lastRequestedSymbol || "");
@@ -5559,6 +5604,27 @@
         }
         if (Date.now() - __sixDimDetailAt > 5 * 60 * 1000) refreshSixDimDetail(false);
       };
+      // 六维评分面板的手动刷新按钮：强制重算当前品种（重新检索研报 + 重算六维）
+      const initSixDimRefreshButton = () => {
+        const btn = document.getElementById("sixdimRefreshBtn");
+        if (!btn || btn.dataset.bound) return;
+        btn.dataset.bound = "1";
+        btn.addEventListener("click", async () => {
+          if (btn.classList.contains("is-busy")) return;
+          const symbol = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
+          if (!symbol) return;
+          btn.classList.add("is-busy");
+          btn.disabled = true;
+          const subEl = document.getElementById("sixdimSub");
+          if (subEl) subEl.textContent = "正在重新检索研报并重算六维评分…";
+          try {
+            await refreshSixDimDetail(true);
+          } finally {
+            btn.classList.remove("is-busy");
+            btn.disabled = false;
+          }
+        });
+      };
       const compactGexValue = (value) => {
         const n = Number(value);
         if (!Number.isFinite(n)) return "--";
@@ -5568,6 +5634,7 @@
         return fmtMetric(n, 2) || "--";
       };
       const renderWorkbenchGex = () => {
+        initSixDimRefreshButton();
         refreshSixDimReportSoon();
         const g = priceGexSnapshot && priceGexSnapshot.gex ? priceGexSnapshot.gex : null;
         const gLevels = g && g.gamma_levels && typeof g.gamma_levels === "object" ? g.gamma_levels : null;
@@ -5621,7 +5688,7 @@
       const renderPanelMeta = () => {
         const el = document.getElementById("panelMeta");
         if (!el) return;
-        el.innerHTML = buildPanelMetaHtml(priceIvSkewSnapshot && priceIvSkewSnapshot.metrics, priceGexSnapshot).join(" | ");
+        el.innerHTML = buildPanelMetaHtml(__atmMetrics, priceGexSnapshot).join(" | ");
       };
       const updatePanelMeta = () => {
         renderPanelMeta();
@@ -5655,7 +5722,6 @@
         __subchartLowLatencyInFlight = false;
         __subchartLowLatencyLastKey = "";
         try { if (priceChart) priceChart.remove(); } catch {}
-        try { if (scoreChart) scoreChart.remove(); } catch {}
         try { if (skewChart) skewChart.remove(); } catch {}
         priceChart = null;
         cvdChart = null;
@@ -5663,11 +5729,8 @@
         skewChart = null;
         candleSeries = null;
         priceOiChangeHist = null;
-        scoreChart = null;
-        scoreHist = null;
-        scoreOiLine = null;
-        scoreCvdLine = null;
         priceIvSeries = null;
+        priceIvRawSeries = null;
         priceOiSeries = null;
         priceEma21Series = null;
         priceEma55Series = null;
@@ -5715,7 +5778,6 @@
         __compareSubchartLowLatencyInFlight = false;
         __compareSubchartLowLatencyLastKey = "";
         try { if (compareChart) compareChart.remove(); } catch {}
-        try { if (compareScoreChart) compareScoreChart.remove(); } catch {}
         try { if (compareSkewChart) compareSkewChart.remove(); } catch {}
         compareChart = null;
         compareCvdChart = null;
@@ -5723,16 +5785,9 @@
         compareSkewChart = null;
         compareSeries = null;
         comparePriceOiChangeHist = null;
-        compareScoreChart = null;
-        compareScoreHist = null;
-        compareScoreOiLine = null;
-        compareScoreCvdLine = null;
         comparePriceIvSeries = null;
+        comparePriceIvRawSeries = null;
         comparePriceOiSeries = null;
-        compareEma21Series = null;
-        compareEma55Series = null;
-        compareEma144Series = null;
-        compareMa250Series = null;
         compareCvdHist = null;
         compareCvdZeroLine = null;
         compareSkewHist = null;
@@ -5797,12 +5852,7 @@
         __compareVpRaf = 0;
         __compareSkewIvRaf = 0;
         const priceDiv = document.getElementById("comparePriceChart");
-        const oiDiv = document.getElementById("compareOiChart");
-        const skewDiv = document.getElementById("compareSkewChart");
         try { if (priceDiv) priceDiv.innerHTML = ""; } catch {}
-        try { if (oiDiv) oiDiv.innerHTML = ""; } catch {}
-        try { if (skewDiv) skewDiv.innerHTML = ""; } catch {}
-        toggleCompareSubchartLayout(true);
         setCompareSubchartTitles(false, "");
       };
       const closeCompareView = () => {
@@ -6566,19 +6616,7 @@
           ctx.restore();
           return false;
         }
-        ctx.setLineDash(Array.isArray(opts.dash) ? opts.dash : []);
-        ctx.strokeStyle = opts.color || "rgba(255,255,255,0.5)";
-        ctx.lineWidth = Number.isFinite(Number(opts.width)) ? Number(opts.width) : 1;
-        if (opts.glow) {
-          ctx.shadowColor = opts.glow;
-          ctx.shadowBlur = 6;
-        }
-        ctx.beginPath();
-        ctx.moveTo(lineLeft, py);
-        ctx.lineTo(lineRight, py);
-        ctx.stroke();
-        ctx.shadowBlur = 0;
-        ctx.setLineDash([]);
+        // 不再绘制贯穿主图的横线，仅保留右侧标签与左侧说明
 
         const priceText = typeof orderFlowPriceText === "function"
           ? orderFlowPriceText(strike, tick)
@@ -6800,7 +6838,8 @@
             const strike = Number(row.strike);
             const netVal = Number(row.net);
             if (!Number.isFinite(strike) || !Number.isFinite(netVal)) continue;
-            buckets.push({ strike, net: netVal, peak: Math.abs(netVal) });
+            const deltaVal = Number(row.gex_delta);
+            buckets.push({ strike, net: netVal, peak: Math.abs(netVal), gexDelta: Number.isFinite(deltaVal) ? deltaVal : 0 });
           }
           buckets.sort((a, b) => a.strike - b.strike);
         } else {
@@ -6817,6 +6856,24 @@
         if (!valid.length) return;
         const maxAbs = Math.max(...valid.map((b) => b.peak));
         if (!(maxAbs > 0)) return;
+        // 变化条归一化：用“增量绝对值的高分位”作基准（而非最大值），
+        // 避免个别极端档把其余档压扁，使中小变化也能看清。
+        let maxDeltaAbs = 0;
+        let deltaRef = 0;
+        if (SHOW_GEX_DELTA_ON_LADDER) {
+          const deltas = [];
+          for (const b of valid) {
+            const d = Math.abs(Number(b.gexDelta) || 0);
+            if (d > 0) deltas.push(d);
+          }
+          if (deltas.length) {
+            maxDeltaAbs = Math.max(...deltas);
+            deltas.sort((a, b) => a - b);
+            // 取 80% 分位作为长度归一化基准（至少为最大值的一定比例，防止基准过小）
+            const p80 = deltas[Math.min(deltas.length - 1, Math.floor(deltas.length * 0.8))];
+            deltaRef = Math.max(p80, maxDeltaAbs * 0.35);
+          }
+        }
         const axisX = band.axisX;
         const usable = Math.max(8, band.right - axisX - 2);
         // 行权价太密（相邻档位不足 4px）时合并，保留每档最长的采样，避免柱子糊成一片。
@@ -6826,21 +6883,19 @@
         const merge = Number.isFinite(pxBetween) && pxBetween > 0 && pxBetween < 4 ? Math.ceil(4 / pxBetween) : 1;
         const drawRows = [];
         for (let i = 0; i < valid.length; i += merge) {
-          drawRows.push(valid.slice(i, i + merge).reduce((best, cur) => (cur.peak > best.peak ? cur : best), valid[i]));
+          const chunk = valid.slice(i, i + merge);
+          const best = chunk.reduce((best, cur) => (cur.peak > best.peak ? cur : best), valid[i]);
+          // 变化量按合并组求和（合并的档位同属一个像素行）
+          const gexDelta = chunk.reduce((sum, cur) => sum + (Number(cur.gexDelta) || 0), 0);
+          drawRows.push({ ...best, gexDelta });
         }
         // 单根柱子的像素高度区间：下限保证看得清，上限避免糊成实心块
-        const MAX_BAR_PX = 6;
-        const MIN_BAR_PX = 5;
+        const MAX_BAR_PX = 7;
+        const MIN_BAR_PX = 6;
         ctx.save();
-        // 底色与竖轴
+        // 底色
         ctx.fillStyle = "rgba(12,16,24,0.40)";
         ctx.fillRect(band.left, 0, band.right - band.left, height);
-        ctx.strokeStyle = "rgba(150,170,195,0.26)";
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        ctx.moveTo(axisX + 0.5, 0);
-        ctx.lineTo(axisX + 0.5, height);
-        ctx.stroke();
         for (let i = 0; i < drawRows.length; i += 1) {
           const bucket = drawRows[i];
           const fallbackSpan = (step || 1) * merge;
@@ -6870,6 +6925,31 @@
             ? `rgba(255,170,180,${(alpha * 0.85).toFixed(3)})`
             : `rgba(150,250,210,${(alpha * 0.85).toFixed(3)})`;
           ctx.fillRect(axisX + barLen - 1.5, top, 1.5, barH);
+          // —— 上层：GEX 敞口增减（醒目叠加条）——
+          // 语义：正=该档 Gamma 敞口净增加、负=净减少；长度按增量绝对值独立归一化。
+          // 颜色与存量条解耦：亮橙=敞口增、亮青=敞口减，叠在存量柱中央，避免和底层同色混淆。
+          const gexDelta = Number(bucket.gexDelta) || 0;
+          if (SHOW_GEX_DELTA_ON_LADDER && deltaRef > 0 && gexDelta !== 0) {
+            const df = Math.min(1, Math.abs(gexDelta) / deltaRef);
+            // 开 0.55 次幂：中小增量也能拉到明显长度，避免只有最大档才看得见
+            const dLen = Math.max(2, usable * Math.pow(df, 0.55));
+            // 变化条高度占柱高约 70%，叠在存量柱中央：既保留存量轮廓，又能醒目看到变化条
+            const dH = Math.max(3, barH * 0.7);
+            const dTop = top + (barH - dH) / 2;
+            const isInc = gexDelta > 0;
+            const fill = isInc
+              ? `rgba(255,150,40,${(0.85 + df * 0.15).toFixed(3)})`
+              : `rgba(40,220,255,${(0.85 + df * 0.15).toFixed(3)})`;
+            const edge = isInc ? "rgba(255,205,130,0.95)" : "rgba(170,245,255,0.95)";
+            // 细深色底衬只做 1px 描边，给变化条提对比，不再遮住它
+            ctx.fillStyle = "rgba(8,12,18,0.55)";
+            ctx.fillRect(axisX, dTop - 0.5, dLen + 1, dH + 1);
+            ctx.fillStyle = fill;
+            ctx.fillRect(axisX + 0.5, dTop, dLen, dH);
+            // 末端亮色光点/竖边，进一步强化“变化条”的可见度
+            ctx.fillStyle = edge;
+            ctx.fillRect(axisX + dLen - 1.5, dTop, 1.5, dH);
+          }
         }
         // 顶部刻度：最大绝对值
         ctx.font = "9px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -6877,6 +6957,16 @@
         ctx.textAlign = "left";
         ctx.fillStyle = "rgba(190,204,220,0.72)";
         ctx.fillText(`±${maxAbs >= 1e8 ? (maxAbs / 1e8).toFixed(2) + "亿" : (maxAbs / 1e4).toFixed(0) + "万"}`, axisX + 4, 4);
+        if (SHOW_GEX_DELTA_ON_LADDER && maxDeltaAbs > 0) {
+          ctx.fillStyle = "rgba(255,150,130,0.72)";
+          const winSec = Number(levels && levels.change_window_seconds) || 0;
+          const winTxt = winSec >= 86400 ? `${Math.round(winSec / 86400)}d`
+            : winSec >= 3600 ? `${Math.round(winSec / 3600)}h`
+            : winSec >= 60 ? `${Math.round(winSec / 60)}m`
+            : winSec > 0 ? `${winSec}s` : "";
+          const deltaText = `Δ${maxDeltaAbs >= 1e8 ? (maxDeltaAbs / 1e8).toFixed(2) + "亿" : (maxDeltaAbs / 1e4).toFixed(0) + "万"}${winTxt ? " · " + winTxt : ""}`;
+          ctx.fillText(deltaText, axisX + 4, 15);
+        }
         ctx.restore();
       };
 
@@ -6888,171 +6978,6 @@
         return;
       };
 
-      const drawDgtProfiles = (ctx, chart, series, summary, width, height, padR, leftReserved, priceTick) => {
-        const profiles = Array.isArray(summary && summary.profiles) ? summary.profiles : [];
-        if (!profiles.length) return;
-        const timeScale = chart && chart.timeScale ? chart.timeScale() : null;
-        if (!timeScale || typeof timeScale.timeToCoordinate !== "function") return;
-        const precision = pricePrecisionOfTick(priceTick);
-        const xForTime = (time) => Number(timeScale.timeToCoordinate(Number(time)));
-        const yForPrice = (price) => Number(series.priceToCoordinate(Number(price)));
-        const drawRangeLine = (price, color, lineWidth, x1, x2, dashed = false) => {
-          const y = yForPrice(price);
-          if (!Number.isFinite(y) || !Number.isFinite(x1) || !Number.isFinite(x2)) return;
-          ctx.save();
-          if (dashed) ctx.setLineDash([5, 4]);
-          ctx.strokeStyle = color;
-          ctx.lineWidth = Math.max(1, Number(lineWidth) || 1);
-          ctx.beginPath();
-          ctx.moveTo(Math.floor(x1), y);
-          ctx.lineTo(Math.ceil(x2), y);
-          ctx.stroke();
-          ctx.restore();
-        };
-        const pathCoords = (items, field) => (Array.isArray(items) ? items : [])
-          .map((p) => ({ x: xForTime(p && p.time), y: yForPrice(p && p[field]) }))
-          .filter((p) => Number.isFinite(p.x) && Number.isFinite(p.y));
-        const fillBand = (items, upperField, lowerField, color) => {
-          const upper = pathCoords(items, upperField);
-          const lower = pathCoords(items, lowerField);
-          if (upper.length < 2 || lower.length < 2) return;
-          ctx.save();
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.moveTo(upper[0].x, upper[0].y);
-          for (let i = 1; i < upper.length; i += 1) ctx.lineTo(upper[i].x, upper[i].y);
-          for (let i = lower.length - 1; i >= 0; i -= 1) ctx.lineTo(lower[i].x, lower[i].y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.restore();
-        };
-        const drawPath = (items, field, color, lineWidth) => {
-          const pts = pathCoords(items, field);
-          if (pts.length < 2) return;
-          ctx.save();
-          ctx.strokeStyle = color;
-          ctx.lineWidth = lineWidth;
-          ctx.beginPath();
-          ctx.moveTo(pts[0].x, pts[0].y);
-          for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
-          ctx.stroke();
-          ctx.restore();
-        };
-        const drawStepPath = (items, field, color, lineWidth) => {
-          const pts = pathCoords(items, field);
-          if (pts.length < 2) return;
-          ctx.save();
-          ctx.strokeStyle = color;
-          ctx.lineWidth = lineWidth;
-          ctx.beginPath();
-          ctx.moveTo(pts[0].x, pts[0].y);
-          for (let i = 1; i < pts.length; i += 1) {
-            const p = pts[i];
-            ctx.lineTo(p.x, pts[i - 1].y);
-            ctx.lineTo(p.x, p.y);
-          }
-          ctx.stroke();
-          ctx.restore();
-        };
-        const drawTag = (x, price, text, color) => {
-          const y = yForPrice(price);
-          if (!Number.isFinite(y)) return;
-          ctx.save();
-          ctx.font = "11px ui-sans-serif, system-ui";
-          const w = Math.ceil(ctx.measureText(text).width) + 14;
-          const h = 20;
-          const left = Math.min(width - padR - w - 2, Math.max(2, x));
-          ctx.fillStyle = color;
-          ctx.beginPath();
-          if (typeof ctx.roundRect === "function") ctx.roundRect(left, y - h / 2, w, h, 4);
-          else ctx.rect(left, y - h / 2, w, h);
-          ctx.fill();
-          ctx.fillStyle = "rgba(255,255,255,0.92)";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(text, left + w / 2, y);
-          ctx.restore();
-        };
-
-        for (const profile of profiles) {
-          const bins = Array.isArray(profile && profile.bins) ? profile.bins : [];
-          if (!bins.length) continue;
-          const xStart0 = xForTime(profile.startTime);
-          const xEnd0 = xForTime(profile.endTime);
-          if (!Number.isFinite(xStart0) || !Number.isFinite(xEnd0)) continue;
-          const segLeft = Math.floor(Math.min(xStart0, xEnd0));
-          const segRight = Math.ceil(Math.max(xStart0, xEnd0));
-          if (segRight - segLeft < 10) continue;
-          const segWidth = segRight - segLeft;
-          const histRight = segLeft + Math.max(18, Math.floor(segWidth * __dgtVpWidth));
-          const rangeY1 = yForPrice(profile.pHST);
-          const rangeY2 = yForPrice(profile.pLST);
-          if (Number.isFinite(rangeY1) && Number.isFinite(rangeY2)) {
-            const rangeTop = Math.min(rangeY1, rangeY2);
-            const rangeHeight = Math.max(1, Math.abs(rangeY2 - rangeY1));
-            ctx.save();
-            ctx.fillStyle = profile.kind === "developing" ? __dgtDevelopingRangeBg : __dgtAnchoredRangeBg;
-            ctx.fillRect(segLeft, Math.floor(rangeTop), Math.max(1, segWidth), Math.ceil(rangeHeight));
-            ctx.restore();
-          }
-          // Keep the current anchored VWAP visually primary; historical profiles
-          // retain their VP levels without adding stale VWAP curves to the chart.
-          if (showVwapStdevOnPricePane(lastInterval) && profile.kind === "developing") {
-            drawPath(profile.rollingVwapPath, "upper2", "rgba(45,186,73,0.78)", 1.2);
-            drawPath(profile.rollingVwapPath, "lower2", "rgba(45,186,73,0.78)", 1.2);
-            drawPath(profile.rollingVwapPath, "upper1", "rgba(52,156,91,0.82)", 1.2);
-            drawPath(profile.rollingVwapPath, "lower1", "rgba(52,156,91,0.82)", 1.2);
-            // 中线（VWAP）颜色与上/下轨 1 组一致，避免视觉割裂
-            drawPath(profile.rollingVwapPath, "vwap", "rgba(52,156,91,0.82)", 2.5);
-          }
-
-          const maxVol = Math.max(1e-10, Number(profile.maxVol || 0));
-          for (const b of bins) {
-            const i = Number(b && b.i);
-            const total = Math.max(0, Number(b && b.total || 0));
-            if (!Number.isFinite(i) || !(total > 0)) continue;
-            const y1 = yForPrice(Number(profile.pLST) + (i + 0.90) * Number(profile.pSTP));
-            const y2 = yForPrice(Number(profile.pLST) + (i + 0.10) * Number(profile.pSTP));
-            if (!Number.isFinite(y1) || !Number.isFinite(y2)) continue;
-            const rowTop = Math.min(y1, y2);
-            const rowH = Math.max(1, Math.abs(y2 - y1));
-            const rowW = Math.max(1, Math.floor((total / maxVol) * Math.max(1, histRight - segLeft)));
-            const inVa = i >= Number(profile.lbP) && i <= Number(profile.laP);
-            ctx.fillStyle = inVa ? "rgba(226,172,0,0.62)" : "rgba(92,99,113,0.30)";
-            ctx.fillRect(segLeft, Math.floor(rowTop), rowW, Math.max(1, Math.floor(rowH)));
-            if (inVa && rowW > 3) {
-              ctx.strokeStyle = "rgba(255,209,36,0.78)";
-              ctx.lineWidth = 0.6;
-              ctx.strokeRect(segLeft + 0.5, Math.floor(rowTop) + 0.5, rowW - 1, Math.max(1, Math.floor(rowH) - 1));
-            }
-          }
-          drawRangeLine(profile.vah, "rgba(32,104,255,0.98)", 2.5, segLeft, segRight);
-          drawRangeLine(profile.val, "rgba(32,104,255,0.98)", 2.5, segLeft, segRight);
-          drawRangeLine(profile.poc, "rgba(255,28,38,0.98)", 3, segLeft, segRight);
-        }
-
-        const latest = summary && summary.latest ? summary.latest : profiles[profiles.length - 1];
-        const previous = profiles.length > 1 ? profiles[profiles.length - 2] : null;
-        if (!latest) return;
-        const latestStartX = xForTime(latest.startTime);
-        const latestEndX = xForTime(latest.endTime);
-        const tagX = Number.isFinite(latestEndX) ? latestEndX + 48 : NaN;
-        // Do not clamp these tags back over candles when the right-side gap is too small.
-        const tagsFitRightGap = Number.isFinite(tagX) && tagX <= width - padR - 58;
-        if (previous && Number.isFinite(latestStartX) && tagsFitRightGap) {
-          const refs = [
-            { price: previous.pHST, text: "pH", color: "rgba(113,48,25,0.92)", line: "rgba(218,88,40,0.86)" },
-            { price: previous.close, text: "pC", color: "rgba(105,72,0,0.94)", line: "rgba(218,171,0,0.90)" },
-            { price: previous.pLST, text: "pL", color: "rgba(27,75,37,0.94)", line: "rgba(48,153,67,0.88)" },
-          ];
-          for (const ref of refs) {
-            if (!Number.isFinite(Number(ref.price))) continue;
-            drawRangeLine(ref.price, ref.line, 1.2, latestStartX, tagX - 4);
-            drawTag(tagX, ref.price, ref.text, ref.color);
-          }
-        }
-
-      };
 
       const drawFixedRangeVp = (ctx, chart, series, summary, width, height, padR) => {
         const sum = summary;
@@ -7126,6 +7051,9 @@
 
       const drawPriceVp = () => {
         __priceVpRaf = 0;
+        // tick 数据用于上层近期增量细条（ΔOI 开仓口径）；拉取不依赖绘制条件，避免刷新后永远不请求
+        try { ensurePosTickData("open"); } catch {}
+        try { loadPosTickProfile(false, "open"); } catch {}
         if (!ensurePriceVpOverlay()) return;
         resizePriceVpOverlay();
         const ctx = priceVpCtx;
@@ -7135,6 +7063,8 @@
         const w = Math.max(10, Math.floor(priceEl.clientWidth || 960));
         const h = Math.max(10, Math.floor(priceEl.clientHeight || 300));
         ctx.clearRect(0, 0, w, h);
+        // 持仓分布：与右图一致——底层 K 线 ΔOI 累积存量，上层细亮条用 tick 新开仓净额
+        try { drawPositionProfile(ctx, candleSeries, priceBars, lastTick, w, h, __posTickStoreOpen.bins, __mainPosCache, "oi"); } catch {}
         if (showVwapStdevOnPricePane(lastInterval)) {
           try { drawVwapStdevBands(ctx, priceChart, candleSeries, priceBars, vwapStdevState, w, h); } catch {}
         }
@@ -7197,8 +7127,630 @@
         compareVpCanvas.height = Math.floor(h * dpr);
         if (compareVpCtx) compareVpCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       };
+      const SHOW_POSITION_PROFILE = true;
+      // GEX 墙能量条上叠加“GEX 敞口增减”变化条（按上一版快照的 OI 变化推算）
+      const SHOW_GEX_DELTA_ON_LADDER = true;
+      // —— 持仓分布：只用 tick 级数据 ——
+      // 主图成交量口径 / 右图增量 ΔOI 开仓口径，各自独立缓存，与图表周期无关。
+      const POSITION_TICK_WINDOW_HOURS = 24; // 兜底窗口（可见 K 线时间范围不可用时）
+      const POSITION_TICK_WINDOW_MAX_HOURS = 24; // 后端上限
+      const POSITION_TICK_REFRESH_MS = 5000; // 节流：5s 内同 key 不重复拉取
+      // 按当前可见 K 线推算时间窗（小时，向上取整并留 10% 余量），
+      // 避免统计到图表可见范围之外的历史成交，出现“价格没到达却有空头开仓”的分布条
+      const __visibleWindowHours = (bars, fallbackHours) => {
+        let tMin = Infinity;
+        let tMax = -Infinity;
+        if (Array.isArray(bars)) {
+          for (const b of bars) {
+            const t = Number(b && b.time);
+            if (!Number.isFinite(t)) continue;
+            if (t < tMin) tMin = t;
+            if (t > tMax) tMax = t;
+          }
+        }
+        if (!(Number.isFinite(tMin) && Number.isFinite(tMax)) || tMax <= tMin) {
+          return Math.max(0.25, Number(fallbackHours) || POSITION_TICK_WINDOW_HOURS);
+        }
+        // LightweightCharts 的 time 为秒级 Unix 时间戳
+        const spanHours = ((tMax - tMin) / 3600) * 1.1 + 0.1;
+        const capped = Math.min(POSITION_TICK_WINDOW_MAX_HOURS, Math.max(0.25, spanHours));
+        return Math.round(capped * 100) / 100;
+      };
+      // 拉取逐价位分布（bins: {price, long, short, net}），回调交由调用方落地
+      // metric="volume" 成交量口径（主图）；"open" ΔOI 开仓口径（右图增量为真持仓）
+      // 使用 ETag 协商缓存：tick 无新增时服务端返回 304，直接沿用本地结果，省掉重复解析
+      // 返回 Promise，调用方在 finally 中复位 inFlight，保证请求结束后一定解锁
+      const __fetchTickProfile = (symbol, etag, onOk, onNotModified, metric, windowHours) => {
+        const sym = String(symbol || "").trim();
+        if (!sym) return Promise.resolve();
+        const wh = Number.isFinite(Number(windowHours)) && Number(windowHours) > 0
+          ? Number(windowHours)
+          : POSITION_TICK_WINDOW_HOURS;
+        const q = new URLSearchParams({
+          symbol: sym,
+          max_bins: "400",
+          window_hours: String(wh),
+          metric: metric === "open" ? "open" : (metric === "split" ? "split" : "volume"),
+        });
+        const headers = {};
+        if (etag) headers["If-None-Match"] = etag;
+        return fetch(`/api/tick_profile?${q.toString()}`, { cache: "no-store", headers })
+          .then((r) => {
+            if (r.status === 304) {
+              try { onNotModified && onNotModified(); } catch {}
+              return null;
+            }
+            const nextEtag = r.headers.get("ETag") || "";
+            return r.json().then((j) => ({ j, nextEtag }));
+          })
+          .then((res) => {
+            if (!res) return;
+            if (res.j && res.j.ok) onOk(res.j, res.nextEtag || "");
+          })
+          .catch(() => {});
+      };
+
+      // tick 分布统一加载：主图 / 右图共用同一份数据与同一把节流锁，
+      // 避免两边各自拉取不同快照导致分布数值不一致
+      // tick 分布加载（按口径独立）：metric="volume" 主图成交量；metric="open" 右图增量为 ΔOI 开仓
+      // 两套口径各有独立缓存/节流锁，互不影响。
+      const loadPosTickProfile = (force = false, metric = "split") => {
+        const wantOpen = metric === "open";
+        const wantSplit = metric === "split";
+        const tag = wantOpen ? "open" : (wantSplit ? "split" : "volume");
+        const st = wantOpen ? __posTickStoreOpen : __posTickStore;
+        const sym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
+        if (!sym) return;
+        // 时间窗跟随当前可见 K 线范围（主图优先，否则用右图），避免统计到图外历史成交
+        const visibleBars = wantOpen ? comparePriceBars : priceBars;
+        const winHours = __visibleWindowHours(visibleBars, POSITION_TICK_WINDOW_HOURS);
+        const key = `${sym.toUpperCase()}|${tag}|${winHours}`;
+        // 切换品种时清掉旧的 inFlight 标记，否则上一品种未完成的请求会挡住本次拉取
+        if (key !== st.key) st.inFlight = false;
+        if (!force && key === st.key && st.bins && Date.now() - st.at < POSITION_TICK_REFRESH_MS) return;
+        if (st.inFlight) return;
+        st.inFlight = true;
+        const prevKey = st.key;
+        // 切换品种/口径时换 key（旧 bins 已在 ensurePosTickData/run 中清空）
+        if (prevKey !== key) {
+          st.key = key;
+          st.bins = null;
+          st.startMs = 0;
+          st.etag = "";
+        }
+        // 切换品种/时间窗时不带旧 ETag，避免命中别的范围的缓存
+        const etag = prevKey === key ? st.etag : "";
+        __fetchTickProfile(sym, etag, (j, nextEtag) => {
+          if (`${String(j.symbol || "").toUpperCase()}|${tag}|${winHours}` !== st.key) return;
+          st.etag = nextEtag || st.etag;
+          // 仅在拿到非空数据时覆盖；空/失败时保留上一份分布，避免画面“出现又消失”
+          const bins = Array.isArray(j.bins) ? j.bins : [];
+          if (bins.length) {
+            st.bins = bins;
+            st.startMs = Number(j.start_ms) || 0;
+            st.at = Date.now();
+            // 两侧同时重绘，确保同一帧使用同一份数据
+            schedulePriceVpDraw();
+            scheduleCompareVpDraw();
+          } else {
+            // 拿到空结果也要记录时间，否则每次重绘都会重新发起请求
+            st.at = Date.now();
+            // 后端 tick 尚未补齐时，等它订阅就绪后立刻重试一次，避免固定 1.2s 的等待
+            const diag = j.diag || {};
+            if (j.pending || (diag.sub && !diag.has_ticks)) {
+              clearTimeout(st.retryTimer);
+              st.retryTimer = setTimeout(() => {
+                try { loadPosTickProfile(true, metric); } catch {}
+              }, 1500);
+            }
+          }
+        }, () => {
+          // 304：数据未变化，仅刷新节流时间戳，无需重绘
+          st.at = Date.now();
+        }, metric, winHours).finally(() => {
+          // 请求一定结束时复位 inFlight（不依赖定时器，避免请求异常时永久卡死）
+          st.inFlight = false;
+          // 本次仍未拿到有效数据（订阅未就绪/空结果/失败）→ 延迟强制重试，保证刷新页面后能自动出图
+          if ((!st.bins || st.key !== key) && key === `${String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase()}|${tag}|${winHours}`) {
+            clearTimeout(st.retryTimer);
+            st.retryTimer = setTimeout(() => {
+              try { loadPosTickProfile(true, metric); } catch {}
+            }, 3000);
+          }
+        });
+      };
+
+      // 轮询兜底：只要当前品种还没有 bins，就每 2.5s 强制重拉一次，
+      // 解决“第二次打开图表时订阅未就绪 → 一次空结果后再也不发起请求”的问题。
+      const ensurePosTickData = (metric = "split") => {
+        const wantOpen = metric === "open";
+        const tag = wantOpen ? "open" : (metric === "split" ? "split" : "volume");
+        const st = wantOpen ? __posTickStoreOpen : __posTickStore;
+        const sym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
+        if (!sym) return;
+        const visibleBars = wantOpen ? comparePriceBars : priceBars;
+        const winHours = __visibleWindowHours(visibleBars, POSITION_TICK_WINDOW_HOURS);
+        const key = `${sym.toUpperCase()}|${tag}|${winHours}`;
+        // 切换品种：上一品种的 bins 不能复用，先清空（否则“有数据”判断会被旧数据骗过）
+        if (key !== st.key) {
+          st.key = key;
+          st.bins = null;
+          st.at = 0;
+          st.startMs = 0;
+          st.etag = "";
+          st.inFlight = false;
+          clearTimeout(st.retryTimer);
+        }
+        const hasData = Array.isArray(st.bins) && st.bins.length;
+        if (hasData) {
+          if (st.pumpTimer) { clearTimeout(st.pumpTimer); st.pumpTimer = 0; }
+          return;
+        }
+        if (st.pumpTimer) return;
+        // 轮询兜底用指数退避：连续无数据时逐步拉长间隔（5s → 10s → 20s，封顶 20s），
+        // 避免后端 tick 尚未就绪时高频请求把行情线程压住
+        let tries = 0;
+        const nextDelay = () => Math.min(20000, 5000 * (2 ** Math.min(tries, 2)));
+        const scheduleOnce = () => {
+          st.pumpTimer = setTimeout(() => {
+            st.pumpTimer = 0;
+            const s = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+            const vBars = wantOpen ? comparePriceBars : priceBars;
+            const wh = __visibleWindowHours(vBars, POSITION_TICK_WINDOW_HOURS);
+            if (!s || (st.key === `${s}|${tag}|${wh}` && Array.isArray(st.bins) && st.bins.length)) return;
+            tries += 1;
+            try { loadPosTickProfile(true, metric); } catch {}
+            scheduleOnce();
+          }, nextDelay());
+        };
+        scheduleOnce();
+      };
+
+      // 持仓分布：
+      //   mode="oi"  —— 底层存量 = K 线 ΔOI 累积；若同时传入 tickProfile（真持仓），上层细条改用 tick 新开仓净额
+      //   mode="tick" —— 纯 tick 口径（兼容保留，当前主图/右图都不再用）
+      // 返回 null 表示“无可用数据”（调用方应保留上次绘制），区别于“有数据但为空”的场景。
+      const buildPositionProfile = (bars, tickProfile, height, mode) => {
+        const useOi = mode === "oi";
+        const tickBins = Array.isArray(tickProfile) && tickProfile.length ? tickProfile : null;
+        if (!useOi && !tickBins) return null;
+        // 价格范围只由当前 K 线可视区间决定（用于把价位映射到屏幕）
+        let lo = Infinity;
+        let hi = -Infinity;
+        if (Array.isArray(bars)) {
+          for (const b of bars) {
+            const h = Number(b && b.high);
+            const l = Number(b && b.low);
+            if (!Number.isFinite(h) || !Number.isFinite(l)) continue;
+            if (h > hi) hi = h;
+            if (l < lo) lo = l;
+          }
+        }
+        // K 线区间不可用时，退回数据源自身的价格范围
+        if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) {
+          lo = Infinity; hi = -Infinity;
+          const src = useOi ? (Array.isArray(bars) ? bars : []) : tickBins;
+          for (const b of src) {
+            const price = useOi ? (Number(b && b.high) + Number(b && b.low)) / 2 : Number(b && b.price);
+            if (!Number.isFinite(price)) continue;
+            if (price > hi) hi = price;
+            if (price < lo) lo = price;
+          }
+        }
+        if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return null;
+        // 桶数随可用高度自适应：每桶约 4.5px，上限 40，避免条数过多显得杂乱
+        const hAvail = Number(height) > 0 ? Number(height) : 300;
+        const BUCKETS = Math.max(16, Math.min(40, Math.floor(hAvail / 4.5)));
+        const step = (hi - lo) / BUCKETS;
+        if (!(step > 0)) return null;
+        const netV = new Float64Array(BUCKETS);
+        const recentDelta = new Float64Array(BUCKETS);
+        const buyV = new Float64Array(BUCKETS);
+        const sellV = new Float64Array(BUCKETS);
+        const openLongV = new Float64Array(BUCKETS);
+        const openShortV = new Float64Array(BUCKETS);
+        const closeBuyV = new Float64Array(BUCKETS);
+        const closeSellV = new Float64Array(BUCKETS);
+        const bucketIdxOf = (price) => {
+          let idx = Math.floor((price - lo) / step);
+          if (idx < 0) idx = 0;
+          else if (idx >= BUCKETS) idx = BUCKETS - 1;
+          return idx;
+        };
+        let useTickRecent = false;
+        if (useOi) {
+          // —— 底层存量：K 线 ΔOI 累积（右图口径）——
+          // ΔOI>0 价涨=新开多(+)、价跌=新开空(−)；ΔOI<0 价涨=空头平(−)、价跌=多头平(+)
+          // 同一价位按方向净额累积，正为多头、负为空头
+          let prevOi = null;
+          const srcBars = Array.isArray(bars) ? bars : [];
+          for (let bi = 0; bi < srcBars.length; bi += 1) {
+            const b = srcBars[bi];
+            const o = Number(b && b.open);
+            const c = Number(b && b.close);
+            const h = Number(b && b.high);
+            const l = Number(b && b.low);
+            const oi = Number(b && b.openInterest);
+            if (!Number.isFinite(o) || !Number.isFinite(c) || !Number.isFinite(h) || !Number.isFinite(l)) continue;
+            const mid = (h + l) / 2;
+            if (mid < lo || mid > hi) continue;
+            const up = c >= o;
+            const dOi = (Number.isFinite(oi) && Number.isFinite(prevOi)) ? (oi - prevOi) : 0;
+            if (Number.isFinite(oi)) prevOi = oi;
+            if (dOi === 0) continue;
+            const idx = bucketIdxOf(mid);
+            // 增仓：价涨=新开多(+)，价跌=新开空(−)；减仓：价涨=空头平(+)；价跌=多头平(−)
+            const signed = (dOi > 0) === up ? Math.abs(dOi) : -Math.abs(dOi);
+            netV[idx] += signed;
+            if (signed > 0) buyV[idx] += signed;
+            else sellV[idx] += -signed;
+          }
+          // —— 上层增量：tick 新开仓净额（底层已含历史存量，此处只叠加“近期新开”的细亮条）——
+          if (tickBins) {
+            for (const b of tickBins) {
+              const price = Number(b && b.price);
+              const longQty = Number(b && b.long);
+              const shortQty = Number(b && b.short);
+              if (!Number.isFinite(price) || !Number.isFinite(longQty) || !Number.isFinite(shortQty)) continue;
+              if (longQty <= 0 && shortQty <= 0) continue;
+              if (price < lo || price > hi) continue;
+              const idx = bucketIdxOf(price);
+              recentDelta[idx] += longQty - shortQty;
+            }
+          }
+        } else {
+          // —— 纯 tick 口径：netV = 主动方成交量差额；叠加开仓/平仓分解用于三层着色 ——
+          // openLong/openShort = ΔOI>0 新开多/新开空；closeBuy/closeSell = ΔOI<0 的买平/卖平
+          for (const b of tickBins) {
+            const price = Number(b && b.price);
+            const longQty = Number(b && b.long);
+            const shortQty = Number(b && b.short);
+            if (!Number.isFinite(price) || !Number.isFinite(longQty) || !Number.isFinite(shortQty)) continue;
+            if (longQty <= 0 && shortQty <= 0) continue;
+            if (price < lo || price > hi) continue;
+            const idx = bucketIdxOf(price);
+            buyV[idx] += longQty;
+            sellV[idx] += shortQty;
+            netV[idx] += longQty - shortQty;
+            recentDelta[idx] += longQty - shortQty;
+            const ol = Number(b && b.openLong) || 0;
+            const os = Number(b && b.openShort) || 0;
+            const cb = Number(b && b.closeBuy) || 0;
+            const cs = Number(b && b.closeSell) || 0;
+            openLongV[idx] += ol;
+            openShortV[idx] += os;
+            closeBuyV[idx] += cb;
+            closeSellV[idx] += cs;
+          }
+          useTickRecent = true;
+        }
+        // 均价（多/空成本）与峰值：主分布按净持仓
+        let longSum = 0;
+        let longW = 0;
+        let shortSum = 0;
+        let shortW = 0;
+        let peak = 0;
+        for (let i = 0; i < BUCKETS; i += 1) {
+          const price = lo + step * (i + 0.5);
+          const nv = netV[i];
+          if (nv > 0) { longSum += price * nv; longW += nv; }
+          else if (nv < 0) { shortSum += price * -nv; shortW += -nv; }
+          const mag = Math.abs(nv);
+          if (mag > peak) peak = mag;
+        }
+        const longAvg = longW > 0 ? longSum / longW : NaN;
+        const shortAvg = shortW > 0 ? shortSum / shortW : NaN;
+        const longV = new Float64Array(BUCKETS).map((_, i) => (netV[i] > 0 ? netV[i] : 0));
+        const shortV = new Float64Array(BUCKETS).map((_, i) => (netV[i] < 0 ? -netV[i] : 0));
+        return { lo, hi, step, buckets: BUCKETS, longV, shortV, netV, recentDelta, peak, longAvg, shortAvg, buyV, sellV, useTickRecent, openLongV, openShortV, closeBuyV, closeSellV };
+      };
+
+      // 上一帧成功绘制的持仓分布：当本次无数据时用它兜底，避免条“出现后又消失”
+      // 注意：缓存里的 lo/hi 属于旧的价格区间，只能用同一价格区间复用，否则会错位
+      const __mainPosCache = { last: null };
+      const __comparePosCache = { last: null };
+      const __samePriceRange = (a, b) => {
+        if (!a || !b) return false;
+        return Math.abs(Number(a.lo) - Number(b.lo)) < 1e-9 && Math.abs(Number(a.hi) - Number(b.hi)) < 1e-9;
+      };
+      const __priceRangeOf = (bars) => {
+        let lo = Infinity;
+        let hi = -Infinity;
+        if (Array.isArray(bars)) {
+          for (const b of bars) {
+            const h = Number(b && b.high);
+            const l = Number(b && b.low);
+            if (!Number.isFinite(h) || !Number.isFinite(l)) continue;
+            if (h > hi) hi = h;
+            if (l < lo) lo = l;
+          }
+        }
+        if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return null;
+        return { lo, hi };
+      };
+      const drawPositionProfile = (ctx, series, bars, tick, width, height, tickProfile, cacheSlot, mode) => {
+        if (!SHOW_POSITION_PROFILE) return;
+        let prof = buildPositionProfile(bars, tickProfile, height, mode);
+        // 无数据时沿用上次结果（仅当价格区间一致，避免位置漂移）
+        if (!prof && cacheSlot && cacheSlot.last) {
+          const range = __priceRangeOf(bars);
+          if (range && __samePriceRange(range, cacheSlot.last)) prof = cacheSlot.last;
+        }
+        if (!prof || !(prof.peak > 0)) return;
+        if (cacheSlot) cacheSlot.last = prof;
+        const bandW = Math.max(70, Math.min(isPortraitCompact() ? 110 : 150, Math.floor(Number(width) * 0.22)));
+        const left = 4;
+        const right = left + bandW; // 条的右边界（向左延伸）
+        ctx.save();
+        // 左侧背景衬底（更淡，避免压暗 K 线）
+        ctx.fillStyle = "rgba(12,16,24,0.18)";
+        ctx.fillRect(left, 0, bandW, height);
+        // 计算近期变化峰值（用于归一化叠加条长度）
+        let recentPeak = 0;
+        for (let i = 0; i < prof.buckets; i += 1) {
+          const a = Math.abs(prof.recentDelta[i]);
+          if (a > recentPeak) recentPeak = a;
+        }
+        // 逐桶绘制：底层=净持仓分布（半透明，存量），上层=近期变化（亮色内嵌条，流向）
+        for (let i = 0; i < prof.buckets; i += 1) {
+          const price = prof.lo + prof.step * (i + 0.5);
+          const yTop = series.priceToCoordinate(price + prof.step / 2);
+          const yBottom = series.priceToCoordinate(price - prof.step / 2);
+          if (!Number.isFinite(yTop) || !Number.isFinite(yBottom)) continue;
+          const rawTop = Math.min(yTop, yBottom);
+          const rawBottom = Math.max(yTop, yBottom);
+          if (rawBottom < -2 || rawTop > height + 2) continue;
+          const rowTop = Math.round(rawTop);
+          const rowGap = rawBottom - rawTop;
+          const barH = Math.max(1.5, Math.min(6, rowGap - 0.5));
+          const midY = Math.round((rawTop + rawBottom) / 2 - barH / 2);
+          // —— 底层：分层着色 ——
+          // tick 口径下按“开仓/平仓”拆三段：实心=新开仓，半透明=平仓；ΔOI 口径仍用净持仓
+          const isTickMode = prof.useTickRecent && prof.openLongV;
+          if (isTickMode) {
+            const ol = prof.openLongV[i];
+            const os = prof.openShortV[i];
+            const cb = prof.closeBuyV[i];
+            const cs = prof.closeSellV[i];
+            const maxPart = Math.max(ol, os, cb, cs);
+            if (maxPart > 0) {
+              const scale = Math.pow(Math.min(1, maxPart / (prof.peak || maxPart)), 0.9) * bandW;
+              const norm = (v) => (maxPart > 0 ? (v / maxPart) * scale : 0);
+              // 从左到右依次接续排布（累加偏移），不再各自从原点叠加覆盖：
+              //   1) 新开多（实心绿）  2) 新开空（实心红）
+              //   3) 空头买平（空心绿描边）  4) 多头卖平（空心红描边）
+              // 开仓用实心、平仓用空心描边，靠“填充/描边”而非透明度区分，避免同色系混淆
+              const segs = [
+                { v: ol, mode: "fill", color: "rgba(38,214,150,0.95)" },   // 新开多
+                { v: os, mode: "fill", color: "rgba(255,92,110,0.95)" },   // 新开空
+                { v: cb, mode: "stroke", color: "rgba(38,214,150,0.85)" }, // 空头买平
+                { v: cs, mode: "stroke", color: "rgba(255,92,110,0.85)" }, // 多头卖平
+              ];
+              let cursor = left;
+              for (let k = 0; k < 4; k += 1) {
+                const len = norm(segs[k].v);
+                if (len <= 0) continue;
+                const w = Math.max(1, len);
+                if (segs[k].mode === "fill") {
+                  ctx.fillStyle = segs[k].color;
+                  ctx.fillRect(cursor, midY, w, barH);
+                } else {
+                  // 空心：只画上下两条边框，中间留空，与实心段形成明显区分
+                  ctx.fillStyle = segs[k].color;
+                  const edgeH = Math.max(1, Math.min(1.5, barH / 3));
+                  ctx.fillRect(cursor, midY, w, edgeH);
+                  ctx.fillRect(cursor, midY + barH - edgeH, w, edgeH);
+                }
+                cursor += w;
+              }
+            }
+          } else {
+            // —— 底层：净持仓分布（存量）——
+            const nv = prof.netV[i] / prof.peak;
+            const frac = Math.min(1, Math.abs(nv));
+            if (frac > 0) {
+              const netLen = Math.max(1, Math.pow(frac, 0.9) * bandW);
+              const alpha = 0.55 + frac * 0.4; // 提高不透明度，存量更清晰
+              ctx.fillStyle = nv >= 0
+                ? `rgba(38,214,150,${alpha.toFixed(3)})`
+                : `rgba(255,92,110,${alpha.toFixed(3)})`;
+              ctx.fillRect(left, midY, netLen, barH);
+            }
+          }
+          // —— 上层：近期变化（语义：绿=近期净增、红=近期净减，与底层存量颜色解耦）——
+          const rd = prof.recentDelta[i];
+          if (recentPeak > 0 && rd !== 0) {
+            const rf = Math.min(1, Math.abs(rd) / recentPeak);
+            const rLen = Math.max(1, Math.pow(rf, 0.9) * bandW);
+            const isUp = rd > 0;
+            const inset = Math.max(0, (barH - 2) / 2); // 细条上下留 1px，中心对齐
+            const thinH = Math.max(1.5, barH - inset * 2);
+            const fill = isUp
+              ? `rgba(120,255,214,${(0.92 + rf * 0.08).toFixed(3)})`
+              : `rgba(255,130,145,${(0.92 + rf * 0.08).toFixed(3)})`;
+            // 先画 1px 深色描边，隔开底层同色条，避免"套娃"糊在一起
+            ctx.fillStyle = "rgba(10,14,22,0.9)";
+            ctx.fillRect(left - 1, midY + inset - 1, rLen + 2, thinH + 2);
+            ctx.fillStyle = fill;
+            ctx.fillRect(left, midY + inset, rLen, thinH);
+          }
+        }
+        // 成本均价线 + 浮盈亏标注
+        // 视野外的均价先收集起来统一排版：同一侧（上/下）有多条时按价格高低错开，避免互相遮挡
+        const offTop = [];
+        const offBottom = [];
+        const drawAvgLine = (avg, color, name) => {
+          if (!Number.isFinite(avg)) return;
+          const y = Number(series.priceToCoordinate(avg));
+          if (!Number.isFinite(y)) return;
+          if (y < 0) { offTop.push({ avg, color, name }); return; }
+          if (y > height) { offBottom.push({ avg, color, name }); return; }
+          const py = Math.floor(y) + 0.5;
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(left, py);
+          ctx.lineTo(right, py);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // 视野内的均价线在右端加“名称 + 价格”文字标签，避免两条虚线难以分辨
+          if (right - left > 60) {
+            const text = `${name} ${Number(avg).toFixed(2)}`;
+            ctx.save();
+            ctx.font = `bold ${isPortraitCompact() ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+            ctx.textBaseline = "middle";
+            ctx.textAlign = "right";
+            const tw = Math.ceil(ctx.measureText(text).width);
+            ctx.fillStyle = "rgba(16,20,28,0.82)";
+            ctx.fillRect(right - tw - 6, py - 8, tw + 6, 16);
+            ctx.fillStyle = color;
+            ctx.fillText(text, right - 2, py);
+            ctx.restore();
+          }
+        };
+        const drawAvgOffscreen = (items, above) => {
+          if (!items.length) return;
+          // 价格越高越靠上：上方提示按价格降序、下方提示按价格升序排布
+          items.sort((a, b) => (above ? b.avg - a.avg : a.avg - b.avg));
+          const rowH = 18;
+          const dir = above ? 1 : -1;
+          const firstY = above ? 11 : height - 11;
+          items.forEach((it, i) => {
+            const edgeY = firstY + dir * i * rowH;
+            const labelX = left + 1;
+            const priceText = Number(it.avg).toFixed(2);
+            ctx.save();
+            ctx.textBaseline = "middle";
+            ctx.textAlign = "left";
+            const titleFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
+            const priceFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+            ctx.font = titleFont;
+            const titleW = Math.ceil(ctx.measureText(it.name).width);
+            ctx.font = priceFont;
+            const priceW = Math.ceil(ctx.measureText(priceText).width);
+            const totalW = titleW + 8 + priceW + 8;
+            ctx.fillStyle = "rgba(16,20,28,0.86)";
+            ctx.fillRect(labelX - 3, edgeY - 9, totalW, 18);
+            const arrow = above ? "↑" : "↓";
+            ctx.textAlign = "right";
+            ctx.font = `${isPortraitCompact() ? 11 : 12}px ui-sans-serif, system-ui, sans-serif`;
+            ctx.fillStyle = it.color;
+            ctx.fillText(arrow, left - 2, edgeY);
+            ctx.textAlign = "left";
+            let cursor = labelX + 2;
+            ctx.font = titleFont;
+            ctx.fillStyle = it.color;
+            ctx.fillText(it.name, cursor, edgeY);
+            cursor += titleW + 8;
+            ctx.font = priceFont;
+            ctx.fillText(priceText, cursor, edgeY);
+            ctx.restore();
+          });
+        };
+        drawAvgLine(prof.longAvg, "rgba(38,214,150,0.85)", "多均");
+        drawAvgLine(prof.shortAvg, "rgba(255,92,110,0.85)", "空均");
+        drawAvgOffscreen(offTop, true);
+        drawAvgOffscreen(offBottom, false);
+        ctx.restore();
+      };
+
+      // 多/空成本均价虚线（通用）：xLeft~xRight 横向范围
+      const drawPositionAvgLines = (ctx, series, prof, xLeft, xRight, height, label) => {
+        if (!prof) return;
+        const offTop = [];
+        const offBottom = [];
+        const drawOne = (avg, color, tag) => {
+          if (!Number.isFinite(avg)) return;
+          const y = Number(series.priceToCoordinate(avg));
+          if (!Number.isFinite(y)) return;
+          if (y < 0) { offTop.push({ avg, color, tag }); return; }
+          if (y > height) { offBottom.push({ avg, color, tag }); return; }
+          const py = Math.floor(y) + 0.5;
+          ctx.save();
+          ctx.setLineDash([6, 4]);
+          ctx.lineCap = "round";
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.25;
+          ctx.beginPath();
+          ctx.moveTo(xLeft, py);
+          ctx.lineTo(xRight, py);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          // 末端标签：带价格，便于区分两条均价线
+          if (label && (xRight - xLeft) > 46) {
+            const text = `${tag} ${Number(avg).toFixed(2)}`;
+            ctx.font = `bold ${isPortraitCompact() ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+            ctx.textBaseline = "middle";
+            ctx.textAlign = "right";
+            const tw = Math.ceil(ctx.measureText(text).width);
+            ctx.fillStyle = "rgba(16,20,28,0.82)";
+            ctx.fillRect(xRight - tw - 6, py - 8, tw + 6, 16);
+            ctx.fillStyle = color;
+            ctx.fillText(text, xRight - 2, py);
+          }
+          ctx.restore();
+        };
+        const drawOff = (items, above) => {
+          if (!items.length) return;
+          items.sort((a, b) => (above ? b.avg - a.avg : a.avg - b.avg));
+          const rowH = 18;
+          const dir = above ? 1 : -1;
+          const firstY = above ? 11 : height - 11;
+          items.forEach((it, i) => {
+            const edgeY = firstY + dir * i * rowH;
+            ctx.save();
+            ctx.textBaseline = "middle";
+            ctx.textAlign = "left";
+            ctx.font = `bold ${isPortraitCompact() ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
+            const text = `${it.tag} ${Number(it.avg).toFixed(2)}`;
+            const tw = Math.ceil(ctx.measureText(text).width);
+            ctx.fillStyle = "rgba(16,20,28,0.86)";
+            ctx.fillRect(xLeft - 2, edgeY - 9, tw + 8, 18);
+            ctx.fillStyle = it.color;
+            ctx.fillText(text, xLeft + 2, edgeY);
+            ctx.restore();
+          });
+        };
+        drawOne(prof.longAvg, "rgba(38,214,150,0.9)", "多均");
+        drawOne(prof.shortAvg, "rgba(255,92,110,0.9)", "空均");
+        drawOff(offTop, true);
+        drawOff(offBottom, false);
+      };
+
+      // 标记逐笔 tick 数据的计算起始位置（时间轴竖直虚线）
+      const drawTickStartMarker = (ctx, chart, startMs, width, height) => {
+        if (!chart || !(Number(startMs) > 0)) return;
+        const ts = chart.timeScale && chart.timeScale();
+        if (!ts || typeof ts.timeToCoordinate !== "function") return;
+        const x = ts.timeToCoordinate(Math.floor(Number(startMs) / 1000));
+        if (!Number.isFinite(x) || x < 0 || x > width) return;
+        ctx.save();
+        const px = Math.floor(x) + 0.5;
+        ctx.strokeStyle = "rgba(255,190,60,0.75)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(px, 0);
+        ctx.lineTo(px, height);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        // 顶部小标签
+        ctx.font = `${isPortraitCompact() ? 9 : 10}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.textBaseline = "top";
+        ctx.fillStyle = "rgba(255,190,60,0.95)";
+        const label = "tick起点";
+        const tw = ctx.measureText(label).width;
+        const lx = Math.min(px + 3, width - tw - 4);
+        ctx.fillText(label, lx, 3);
+        ctx.restore();
+      };
+
       const drawCompareVp = () => {
         __compareVpRaf = 0;
+        // 右图增量：ΔOI 开仓口径，拉取不依赖绘制条件
+        try { ensurePosTickData("open"); } catch {}
+        try { loadPosTickProfile(false, "open"); } catch {}
         if (!ensureCompareVpOverlay()) return;
         resizeCompareVpOverlay();
         const ctx = compareVpCtx;
@@ -7208,7 +7760,9 @@
         const w = Math.max(10, Math.floor(priceEl.clientWidth || 960));
         const h = Math.max(10, Math.floor(priceEl.clientHeight || 300));
         ctx.clearRect(0, 0, w, h);
-        drawDgtProfiles(ctx, compareChart, compareSeries, compareVpSummary, w, h, getRightPriceScaleMinWidth(), 0, compareLastTick);
+        // 持仓分布：底层 K 线 ΔOI 累积存量，上层细亮条用 tick 新开仓净额（ΔOI 开仓口径）
+        drawPositionProfile(ctx, compareSeries, comparePriceBars, compareLastTick, w, h, __posTickStoreOpen.bins, __comparePosCache, "oi");
+        // 成交量分布（VAH/VAL/POC）指标已移除，仅保留 GEX 墙
         drawGexWalls(ctx, compareSeries, compareGexSnapshot, compareLastTick, w, h);
       };
       const scheduleCompareVpDraw = () => {
@@ -7219,12 +7773,11 @@
         try { if (__compareVpLoadTimer) clearTimeout(__compareVpLoadTimer); } catch {}
         __compareVpLoadTimer = setTimeout(() => {
           __compareVpLoadTimer = null;
-          compareVpSummary = buildDgtFromBars(comparePriceBars, compareLastInterval, compareLastTick);
-          comparePivotVpSummary = null;
-          compareVpData = null;
+          // 成交量分布已移除，仅保留 GEX 墙重绘
           scheduleCompareVpDraw();
         }, 60);
       };
+      // 右图交易品种与主图一致时复用同一份 tick 数据，无需单独拉取
 
       const ensureSkewIvOverlay = () => {
         if (!SHOW_IV_IN_SKEW_PANE) return false;
@@ -7499,10 +8052,6 @@
             ? state.candleStyles[state.candleStyles.length - 1]
             : defaultFlowCandle({ time: t, open: o, high: h, low: l, close: c });
           try { compareSeries.update({ time: t, open: o, high: h, low: l, close: c, color: styled.color, borderColor: styled.borderColor, wickColor: styled.wickColor }); } catch {}
-          try {
-            const ma = maLastValue(comparePriceBars, MA_TREND_PERIOD);
-            if (compareMa250Series && Number.isFinite(ma)) compareMa250Series.update({ time: t, value: ma });
-          } catch {}
           try { __compareBarByTime.set(t, { time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue }); } catch {}
           refreshCompareLowerPane(true);
           scheduleLoadCompareVp();
@@ -7510,16 +8059,14 @@
       };
       const buildCompareChart = (bars, cvdPts, oiPane, skewPane, priceTick, seatNetMode = false, institutionSeatPts = []) => {
         const priceDiv = document.getElementById("comparePriceChart");
-        const cvdDiv = document.getElementById("compareOiChart");
-        const skewDiv = document.getElementById("compareSkewChart");
-        if (!priceDiv || !cvdDiv) return;
+        if (!priceDiv) return;
         __resetCompareViewOnNextLoad = false;
         clearCompareCharts();
         priceDiv.innerHTML = "";
-        cvdDiv.innerHTML = "";
-        toggleCompareSubchartLayout(true);
         compareSeatNetMode = !!seatNetMode;
         comparePriceBars = Array.isArray(bars) ? bars.slice() : [];
+        // 持仓分布共用 __posTickStore，切换符号时在其内部按 key 重新拉取
+        try { loadPosTickProfile(false, "split"); ensurePosTickData("split"); } catch {}
         compareLastInstitutionSeatNet = Array.isArray(institutionSeatPts) ? institutionSeatPts.slice() : [];
         compareLastOiFlow = Array.isArray(oiPane) ? oiPane.slice() : [];
         compareLastAtmIvFlow = Array.isArray(oiPane) && oiPane.length
@@ -7553,13 +8100,16 @@
         compareChart = LightweightCharts.createChart(priceDiv, {
           layout: { background: { color: "#131722" }, textColor: "#9aa0aa" },
           grid: { vertLines: { color: "#1f2430" }, horzLines: { color: "#252a35" } },
-          rightPriceScale: { borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_PANE_SCALE_MARGINS },
+          rightPriceScale: { autoScale: false, borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_PANE_SCALE_MARGINS },
           ...makeChartTimeOptions(compareLastInterval),
           crosshair: {
             mode: LightweightCharts.CrosshairMode.Normal,
             vertLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
             horzLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
           },
+        });
+        installUserPriceScaleDetector(compareChart, () => {
+          __compareUserPriceScaled = true;
         });
         compareSeries = compareChart.addCandlestickSeries({
           // TradingView 风格：绿涨红跌
@@ -7571,58 +8121,8 @@
           wickDownColor: "#ef5350",
           priceFormat,
         });
-        try {
-          compareMa250Series = compareChart.addLineSeries({
-            priceScaleId: "right",
-            color: "rgba(242, 184, 75, 0.92)",
-            lineWidth: 2,
-            priceLineVisible: false,
-            lastValueVisible: true,
-            crosshairMarkerVisible: false,
-            priceFormat,
-            title: "MA250",
-          });
-          compareMa250Series.setData(buildMaTrendData(comparePriceBars, MA_TREND_PERIOD));
-        } catch {}
+        // 主图均线指标（MA250 / EMA21/55/144）已移除
         comparePriceOiChangeHist = null;
-        if (showEmaTrendsOnPricePane(compareLastInterval)) {
-          try {
-          compareEma21Series = compareChart.addLineSeries({
-              priceScaleId: "right",
-              color: `rgba(0, 188, 212, ${EMA_TREND_LINE_ALPHA})`,
-              lineWidth: 1,
-              priceLineVisible: false,
-              lastValueVisible: false,
-              crosshairMarkerVisible: false,
-              priceFormat,
-              title: "",
-            });
-          compareEma55Series = compareChart.addLineSeries({
-              priceScaleId: "right",
-              color: `rgba(255, 82, 82, ${EMA_TREND_LINE_ALPHA})`,
-              lineWidth: 2,
-              priceLineVisible: false,
-              lastValueVisible: false,
-              crosshairMarkerVisible: false,
-              priceFormat,
-              title: "",
-            });
-          compareEma144Series = compareChart.addLineSeries({
-              priceScaleId: "right",
-              color: `rgba(76, 175, 80, ${EMA_TREND_LINE_ALPHA})`,
-              lineWidth: 3,
-              priceLineVisible: false,
-              lastValueVisible: false,
-              crosshairMarkerVisible: false,
-              priceFormat,
-              title: "",
-            });
-            const emaPts = buildEmaTrendData(comparePriceBars, EMA_TREND_PERIODS);
-            compareEma21Series.setData(emaPts.ema21);
-            compareEma55Series.setData(emaPts.ema55);
-            compareEma144Series.setData(emaPts.ema144);
-          } catch {}
-        }
         orderFlowCompareState = computeOrderFlowState(comparePriceBars, compareLastResolvedSymbol || compareLastRequestedSymbol, compareLastInterval, compareLastTick);
         compareSeries.setData(orderFlowCandleData(comparePriceBars, orderFlowCompareState));
         compareMainSignalMarkers = orderFlowCompareState ? orderFlowCompareState.markers : [];
@@ -7630,19 +8130,33 @@
         scheduleOrderFlowDraw("compare");
         syncCompareGammaFlipPriceLine();
 
-        if (SHOW_IV_ON_PRICE_PANE) {
+        if (shouldShowAtmIvOnPricePane(compareLastInterval)) {
           try {
+            comparePriceIvRawSeries = compareChart.addLineSeries({
+              priceScaleId: "iv",
+              color: "rgba(160, 80, 255, 0.28)",
+              lineWidth: 1,
+              lineStyle: 2,
+              priceLineVisible: false,
+              lastValueVisible: false,
+              crosshairMarkerVisible: false,
+              priceFormat: ivPriceFormat,
+              title: "",
+            });
             comparePriceIvSeries = compareChart.addLineSeries({
               priceScaleId: "iv",
-              color: "rgba(155, 89, 255, 0.48)",
-              lineWidth: 1,
+              color: "rgba(160, 80, 255, 0.95)",
+              lineWidth: 2,
+              lineType: 2,
               priceLineVisible: false,
               lastValueVisible: false,
               crosshairMarkerRadius: 2,
               priceFormat: ivPriceFormat,
               title: "",
             });
-            comparePriceIvSeries.setData(buildIvLineData(compareLastAtmIvFlow));
+            const compareIvInitToDraw = isAtmIvExpired(compareLastAtmIvFlow, bars, compareLastInterval) ? [] : compareLastAtmIvFlow;
+            comparePriceIvRawSeries.setData(buildIvLineData(compareIvInitToDraw));
+            comparePriceIvSeries.setData(buildSmoothedIvLineData(compareIvInitToDraw));
             compareChart.priceScale("iv").applyOptions({ visible: false, scaleMargins: { top: 0.12, bottom: 0.12 } });
           } catch {}
         }
@@ -7662,25 +8176,12 @@
             compareChart.priceScale("skew-overlay").applyOptions({ visible: false, scaleMargins: SKEW_OVERLAY_SCALE_MARGINS });
           } catch {}
         }
-        try {
-          const pane = createBullBearScorePane(cvdDiv);
-          compareScoreChart = pane.chart;
-          compareScoreHist = pane.hist;
-          compareScoreOiLine = pane.oiLine;
-          compareScoreCvdLine = pane.cvdLine;
-          compareScoreOiLowerLine = pane.oiLowerLine;
-           compareScoreOiUpperLine = pane.oiUpperLine;
-          pane.macdLine.setData(buildIvLineData(compareLastAtmIvFlow));
-          const compareMacd = buildMacdData(comparePriceBars);
-          pane.cvdLine.setData(compareMacd.macd);
-          pane.signalLine.setData([]);
-          pane.zeroLine.setData([]);
-        } catch {}
         compareSkewChart = null;
         compareSkewZeroLine = null;
         compareSkewIvGuideSeries = null;
         decorateSkewIvComboTitle(document.getElementById("compareSkewChartTitle"), compareLastSkewFlow, compareLastAtmIvFlow);
 
+        // 副图（PTT CVD/OI 连续线）已移除
         compareCvdChart = null;
         compareOiChart = null;
         compareCvdHist = null;
@@ -7688,8 +8189,9 @@
         compareOiHist = null;
         refreshCompareLowerPane(false);
 
-        const charts = [compareChart, compareScoreChart].filter(Boolean);
+        const charts = [compareChart].filter(Boolean);
         let __compareSyncLock = false;
+        __compareUserPriceScaled = false;
         const syncRangeFrom = (src, r) => {
           if (__compareSyncLock) return;
           __compareSyncLock = true;
@@ -7702,10 +8204,8 @@
             }
           } catch {}
           __compareSyncLock = false;
-          resetCvdAutoScale(compareScoreChart);
           scheduleCompareVpDraw();
           scheduleOrderFlowDraw("compare");
-          scheduleCompareDivergenceDraw();
         };
         const focusLastNBars = (n = 100) => {
           const xs = Array.isArray(comparePriceBars) ? comparePriceBars : [];
@@ -7716,67 +8216,30 @@
           const to = Math.max(from + 1, (total - 1) + rightOffset);
           try {
             __compareSyncLock = true;
-            compareChart.applyOptions({ timeScale: { rightOffset }, rightPriceScale: { autoScale: true, scaleMargins: PRICE_PANE_SCALE_MARGINS } });
+            compareChart.applyOptions({ timeScale: { rightOffset } });
             for (const chart of charts) {
               chart.applyOptions({ timeScale: { rightOffset } });
               chart.timeScale().setVisibleLogicalRange({ from, to });
             }
+            // 仅在用户未手动缩放价格轴时自动适配价格范围，避免改时间范围时把用户缩放取消掉。
+            try {
+              if (!__compareUserPriceScaled) compareChart.priceScale("right").applyOptions({ autoScale: true });
+            } catch {}
           } catch {}
           __compareSyncLock = false;
         };
         compareChart.timeScale().subscribeVisibleLogicalRangeChange((r) => { syncRangeFrom(compareChart, r); saveCompareChartView(); });
-        if (compareScoreChart) {
-          compareScoreChart.timeScale().subscribeVisibleLogicalRangeChange((r) => syncRangeFrom(compareScoreChart, r));
-          linkChartCrosshairs(
-            compareChart,
-            compareScoreChart,
-            compareSeries,
-            compareScoreCvdLine,
-            (param) => {
-              const lowerHeight = Math.max(1, Number(cvdDiv.clientHeight) || 1);
-              const upperHeight = Math.max(1, Number(priceDiv.clientHeight) || 1);
-              const y = Math.max(0, Math.min(upperHeight, (Number(param && param.point && param.point.y) || 0) * upperHeight / lowerHeight));
-              return compareSeries.coordinateToPrice(y);
-            },
-            (time) => Number((__compareCvdByTime.get(Number(time)) || {}).value),
-            priceDiv,
-            cvdDiv,
-            (time, x) => { __compareLowerCrosshairTime = time; __compareLowerCrosshairX = Number.isFinite(x) ? x : null; scheduleCompareDivergenceDraw(); },
-            document.getElementById("compareOiChart"),
-          );
-          const trackCompareCrosshair = (event) => {
-            const rect = (event.currentTarget || cvdDiv).getBoundingClientRect();
-            __compareLowerCrosshairX = Number(event.clientX) - Number(rect.left);
-            scheduleCompareDivergenceDraw();
-          };
-          priceDiv.onpointermove = trackCompareCrosshair;
-          cvdDiv.onpointermove = trackCompareCrosshair;
-          priceDiv.onpointerleave = cvdDiv.onpointerleave = () => { __compareLowerCrosshairX = null; scheduleCompareDivergenceDraw(); };
-          if (!seatNetMode) bindScorePaneCursorTitle(
-            compareScoreChart,
-            compareScoreHist,
-            compareScoreOiLine,
-            document.getElementById("compareOiChartTitle"),
-            () => ({ scorePts: buildBullBearScoreData(comparePriceBars, compareLastAtmIvFlow, compareLastSkewFlow), oiPts: buildOpenInterestLineData(comparePriceBars) }),
-          );
-        }
         focusLastNBars(responsiveVisibleBarCount(priceDiv));
         __compareResizeChart = () => {
           if (!compareChart) return;
           const pw = Math.max(10, Math.floor(priceDiv.clientWidth || 0));
           const ph = Math.max(10, Math.floor(priceDiv.clientHeight || 0));
           try { compareChart.resize(pw, ph); } catch {}
-          try { if (compareScoreChart) {
-            compareScoreChart.resize(Math.max(10, Math.floor(cvdDiv.clientWidth || 0)), Math.max(10, Math.floor(cvdDiv.clientHeight || 0)));
-          } } catch {}
-          try { syncRightPriceScaleWidths(compareChart, compareScoreChart); } catch {}
-          try { requestAnimationFrame(() => syncRightPriceScaleWidths(compareChart, compareScoreChart)); } catch {}
           try { resizeCompareVpOverlay(); } catch {}
           try { updateComparePanelTitle(); } catch {}
           try { updateComparePanelMeta(); } catch {}
           scheduleCompareVpDraw();
           scheduleOrderFlowDraw("compare");
-          scheduleCompareDivergenceDraw();
         };
         try { setTimeout(() => { if (__compareResizeChart) __compareResizeChart(); }, 0); } catch {}
         try {
@@ -7794,28 +8257,13 @@
             }
           }
         } catch {}
-        const lowerChartForRefresh = compareScoreChart;
-        const symbolForRefresh = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim().toUpperCase();
-        try {
-          requestAnimationFrame(() => {
-            const currentSymbol = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim().toUpperCase();
-            if (compareScoreChart === lowerChartForRefresh && currentSymbol === symbolForRefresh) {
-              try { compareScoreChart.resize(Math.max(10, Math.floor(cvdDiv.clientWidth || 0)), Math.max(10, Math.floor(cvdDiv.clientHeight || 0))); } catch {}
-              refreshCompareLowerPane(true);
-              resetCvdAutoScale(compareScoreChart);
-            }
-          });
-        } catch {}
       };
 
       const buildCharts = (bars, cvdPts, oiPane, skewPane, priceTick, seatNetMode = false, institutionSeatPts = []) => {
         const pDiv = document.getElementById("priceChart");
-        const cvdDiv = document.getElementById("oiChart");
         __resetMainViewOnNextLoad = false;
         clearCharts();
         pDiv.innerHTML = "";
-        cvdDiv.innerHTML = "";
-        toggleMainSubchartLayout(true);
         clearVpLines();
         priceVpOverlay = null;
         priceVpCanvas = null;
@@ -7882,13 +8330,16 @@
         priceChart = LightweightCharts.createChart(pDiv, {
           layout: { background: { color: "#131722" }, textColor: "#9aa0aa" },
           grid: { vertLines: { color: "#1f2430" }, horzLines: { color: "#252a35" } },
-          rightPriceScale: { borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_PANE_SCALE_MARGINS },
+          rightPriceScale: { autoScale: false, borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_PANE_SCALE_MARGINS },
           ...makeChartTimeOptions(lastInterval),
           crosshair: {
             mode: LightweightCharts.CrosshairMode.Normal,
             vertLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
             horzLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
           },
+        });
+        installUserPriceScaleDetector(priceChart, () => {
+          __mainUserPriceScaled = true;
         });
         candleSeries = priceChart.addCandlestickSeries({
           // TradingView 风格：绿涨红跌
@@ -7900,19 +8351,6 @@
           wickDownColor: "#ef5350",
           priceFormat,
         });
-        try {
-          priceMa250Series = priceChart.addLineSeries({
-            priceScaleId: "right",
-            color: "rgba(242, 184, 75, 0.92)",
-            lineWidth: 2,
-            priceLineVisible: false,
-            lastValueVisible: true,
-            crosshairMarkerVisible: false,
-            priceFormat,
-            title: "MA250",
-          });
-          priceMa250Series.setData(buildMaTrendData(priceBars, MA_TREND_PERIOD));
-        } catch {}
         const invisibleVwapScaleOptions = {
           priceScaleId: "right",
           color: "rgba(0,0,0,0)",
@@ -7923,6 +8361,9 @@
           crosshairMarkerVisible: false,
           priceFormat,
           title: "",
+          // 辅助线只负责绘制，不参与价格刻度范围计算：主图始终按 K 线自动缩放，
+          // 避免 VWAP 标准差带 / 上一交易日 VWAP 把 K 线压扁。
+          autoscaleInfoProvider: () => null,
         };
         if (showVwapStdevOnPricePane(lastInterval)) {
           try {
@@ -7976,19 +8417,35 @@
         refreshVwapStdev();
         syncGammaFlipPriceLine();
 
-        if (SHOW_IV_ON_PRICE_PANE) {
+        if (shouldShowAtmIvOnPricePane(lastInterval)) {
           try {
+            // 原始值：半透明细线，作为平滑主线的背景参照
+            priceIvRawSeries = priceChart.addLineSeries({
+              priceScaleId: "iv",
+              color: "rgba(160, 80, 255, 0.28)",
+              lineWidth: 1,
+              lineStyle: 2,
+              priceLineVisible: false,
+              lastValueVisible: false,
+              crosshairMarkerVisible: false,
+              priceFormat: ivPriceFormat,
+              title: "",
+            });
+            // 平滑主线：EMA，粗且醒目
             priceIvSeries = priceChart.addLineSeries({
               priceScaleId: "iv",
-              color: "rgba(155, 89, 255, 0.48)",
-              lineWidth: 1,
+              color: "rgba(160, 80, 255, 0.95)",
+              lineWidth: 2,
+              lineType: 2,
               priceLineVisible: false,
               lastValueVisible: false,
               crosshairMarkerRadius: 2,
               priceFormat: ivPriceFormat,
               title: "",
             });
-            priceIvSeries.setData(buildIvLineData(lastAtmIvFlow));
+            const ivInitToDraw = isAtmIvExpired(lastAtmIvFlow, bars, lastInterval) ? [] : lastAtmIvFlow;
+            priceIvRawSeries.setData(buildIvLineData(ivInitToDraw));
+            priceIvSeries.setData(buildSmoothedIvLineData(ivInitToDraw));
             priceChart.priceScale("iv").applyOptions({ visible: false, scaleMargins: { top: 0.12, bottom: 0.12 } });
           } catch {}
         }
@@ -8008,24 +8465,12 @@
             priceChart.priceScale("skew-overlay").applyOptions({ visible: false, scaleMargins: SKEW_OVERLAY_SCALE_MARGINS });
           } catch {}
         }
-        try {
-          const pane = createBullBearScorePane(cvdDiv);
-          scoreChart = pane.chart;
-          scoreHist = pane.hist;
-          scoreOiLine = pane.oiLine;
-          scoreCvdLine = pane.cvdLine;
-          scoreOiLowerLine = pane.oiLowerLine;
-           scoreOiUpperLine = pane.oiUpperLine;
-          pane.macdLine.setData(buildIvLineData(lastAtmIvFlow));
-          const macd = buildMacdData(priceBars);
-          pane.cvdLine.setData(macd.macd);
-          pane.signalLine.setData([]);
-          pane.zeroLine.setData([]);
-        } catch {}
         skewChart = null;
         skewZeroLine = null;
         skewIvGuideSeries = null;
         decorateSkewIvComboTitle(document.getElementById("skewChartTitle"), lastSkewFlow, lastAtmIvFlow);
+
+        // 副图（PTT CVD/OI 连续线）已移除
 
         const oiPts = buildOpenInterestLineData(priceBars);
         __oiByTime = new Map();
@@ -8038,8 +8483,9 @@
         try { if (priceOiSeries) priceOiSeries.setData(oiPts); } catch {}
         refreshMainLowerPane(false);
 
-        const charts = [priceChart, scoreChart].filter(Boolean);
+        const charts = [priceChart].filter(Boolean);
         let __syncLock = false;
+        __mainUserPriceScaled = false;
         const syncRangeFrom = (src, r) => {
           if (__syncLock) return;
           __syncLock = true;
@@ -8052,11 +8498,9 @@
             }
           } catch {}
           __syncLock = false;
-          resetCvdAutoScale(scoreChart);
           schedulePriceVpDraw();
           schedulePriceVpResizeRedraw();
           scheduleOrderFlowDraw("main");
-          scheduleMainDivergenceDraw();
         };
 
         const focusLastNBars = (n = 180) => {
@@ -8068,55 +8512,24 @@
           const to = Math.max(from + 1, (total - 1) + rightOffset);
           __syncLock = true;
           try {
-            priceChart.applyOptions({ timeScale: { rightOffset }, rightPriceScale: { autoScale: true, scaleMargins: PRICE_PANE_SCALE_MARGINS } });
+            priceChart.applyOptions({ timeScale: { rightOffset } });
             for (const chart of charts) {
               chart.applyOptions({ timeScale: { rightOffset } });
               chart.timeScale().setVisibleLogicalRange({ from, to });
             }
+            // 仅在用户未手动缩放价格轴时自动适配价格范围，避免改时间范围时把用户缩放取消掉。
+            try {
+              if (!__mainUserPriceScaled) priceChart.priceScale("right").applyOptions({ autoScale: true });
+            } catch {}
           } catch {}
           __syncLock = false;
         };
 
         priceChart.timeScale().subscribeVisibleLogicalRangeChange((r) => { syncRangeFrom(priceChart, r); saveMainChartView(); });
-if (scoreChart) {
-          scoreChart.timeScale().subscribeVisibleLogicalRangeChange((r) => syncRangeFrom(scoreChart, r));
-          linkChartCrosshairs(
-            priceChart,
-            scoreChart,
-            candleSeries,
-            scoreCvdLine,
-            (param) => {
-              const lowerHeight = Math.max(1, Number(cvdDiv.clientHeight) || 1);
-              const upperHeight = Math.max(1, Number(pDiv.clientHeight) || 1);
-              const y = Math.max(0, Math.min(upperHeight, (Number(param && param.point && param.point.y) || 0) * upperHeight / lowerHeight));
-              return candleSeries.coordinateToPrice(y);
-            },
-            (time) => Number((__cvdByTime.get(Number(time)) || {}).value),
-            pDiv,
-            cvdDiv,
-            (time, x) => { __mainLowerCrosshairTime = time; __mainLowerCrosshairX = Number.isFinite(x) ? x : null; scheduleMainDivergenceDraw(); },
-            document.getElementById("oiChart"),
-          );
-          const trackMainCrosshair = (event) => {
-            const rect = (event.currentTarget || cvdDiv).getBoundingClientRect();
-            __mainLowerCrosshairX = Number(event.clientX) - Number(rect.left);
-            scheduleMainDivergenceDraw();
-          };
-          pDiv.onpointermove = trackMainCrosshair;
-          cvdDiv.onpointermove = trackMainCrosshair;
-          pDiv.onpointerleave = cvdDiv.onpointerleave = () => { __mainLowerCrosshairX = null; scheduleMainDivergenceDraw(); };
-          if (!seatNetMode) bindScorePaneCursorTitle(
-            scoreChart,
-            scoreHist,
-            scoreOiLine,
-            document.getElementById("oiChartTitle"),
-            () => ({ scorePts: buildBullBearScoreData(priceBars, lastAtmIvFlow, lastSkewFlow), oiPts: buildOpenInterestLineData(priceBars) }),
-          );
-        }
 
         __syncRightScaleMinWidth = () => {
           if (!priceChart) return;
-          syncRightPriceScaleWidths(priceChart, scoreChart);
+          syncRightPriceScaleWidths(priceChart, null);
         };
 
         __resizeCharts = () => {
@@ -8125,7 +8538,6 @@ if (scoreChart) {
           const pw = Math.max(10, Math.floor(pDiv.clientWidth || 0));
           const ph = Math.max(10, Math.floor(pDiv.clientHeight || 0));
           try { priceChart.resize(pw, ph); } catch {}
-          try { if (scoreChart) scoreChart.resize(Math.max(10, Math.floor(cvdDiv.clientWidth || 0)), Math.max(10, Math.floor(cvdDiv.clientHeight || 0))); } catch {}
           try { if (__syncRightScaleMinWidth) __syncRightScaleMinWidth(); } catch {}
           try { requestAnimationFrame(() => { if (__syncRightScaleMinWidth) __syncRightScaleMinWidth(); }); } catch {}
           try { resizePriceVpOverlay(); } catch {}
@@ -8134,12 +8546,32 @@ if (scoreChart) {
           schedulePriceVpDraw();
           schedulePriceVpResizeRedraw();
           scheduleOrderFlowDraw("main");
-          scheduleMainDivergenceDraw();
         };
 
         focusLastNBars(responsiveVisibleBarCount(pDiv));
 
+        if (__mainSyncActive) {
+          // 原地重建：先记下用户当前的 rightOffset / 视窗，稍后一并恢复
+          try {
+            window.__syncMainRightOffset = priceChart.timeScale().options().rightOffset;
+            if (!pendingViewRange) pendingViewRange = priceChart.timeScale().getVisibleLogicalRange();
+          } catch { window.__syncMainRightOffset = null; }
+        }
         scheduleLoadPriceVp();
+        // 原地重建后，等布局稳定再恢复时间视窗（避免 rightOffset/自适应把范围覆盖掉）
+        if (__mainSyncActive && pendingViewRange) {
+          const restoreRange = pendingViewRange;
+          const restoreRightOffset = window.__syncMainRightOffset;
+          pendingViewRange = null;
+          const applyRestore = (attempt = 0) => {
+            try {
+              if (Number.isFinite(restoreRightOffset)) priceChart.applyOptions({ timeScale: { rightOffset: restoreRightOffset } });
+              priceChart.timeScale().setVisibleLogicalRange({ from: restoreRange.from, to: restoreRange.to });
+            } catch {}
+            if (attempt < 2) requestAnimationFrame(() => applyRestore(attempt + 1));
+          };
+          try { requestAnimationFrame(() => applyRestore(0)); } catch {}
+        }
         try { setTimeout(() => { if (__resizeCharts) __resizeCharts(); }, 0); } catch {}
         try { setTimeout(() => { if (__syncRightScaleMinWidth) __syncRightScaleMinWidth(); }, 0); } catch {}
         try {
@@ -8159,30 +8591,19 @@ if (scoreChart) {
             }
           }
         } catch {}
-        // Rebind once after the browser has laid out the newly-created pane.
-        // This covers symbol changes where the first synchronous setData call
-        // races the chart canvas resize.
-        const lowerChartForRefresh = scoreChart;
-        const symbolForRefresh = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
-        try {
-          requestAnimationFrame(() => {
-            const currentSymbol = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
-            if (scoreChart === lowerChartForRefresh && currentSymbol === symbolForRefresh) {
-              try { scoreChart.resize(Math.max(10, Math.floor(cvdDiv.clientWidth || 0)), Math.max(10, Math.floor(cvdDiv.clientHeight || 0))); } catch {}
-              refreshMainLowerPane(true);
-              resetCvdAutoScale(scoreChart);
-            }
-          });
-        } catch {}
       };
 
-      const run = async (requestedOverride = "") => {
+      const run = async (requestedOverride = "", runOpts = {}) => {
+        const syncActive = !!(runOpts && runOpts.syncActive);
+        if (syncActive) pendingViewRange = null;
         if (__loading) {
           __pendingRequested = String(requestedOverride || document.getElementById("sym")?.value || __pendingRequested || "").trim();
           __pending = true;
+          if (syncActive) __syncMainActive = true;
           return;
         }
         __loading = true;
+        __mainSyncActive = syncActive;
         showErr("");
         const hint = document.getElementById("hint");
         const requested = String(requestedOverride || document.getElementById("sym").value || "").trim();
@@ -8194,7 +8615,7 @@ if (scoreChart) {
           showErr("请输入品种或合约，例如：au / au2608 / SHFE.au2608");
           return;
         }
-        hint.textContent = "加载中…";
+        if (!syncActive) hint.textContent = "加载中…";
         await ensureLightweightCharts();
         const gexSeq = ++__gexRequestSeq;
         // Keep indicator history independent from GEX snapshot refreshes.
@@ -8212,6 +8633,8 @@ if (scoreChart) {
         if (!data) {
           data = await jget(`/api/series?${qs.toString()}`, 120000);
           seriesCachePut(cacheKey, data);
+          // 命中本地缓存时不会重新加载，需显式拉起 tick 分布拉取（含缓存命中场景）
+          try { loadPosTickProfile(false, "split"); ensurePosTickData("split"); } catch {}
         }
         hint.textContent = "";
         if (!data || data.ok === false) {
@@ -8259,6 +8682,25 @@ if (scoreChart) {
         lastVolumeMultiple = volumeMultiple;
         lastExchange = String(params.exchange || exchange);
         lastContractMode = String(params.contract_mode || contractMode);
+        // 品种变更时清空持仓分布缓存，避免沿用上一品种的分布
+        try {
+          const prevSym = String(__posTickStore.key || "").split("|")[0].toUpperCase();
+          const nextSym = String(resolved || "").toUpperCase();
+          if (prevSym !== nextSym) {
+            __mainPosCache.last = null;
+            __comparePosCache.last = null;
+            for (const store of [__posTickStore, __posTickStoreOpen]) {
+              store.bins = null;
+              store.key = "";
+              store.at = 0;
+              store.startMs = 0;
+              store.etag = "";
+              store.inFlight = false;
+              clearTimeout(store.retryTimer);
+              if (store.pumpTimer) { clearTimeout(store.pumpTimer); store.pumpTimer = 0; }
+            }
+          }
+        } catch {}
         const ivHistory = [];
         const skewHistory = [];
         lastOiFlow = [];
@@ -8274,17 +8716,20 @@ if (scoreChart) {
         priceIvSkewSnapshot = null;
         priceIvSkewError = "";
         schedulePriceVpDraw();
+        try { loadPosTickProfile(false, "split"); ensurePosTickData("split"); } catch {}
         loadGexSnapshot(resolved || requested, exchange, contractMode, gexSeq);
         loadIvSkewSnapshot(resolved || requested, exchange, contractMode, gexSeq);
 
         setMainSubchartTitles();
         buildCharts(bars, cvdOsc, ivHistory, [], tick, false, []);
-        loadAtmvolHistory(resolved || requested, exchange, contractMode, interval, bars).then((nextIv) => {
-          if (historySeq !== __mainHistoryRequestSeq || lastResolvedSymbol !== resolved || lastInterval !== interval) return;
-          applyMainSkewIvHistory(bars, null, Array.isArray(nextIv) ? nextIv : []);
-          refreshMainLowerPane(true);
-          schedulePriceVpDraw();
-        }).catch(() => {});
+        if (shouldShowAtmIvOnPricePane(interval)) {
+          loadAtmvolHistory(resolved || requested, exchange, contractMode, interval, bars).then((nextIv) => {
+            if (historySeq !== __mainHistoryRequestSeq || lastResolvedSymbol !== resolved || lastInterval !== interval) return;
+            applyMainSkewIvHistory(bars, null, Array.isArray(nextIv) ? nextIv : [], true);
+            refreshMainLowerPane(true);
+            schedulePriceVpDraw();
+          }).catch(() => {});
+        }
         loadSkewHistory(resolved || requested, exchange, contractMode, interval, bars).then((nextSkew) => {
           if (historySeq !== __mainHistoryRequestSeq || lastResolvedSymbol !== resolved || lastInterval !== interval) return;
           applyMainSkewIvHistory(bars, Array.isArray(nextSkew) ? nextSkew : [], null);
@@ -8339,6 +8784,7 @@ if (scoreChart) {
         if (!data) {
           data = await jget(`/api/series?${qs.toString()}`, 120000);
           seriesCachePut(cacheKey, data);
+          try { loadPosTickProfile(false, "split"); ensurePosTickData("split"); } catch {}
         }
         if (!__splitViewOn) return;
         if (!data || data.ok === false) {
@@ -8400,12 +8846,14 @@ if (scoreChart) {
         buildCompareChart(bars, cvdOsc, compareIvHistory, [], compareLastTick, false, []);
         const historySymbol = compareLastResolvedSymbol;
         const historyInterval = compareLastInterval;
-        loadAtmvolHistory(historySymbol || requested, exchange, contractMode, interval, bars).then((nextIv) => {
-          if (compareHistorySeq !== __compareHistoryRequestSeq || !__splitViewOn || compareLastResolvedSymbol !== historySymbol || compareLastInterval !== historyInterval) return;
-          applyCompareSkewIvHistory(bars, null, Array.isArray(nextIv) ? nextIv : []);
-          refreshCompareLowerPane(true);
-          scheduleCompareVpDraw();
-        }).catch(() => {});
+        if (shouldShowAtmIvOnPricePane(compareLastInterval)) {
+          loadAtmvolHistory(historySymbol || requested, exchange, contractMode, interval, bars).then((nextIv) => {
+            if (compareHistorySeq !== __compareHistoryRequestSeq || !__splitViewOn || compareLastResolvedSymbol !== historySymbol || compareLastInterval !== historyInterval) return;
+            applyCompareSkewIvHistory(bars, null, Array.isArray(nextIv) ? nextIv : [], true);
+            refreshCompareLowerPane(true);
+            scheduleCompareVpDraw();
+          }).catch(() => {});
+        }
         loadSkewHistory(historySymbol || requested, exchange, contractMode, interval, bars).then((nextSkew) => {
           if (compareHistorySeq !== __compareHistoryRequestSeq || !__splitViewOn || compareLastResolvedSymbol !== historySymbol || compareLastInterval !== historyInterval) return;
           applyCompareSkewIvHistory(bars, Array.isArray(nextSkew) ? nextSkew : [], null);
@@ -8447,17 +8895,35 @@ if (scoreChart) {
           __pendingResetMainView = __pendingResetMainView || resetMainView;
           __pendingResetCompareView = __pendingResetCompareView || resetCompareView;
           __pending = true;
+          if (opts && opts.syncActive) __syncMainActive = true;
           return;
         }
         try {
           __resetMainViewOnNextLoad = resetMainView;
           __resetCompareViewOnNextLoad = resetCompareView;
-          await run(requestedOverride);
+          if (opts && opts.syncActive) {
+            // 同一品种原地重建主图（覆盖层开关切换）：跳过接口请求，保留时间视窗与加载态
+            if (!lastRequestedSymbol) return;
+            await run(lastRequestedSymbol, { syncActive: true });
+          } else {
+            await run(requestedOverride);
+          }
         } finally {
           __loading = false;
+          __mainSyncActive = false;
           const hint = document.getElementById("hint");
           if (hint) hint.textContent = "";
           if (__pending) {
+            const syncActivePending = __syncMainActive;
+            __syncMainActive = false;
+            if (syncActivePending && !__pendingRequested) {
+              // 覆盖层开关在加载期间被切换：数据已就绪，原地重建一次主图
+              __pending = false;
+              __pendingResetMainView = false;
+              __pendingResetCompareView = false;
+              runSafe(lastRequestedSymbol || "", { syncActive: true }).catch((e) => showErr(String(e && e.message ? e.message : e)));
+              return;
+            }
             const pendingRequested = __pendingRequested;
             const pendingResetMainView = __pendingResetMainView;
             const pendingResetCompareView = __pendingResetCompareView;
@@ -8470,6 +8936,7 @@ if (scoreChart) {
           }
         }
         if (__splitViewOn) {
+          if (opts && opts.syncActive) return;
           const compareRequested = String(requestedOverride || lastRequestedSymbol || document.getElementById("sym")?.value || "").trim();
           await runCompareSafe(compareRequested, { resetView: !!resetCompareView });
         } else {
@@ -8510,7 +8977,7 @@ if (scoreChart) {
       };
 
       let __workbenchCrosshairOn = true;
-      const getWorkbenchCharts = () => [priceChart, scoreChart, compareChart, compareScoreChart].filter(Boolean);
+      const getWorkbenchCharts = () => [priceChart, compareChart].filter(Boolean);
       const applyWorkbenchCrosshair = () => {
         for (const chart of getWorkbenchCharts()) {
           try {
@@ -8746,6 +9213,16 @@ if (scoreChart) {
       for (const id of ["vwapDevUp1", "vwapDevDn1", "vwapDevUp2", "vwapDevDn2", "vwapDevUp3", "vwapDevDn3", "vwapDevUp4", "vwapDevDn4", "vwapDevUp5", "vwapDevDn5", "vwapShowDv2", "vwapShowDv3", "vwapShowDv4", "vwapShowDv5", "vwapShowPrev"]) {
         document.getElementById(id)?.addEventListener("change", refreshVwapFromControls);
       }
+      // 15m 及以上主图的 VWAP / EMA 覆盖开关：需要重建主图叠加层
+      const refreshMainOverlayFromControls = () => {
+        persistMainOverlayToggles();
+        if (!priceBars.length) return;
+        pendingViewRange = null;
+        try { runSafe("", { syncActive: true }); } catch {}
+      };
+      for (const id of ["mainHighVwapToggle", "mainHighEmaToggle"]) {
+        document.getElementById(id)?.addEventListener("change", refreshMainOverlayFromControls);
+      }
       for (const [id, pane] of [["priceChart", "main"], ["comparePriceChart", "compare"]]) {
         const el = document.getElementById(id);
         if (!el) continue;
@@ -8765,6 +9242,7 @@ if (scoreChart) {
       loadSecondaryPrewarmPref();
       loadOrderFlowSettings();
       loadVwapStdevSettings();
+      try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema") }); } catch {}
       window.addEventListener("resize", () => {
         syncSplitViewButton();
         if (isSplitViewAllowed()) return;

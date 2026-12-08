@@ -18,6 +18,7 @@ import re
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional
@@ -25,10 +26,11 @@ from typing import Any, Dict, List, Mapping, Optional
 import sixdim_score
 
 ROOT = Path(__file__).resolve().parent
+ROOT_ENV_PATH = ROOT / ".env"
 OPVLAB_ENV_PATH = Path(r"C:\code\yacaoCOde\opvlab\.env")
 
 DEFAULT_TIMEOUT_SEC = float(os.environ.get("SIXDIM_LLM_TIMEOUT_SEC", "90"))
-DEFAULT_MAX_TOKENS = int(os.environ.get("SIXDIM_LLM_MAX_TOKENS", "1600"))
+DEFAULT_MAX_TOKENS = int(os.environ.get("SIXDIM_LLM_MAX_TOKENS", "2400"))
 
 _ENV_LOCK = threading.RLock()
 _ENV_CACHE: Dict[str, Any] = {"t": 0.0, "values": {}}
@@ -61,10 +63,16 @@ def _settings() -> Dict[str, str]:
         if now - float(_ENV_CACHE.get("t") or 0) < 60 and _ENV_CACHE.get("values"):
             return dict(_ENV_CACHE["values"])
         fallback = _read_env_file(OPVLAB_ENV_PATH) if OPVLAB_ENV_PATH.exists() else {}
+        local = _read_env_file(ROOT_ENV_PATH) if ROOT_ENV_PATH.exists() else {}
 
         def pick(*names: str) -> str:
+            # 优先级：进程环境 > 本项目 .env > opvlab .env
             for name in names:
                 val = str(os.environ.get(name, "") or "").strip()
+                if val:
+                    return val
+            for name in names:
+                val = str(local.get(name, "") or "").strip()
                 if val:
                     return val
             for name in names:
@@ -88,6 +96,10 @@ def env_value(name: str) -> str:
     val = str(os.environ.get(name, "") or "").strip()
     if val:
         return val
+    if ROOT_ENV_PATH.exists():
+        val = str(_read_env_file(ROOT_ENV_PATH).get(name, "") or "").strip()
+        if val:
+            return val
     if OPVLAB_ENV_PATH.exists():
         return str(_read_env_file(OPVLAB_ENV_PATH).get(name, "") or "").strip()
     return ""
@@ -112,21 +124,480 @@ def _endpoint(base_url: str) -> str:
     return f"{base}/chat/completions"
 
 
+def _search_endpoint() -> str:
+    return str(env_value("SIXDIM_SEARCH_URL") or "").strip()
+
+
+def _search_enabled() -> bool:
+    """是否对六维判读开启联网检索（tools/function-calling 方案）。
+
+    - 配了 SIXDIM_SEARCH_URL → 调该搜索接口（如 Tavily）；
+    - 未配 URL 但 SIXDIM_WEB_SEARCH=free → 用免费网页搜索兜底；
+    - 都未配置 → 不启用，改走模型知识兜底（见 _model_reports）。
+    """
+    if not _web_search_enabled():
+        return False
+    if _search_endpoint():
+        return True
+    return _web_search_provider() == "free"
+
+
+def _model_reports_enabled() -> bool:
+    """无独立检索接口时，是否改用模型额度直接整理研报观点（默认开启）。"""
+    val = env_value("SIXDIM_LLM_MODEL_REPORTS")
+    return str(val or "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+_REPORTS_PROMPT = """你是期货研究员。请针对给定品种，整理近期国内期货公司（如中信期货、国泰君安期货、永安期货、南华期货、银河期货、方正中期等）公开发布的研究报告观点，聚焦基本面：供需、库存、开工、利润、进出口、政策与季节性。
+
+要求：
+- 只输出 JSON，不要任何解释。
+- 每条观点包含机构名 firm、核心观点 title、日期 date（未知填空字符串）、链接 url（未知填空字符串）。
+- 最多 6 条；若确实无法给出可靠观点，返回 {"reports": []}。
+- 禁止编造机构名与具体日期；不确定就不写。
+
+输出格式：
+{"reports":[{"firm":"中信期货","title":"供需格局偏宽松，反弹高度有限","date":"2026-12-01","url":""}]}"""
+
+
+def _model_reports(compact: Mapping[str, Any], timeout: float) -> List[Dict[str, str]]:
+    """用模型额度直接产出研报观点（不依赖外部搜索接口）。失败时返回空列表。"""
+    try:
+        name = compact.get("product_name") or compact.get("product") or compact.get("symbol") or ""
+        code = compact.get("symbol") or ""
+        ask = "品种：" + str(name) + (f"（代码 {code}）" if code else "")
+        text = chat(
+            [
+                {"role": "system", "content": _REPORTS_PROMPT},
+                {"role": "user", "content": ask},
+            ],
+            temperature=0.3,
+            max_tokens=1800,
+            timeout=min(timeout, 60),
+            search=False,
+        )
+        data = extract_json(text)
+        if not isinstance(data, Mapping):
+            return []
+        return _clean_sources(data.get("reports"))
+    except Exception:
+        return []
+
+
+def _prefetch_reports(compact: Mapping[str, Any], timeout: float) -> List[Dict[str, str]]:
+    """判读前用联网检索预取一份研报观点（含库存/仓单角度），供 fundamental 与 inventory 共用。
+
+    失败或无结果时返回空列表，不影响后续判读（判读中模型仍可再调工具检索）。
+    """
+    try:
+        name = str(compact.get("product_name") or compact.get("product") or compact.get("symbol") or "").strip()
+        if not name:
+            return []
+        endpoint = _search_endpoint()
+        if not endpoint:
+            return []
+        queries = [f"{name} 期货 研报 观点 基本面", f"{name} 库存 仓单 社会库存"]
+        merged: List[Dict[str, str]] = []
+        seen = set()
+        for q in queries:
+            raw = _run_remote_search(q, endpoint)
+            try:
+                data = json.loads(raw)
+            except Exception:
+                continue
+            items = data.get("results") if isinstance(data, Mapping) else None
+            if not isinstance(items, list):
+                continue
+            for it in items:
+                if not isinstance(it, Mapping):
+                    continue
+                title = str(it.get("title") or "").strip()
+                content = str(it.get("content") or it.get("snippet") or "").strip()
+                source = str(it.get("source") or it.get("site") or "").strip()
+                date = str(it.get("date") or "").strip()
+                url = str(it.get("url") or "").strip()
+                key = (title[:60], source[:30])
+                if key in seen or (not title and not content):
+                    continue
+                seen.add(key)
+                item = {"firm": source[:40], "title": (title or content)[:120], "date": date[:20]}
+                if content and content != title:
+                    item["summary"] = content[:200]
+                if url:
+                    item["url"] = url[:300]
+                merged.append(item)
+                if len(merged) >= 8:
+                    break
+            if len(merged) >= 8:
+                break
+        return merged[:8]
+    except Exception:
+        return []
+
+
+_SEARCH_TOOL_SCHEMA: Dict[str, Any] = {
+    "type": "function",
+    "function": {
+        "name": "search_research_reports",
+        "description": "联网搜索网页，用于检索国内期货公司（如中信期货、国泰君安期货、永安期货、南华期货、银河期货、方正中期等）针对指定期货品种的最新研报观点与基本面信息，返回标题、摘要、来源、日期与链接。可多次调用，建议分别检索“品种 研报 观点”“品种 供需 库存”“品种 政策 宏观”等不同角度。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "description": "检索关键词，如“螺纹钢 期货 研报 基本面 观点”"},
+            },
+            "required": ["query"],
+        },
+    },
+}
+
+
+def _web_search_provider() -> str:
+    """网页搜索通道：auto（默认，未配 URL 时用免费源）/ bocha / tavily / off。"""
+    val = str(env_value("SIXDIM_WEB_SEARCH") or "auto").strip().lower()
+    return val or "auto"
+
+
+def _web_search_enabled() -> bool:
+    if _web_search_provider() == "off":
+        return False
+    val = env_value("SIXDIM_LLM_ENABLE_SEARCH")
+    return str(val or "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+def _get_json(url: str, timeout: float = 20) -> Any:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                          "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+            "Accept": "application/json, text/plain, */*",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8", errors="replace"))
+
+
+def _duckduckgo_search(query: str, count: int) -> List[Dict[str, str]]:
+    """免费的 DuckDuckGo 搜索（无需 API Key）。"""
+    data = _get_json(
+        "https://api.duckduckgo.com/?q=" + urllib.parse.quote(query) +
+        "&format=json&no_html=1&skip_disambig=1&kl=cn-zh"
+    )
+    out: List[Dict[str, str]] = []
+    abstract = str(data.get("AbstractText") or "").strip()
+    if abstract:
+        out.append(
+            {
+                "title": str(data.get("Heading") or query)[:200],
+                "content": abstract[:600],
+                "source": str(data.get("AbstractSource") or "DuckDuckGo")[:60],
+                "date": "",
+                "url": str(data.get("AbstractURL") or "")[:300],
+            }
+        )
+    for topic in data.get("RelatedTopics") or []:
+        if len(out) >= count:
+            break
+        if not isinstance(topic, Mapping):
+            continue
+        text = str(topic.get("Text") or "").strip()
+        if not text:
+            continue
+        out.append(
+            {
+                "title": text.split(" - ")[0][:200],
+                "content": text[:600],
+                "source": "DuckDuckGo",
+                "date": "",
+                "url": str(topic.get("FirstURL") or "")[:300],
+            }
+        )
+    return out[:count]
+
+
+def _bing_cn_search(query: str, count: int) -> List[Dict[str, str]]:
+    """免费的 bing 中文站搜索（无需 API Key），解析 HTML 结果。"""
+    url = "https://cn.bing.com/search?q=" + urllib.parse.quote(query) + "&ensearch=0"
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                          "(KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+            "Accept-Language": "zh-CN,zh;q=0.9",
+        },
+        method="GET",
+    )
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        html = resp.read().decode("utf-8", errors="replace")
+    out: List[Dict[str, str]] = []
+    for block in re.findall(r'<li class="b_algo".*?</li>', html, flags=re.S):
+        m = re.search(r'<h2>.*?<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', block, flags=re.S)
+        if not m:
+            continue
+        link = m.group(1)
+        title = re.sub(r"<[^>]+>", "", m.group(2)).strip()
+        if link.startswith("/"):
+            link = "https://cn.bing.com" + link
+        snippet = ""
+        ms = re.search(r'<p[^>]*>(.*?)</p>', block, flags=re.S)
+        if ms:
+            snippet = re.sub(r"<[^>]+>", "", ms.group(1)).strip()
+        if not title:
+            continue
+        out.append(
+            {
+                "title": title[:200],
+                "content": snippet[:600],
+                "source": "bing",
+                "date": "",
+                "url": link[:300],
+            }
+        )
+        if len(out) >= count:
+            break
+    return out
+
+
+def _free_web_search(query: str, count: int = 6) -> List[Dict[str, str]]:
+    """先用 bing 中文站，不行再退 DuckDuckGo。"""
+    for fn in (_bing_cn_search, _duckduckgo_search):
+        try:
+            items = fn(query, count)
+            if items:
+                return items
+        except Exception:
+            continue
+    return []
+
+
+def _run_search_tool(args: Mapping[str, Any]) -> str:
+    """执行研报检索工具，返回规整后的 JSON 文本。
+
+    通道优先级：
+    1. 配置了 SIXDIM_SEARCH_URL → 调该检索接口（如博查）；
+    2. 否则 → 用免费网页搜索（bing 中文站 / DuckDuckGo），模型自主多次查询。
+    """
+    query = str((args or {}).get("query") or "").strip()
+    if not query:
+        return json.dumps({"error": "检索关键词为空"}, ensure_ascii=False)
+    endpoint = _search_endpoint()
+    provider = _web_search_provider()
+    if endpoint and provider != "free":
+        return _run_remote_search(query, endpoint)
+    items = _free_web_search(query)
+    if not items:
+        return json.dumps({"query": query, "results": [], "note": "免费搜索未返回结果"}, ensure_ascii=False)
+    return json.dumps({"query": query, "results": items}, ensure_ascii=False)
+
+
+_SEARCH_KEY_CURSOR = 0
+
+
+def _search_keys() -> List[str]:
+    """读取搜索 API key 池：SIXDIM_SEARCH_API_KEYS（逗号/换行分隔）优先，其次单个 SIXDIM_SEARCH_API_KEY。"""
+    raw = str(env_value("SIXDIM_SEARCH_API_KEYS") or "")
+    keys = [k.strip() for k in re.split(r"[,\s]+", raw) if k.strip()]
+    if not keys:
+        single = str(env_value("SIXDIM_SEARCH_API_KEY") or "").strip()
+        if single:
+            keys = [single]
+    return keys
+
+
+def _run_remote_search(query: str, endpoint: str) -> str:
+    global _SEARCH_KEY_CURSOR
+    payload: Dict[str, Any] = {"query": query}
+    body_json = env_value("SIXDIM_SEARCH_BODY")
+    count = env_value("SIXDIM_SEARCH_COUNT")
+    is_tavily = "tavily" in endpoint.lower()
+    is_exa = "exa.ai" in endpoint.lower()
+    try:
+        if body_json:
+            extra = json.loads(body_json)
+            if isinstance(extra, Mapping):
+                payload.update(extra)
+        if count:
+            if is_exa:
+                payload.setdefault("numResults", int(count))
+            elif is_tavily:
+                payload.setdefault("max_results", int(count))
+            else:
+                payload.setdefault("count", int(count))
+    except Exception:
+        pass
+    keys = _search_keys()
+    if not keys:
+        keys = [""]
+    # 从游标处开始依次尝试，遇额度/鉴权错误自动换下一个 key
+    start = _SEARCH_KEY_CURSOR % len(keys)
+    ordered = keys[start:] + keys[:start]
+    last_err = ""
+    for offset, key in enumerate(ordered):
+        body = dict(payload)
+        headers = {"Content-Type": "application/json"}
+        if is_tavily:
+            if key:
+                body["api_key"] = key
+            body.setdefault("search_depth", "basic")
+            body.setdefault("max_results", 6)
+        elif is_exa:
+            if key:
+                headers["x-api-key"] = key
+            body.setdefault("type", "auto")
+            body.setdefault("contents", {"text": {"maxCharacters": 1200}})
+            body.setdefault("numResults", 6)
+        elif key:
+            headers["Authorization"] = f"Bearer {key}"
+        req = urllib.request.Request(
+            endpoint,
+            data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                raw = resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                detail = exc.read().decode("utf-8", errors="replace")[:300]
+            except Exception:
+                pass
+            last_err = f"HTTP {exc.code}: {detail}"
+            # 额度耗尽 / 鉴权失败 / 限流 → 换下一个 key 重试
+            if exc.code in (401, 402, 403, 429, 432) and len(ordered) > 1:
+                continue
+            return json.dumps({"error": f"检索接口 {last_err}"}, ensure_ascii=False)
+        except Exception as exc:
+            last_err = f"调用失败: {exc}"
+            if len(ordered) > 1:
+                continue
+            return json.dumps({"error": f"检索接口 {last_err}"}, ensure_ascii=False)
+        # 成功：把游标推进到本次使用的 key 的下一个
+        _SEARCH_KEY_CURSOR = (start + offset + 1) % len(keys)
+        return _normalize_search_result(raw, query)
+    return json.dumps({"error": f"所有搜索 key 均失败: {last_err}"}, ensure_ascii=False)
+
+
+def _normalize_search_result(raw: str, query: str) -> str:
+    """把不同搜索接口的返回统一规整为 {query, results:[{title, content, source, date, url}]}。"""
+    try:
+        data = json.loads(raw)
+    except Exception:
+        return json.dumps({"query": query, "raw": raw[:2000]}, ensure_ascii=False)
+    items: List[Any] = []
+    if isinstance(data, Mapping):
+        for key in ("results", "data", "items", "webPages", "value"):
+            val = data.get(key)
+            if isinstance(val, list) and val:
+                items = val
+                break
+            if isinstance(val, Mapping):
+                for sub in ("results", "value", "items"):
+                    if isinstance(val.get(sub), list):
+                        items = val[sub]
+                        break
+                if items:
+                    break
+    elif isinstance(data, list):
+        items = data
+    results: List[Dict[str, str]] = []
+    for it in items[:6]:
+        if not isinstance(it, Mapping):
+            results.append({"title": str(it)[:200]})
+            continue
+        url = str(it.get("url") or it.get("link") or "")[:300]
+        source = str(it.get("source") or it.get("site") or it.get("publisher") or it.get("siteName") or "")[:60]
+        if not source and url:
+            try:
+                source = urllib.parse.urlparse(url).netloc[:60]
+            except Exception:
+                source = ""
+        results.append(
+            {
+                "title": str(it.get("title") or it.get("name") or "")[:200],
+                "content": str(it.get("content") or it.get("snippet") or it.get("summary") or it.get("text") or "")[:600],
+                "source": source,
+                "date": str(it.get("date") or it.get("published") or it.get("pubDate") or it.get("datePublished") or it.get("publishedDate") or "")[:20],
+                "url": url,
+            }
+        )
+    return json.dumps({"query": query, "results": results}, ensure_ascii=False)
+
+
+def _message_tool_calls(message: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    raw = message.get("tool_calls") if isinstance(message, Mapping) else None
+    return raw if isinstance(raw, list) else []
+
+
 def chat(
     messages: List[Dict[str, str]],
     temperature: float = 0.2,
     max_tokens: int = DEFAULT_MAX_TOKENS,
     timeout: float = DEFAULT_TIMEOUT_SEC,
+    search: bool = False,
+    max_rounds: int = 4,
 ) -> str:
+    """调用 OpenAI 兼容模型；search=True 时以 function-calling 方式提供研报检索工具。"""
     cfg = _settings()
     if not cfg["base_url"] or not cfg["model"]:
         raise LLMError("未配置六维评分模型（SIXDIM_LLM_* / OPENVLAB_LLM_*）")
-    payload = {
-        "model": cfg["model"],
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    }
+    use_tools = bool(search and _search_enabled())
+    msgs: List[Dict[str, Any]] = [dict(m) for m in messages]
+    for _ in range(max(1, max_rounds)):
+        payload: Dict[str, Any] = {
+            "model": cfg["model"],
+            "messages": msgs,
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+        }
+        if use_tools:
+            payload["tools"] = [_SEARCH_TOOL_SCHEMA]
+            payload["tool_choice"] = "auto"
+        body = _post_chat(payload, cfg, timeout)
+        choices = body.get("choices") if isinstance(body, Mapping) else None
+        if not choices:
+            raise LLMError("模型返回无 choices")
+        message = choices[0].get("message") or {}
+        calls = _message_tool_calls(message)
+        if not (use_tools and calls):
+            return _message_text(message)
+        # 模型发起工具调用：执行检索后回填结果，继续下一轮
+        msgs.append(message)
+        for call in calls:
+            fn = (call or {}).get("function") or {}
+            name = str(fn.get("name") or "")
+            raw_args = fn.get("arguments") or "{}"
+            try:
+                args = json.loads(raw_args) if isinstance(raw_args, str) else (raw_args or {})
+            except Exception:
+                args = {}
+            if name == "search_research_reports":
+                content = _run_search_tool(args)
+            else:
+                content = json.dumps({"error": f"未知工具 {name}"}, ensure_ascii=False)
+            msgs.append(
+                {
+                    "role": "tool",
+                    "tool_call_id": str((call or {}).get("id") or ""),
+                    "content": content,
+                }
+            )
+    # 工具轮次耗尽：追加要求直接给出结论，并禁用工具调用，强制输出正文（推理模型需留足 token）
+    msgs.append({"role": "user", "content": "请基于已检索到的研报信息，直接输出最终六维 JSON，不要继续调用工具。"})
+    payload = {"model": cfg["model"], "messages": msgs, "temperature": temperature, "max_tokens": max_tokens}
+    if use_tools:
+        payload["tools"] = [_SEARCH_TOOL_SCHEMA]
+        payload["tool_choice"] = "none"
+    body = _post_chat(payload, cfg, timeout)
+    choices = body.get("choices") if isinstance(body, Mapping) else None
+    if not choices:
+        raise LLMError("模型返回无 choices")
+    return _message_text(choices[0].get("message") or {})
+
+
+def _post_chat(payload: Dict[str, Any], cfg: Dict[str, str], timeout: float) -> Any:
     headers = {"Content-Type": "application/json"}
     if cfg["api_key"]:
         headers["Authorization"] = f"Bearer {cfg['api_key']}"
@@ -138,7 +609,7 @@ def chat(
     )
     try:
         with urllib.request.urlopen(req, timeout=timeout) as resp:
-            body = json.loads(resp.read().decode("utf-8", errors="replace"))
+            return json.loads(resp.read().decode("utf-8", errors="replace"))
     except urllib.error.HTTPError as exc:
         detail = ""
         try:
@@ -149,17 +620,22 @@ def chat(
     except Exception as exc:
         raise LLMError(f"模型接口调用失败: {exc}") from exc
 
-    choices = body.get("choices") if isinstance(body, Mapping) else None
-    if not choices:
-        raise LLMError("模型返回无 choices")
-    message = choices[0].get("message") or {}
+
+def _message_text(message: Mapping[str, Any]) -> str:
     content = message.get("content")
     if isinstance(content, list):
         content = "".join(str(part.get("text") or "") for part in content if isinstance(part, Mapping))
     text = str(content or "").strip()
-    if not text:
-        raise LLMError("模型返回空内容")
-    return text
+    if text:
+        return text
+    # 推理模型（如 hy4flash）会把思考放在 reasoning_content；正文为空且未发起工具调用时，
+    # 若思考内容里已有结论，尝试兜底使用，避免误判为“空内容”。
+    reasoning = str(message.get("reasoning_content") or "").strip()
+    if message.get("tool_calls"):
+        raise LLMError("模型仅返回工具调用，未给出正文内容")
+    if reasoning:
+        raise LLMError("模型仅返回思考过程（max_tokens 可能不足），未输出正文")
+    raise LLMError("模型返回空内容")
 
 
 _CODE_FENCE = re.compile(r"```(?:json)?\s*(.*?)```", re.S)
@@ -277,15 +753,23 @@ def _compact_context(ctx: Mapping[str, Any]) -> Dict[str, Any]:
         }
 
     gex = ctx.get("gex") or {}
-    if gex:
-        pcr = gex.get("oi_pcr")
+    vol_metrics = ctx.get("vol_metrics")
+    if gex or isinstance(vol_metrics, Mapping):
+        pcr = gex.get("oi_pcr") if isinstance(gex, Mapping) else None
         pcr_val = pcr.get("value") if isinstance(pcr, Mapping) else pcr
-        out["options"] = {
+        opt = {
             "oi_pcr": pcr_val,
-            "net_ratio": gex.get("net_ratio"),
-            "spot": gex.get("spot"),
-            "net_gex": gex.get("net_gex"),
+            "net_ratio": gex.get("net_ratio") if isinstance(gex, Mapping) else None,
+            "spot": gex.get("spot") if isinstance(gex, Mapping) else None,
+            "net_gex": gex.get("net_gex") if isinstance(gex, Mapping) else None,
         }
+        if isinstance(vol_metrics, Mapping) and vol_metrics:
+            opt["atm_iv"] = vol_metrics.get("atmv_current")
+            opt["atm_iv_percentile"] = vol_metrics.get("atmv_percentile")
+            opt["rv22"] = vol_metrics.get("rv22")
+            opt["iv_skew"] = vol_metrics.get("skew_current")
+            opt["iv_skew_percentile"] = vol_metrics.get("skew_percentile")
+        out["options"] = {k: v for k, v in opt.items() if v is not None}
 
     rule_dims = ctx.get("rule_dims") or {}
     if rule_dims:
@@ -301,36 +785,82 @@ def _compact_context(ctx: Mapping[str, Any]) -> Dict[str, Any]:
     news = ctx.get("news")
     if news:
         out["news"] = news
+    reports = ctx.get("research_reports")
+    if reports:
+        out["research_reports"] = reports
     status_map = ctx.get("context_status")
     if isinstance(status_map, Mapping) and status_map:
         out["context_available"] = dict(status_map)
     return out
 
 
-_SYSTEM_PROMPT = """你是大宗商品期货的六维评分引擎。请基于给定的量化数据，并结合你已知的品种基本面知识，对六个维度分别给出 -1 到 +1 的分数与依据。
+_SYSTEM_PROMPT = """你是大宗商品期货的六维评分引擎。请基于给定的量化数据，对六个维度分别给出 -1 到 +1 的分数与依据。你可调用 search_research_reports 工具联网检索期货公司研报，请务必用于 fundamental 维度的研报观点收集。
 
 六个维度：
 1. trend 趋势：价格相对均线、ATR 偏离、区间位置
 2. term_structure 期限结构：分析整条远期曲线（近端主力/次月、中段远月、近月与最远月整体斜率），backwardation 偏多 / contango 偏空，注意曲线形态是否单调倾斜或局部背离；临近交割（散户无法参与）或持仓极低的月份已剔除，不应据此判断流动性差
 3. position 持仓：机构与散户净持仓变化、总持仓与价格配合
-4. inventory 库存仓单：累库偏空、去库偏多
-5. options 期权情绪：OI PCR 与净 Gamma 偏向（若仅有 options_fallback，则为东方财富期货持仓/成交，属资金参与度，不能作为方向依据）
-6. fundamental 基本面：供需、政策、季节性、宏观（可结合你掌握的知识，但必须说明依据）
+4. inventory 库存仓单：累库偏空、去库偏多。优先用上下文的 warehouse（仓单存量/周变化/单日变化）判断；**若 warehouse 缺失或无有效数值，则从 research_reports（各期货公司研报）中提取与库存/仓单相关的观点（如“冷库库存创同期新高”“社会库存去化”“仓单大幅增加”等）作为替代依据给出方向**，evidence 注明来自研报；若研报也未提及库存，才判为缺失
+5. options 期权情绪：综合 OI PCR、净 Gamma 偏向与平值隐波指标（atmv_current 平值隐波、atmv_percentile 隐波历史百分位、rv22 20日实际波动、iv_skew 偏度、iv_skew_percentile 偏度分位）判断情绪。隐波高位(百分位高)且下拐偏空、低位企稳偏多；IV 明显高于 RV22 说明情绪偏谨慎/恐慌，反向亦然；负偏(put 隐波>call)体现下行避险需求偏空，正偏偏多。若仅有 options_fallback，则为东方财富期货持仓/成交，属资金参与度，不能作为方向依据
+6. fundamental 基本面：**必须基于各期货公司最新研报观点**（如中信期货、国泰君安期货、永安期货、南华期货、银河期货、方正中期等，优先最近 30 天），综合这些机构对供需、库存、政策、季节性、宏观的判断得出方向。若上下文提供了 research_reports，则以其为研报依据；若开启了 search_research_reports 工具则先检索再判断；evidence 写明引用来源。
 
 要求：
 - 分数区间 [-1, 1]，0 表示中性；|score| >= 0.3 才算给出方向。
 - 数据缺失（null 或未提供）的维度，score 置为 null，并在 evidence 写明缺失原因，禁止编造数值。
-- options 维度只有 options_fallback 时，score 置为 0，并在 evidence 说明“仅有期货持仓，缺少期权 PCR 与 Gamma”。
-- evidence 用中文，一句话讲清判断依据，引用具体数值。
+- options 维度：优先结合 OI PCR、净 Gamma 与平值隐波指标综合判断；即使 PCR/Gamma 缺失，只要有 atm_iv / atm_iv_percentile / iv_skew 也应据此给出方向；仅当全部期权指标都没有、只剩 options_fallback 时，score 置为 0，并在 evidence 说明“仅有期货持仓，缺少期权指标”。
+- fundamental 维度：若检索到期货公司研报观点，参考其方向与理由后给出评分，并在 `sources` 中列出引用来源（机构名、观点标题或要点、发布日期）；若检索不到任何研报，score 置为 null 且 `sources` 为空数组，禁止编造机构与观点。
+- evidence 用中文，一句话讲清判断依据，引用具体数值或机构观点。
 - 只输出 JSON，不要输出任何解释或 markdown。
 
 输出格式：
-{"dims":{"trend":{"score":0.5,"evidence":"..."},"term_structure":{"score":...,"evidence":"..."},"position":{...},"inventory":{...},"options":{...},"fundamental":{...}},"summary":"一句话总体判断"}"""
+{"dims":{"trend":{"score":0.5,"evidence":"..."},"term_structure":{"score":...,"evidence":"..."},"position":{...},"inventory":{...},"options":{...},"fundamental":{"score":...,"evidence":"...","sources":[{"firm":"中信期货","title":"观点标题或要点","date":"2026-12-01"}]}},"summary":"一句话总体判断"}"""
+
+
+def _clean_sources(raw: Any) -> List[Dict[str, str]]:
+    """规整模型返回的研报来源列表，最多保留 5 条，缺字段的丢弃。"""
+    if not isinstance(raw, list):
+        return []
+    out: List[Dict[str, str]] = []
+    for entry in raw:
+        if isinstance(entry, Mapping):
+            firm = str(entry.get("firm") or entry.get("source") or "").strip()
+            title = str(entry.get("title") or entry.get("point") or "").strip()
+            date = str(entry.get("date") or "").strip()
+            url = str(entry.get("url") or "").strip()
+        else:
+            firm, title, date, url = "", str(entry or "").strip(), "", ""
+        if not firm and not title:
+            continue
+        item = {"firm": firm[:40], "title": title[:120], "date": date[:20]}
+        if url:
+            item["url"] = url[:300]
+        out.append(item)
+        if len(out) >= 5:
+            break
+    return out
 
 
 def analyze(ctx: Mapping[str, Any], timeout: float = DEFAULT_TIMEOUT_SEC) -> Dict[str, Any]:
-    """调用大模型判读六维，返回 {"dims": {...}, "summary": str, "model": str}。"""
+    """调用大模型判读六维，返回 {"dims": {...}, "summary": str, "model": str}。
+
+    优先级：
+    1. 配置了 SIXDIM_SEARCH_URL → 模型通过 tools 调用研报检索；
+    2. 未配置 → 用模型额度先整理一份研报观点（fundamental 参考），再判读六维。
+    """
     compact = _compact_context(ctx)
+    # 判读前先预取一份研报观点，供 fundamental 与 inventory（库存仓单缺失时）共用。
+    # 优先用联网检索（Exa 等）；未配置检索接口时用模型额度整理。
+    if not isinstance(compact.get("research_reports"), list) or not compact.get("research_reports"):
+        reports: list = []
+        if _search_enabled():
+            try:
+                reports = _prefetch_reports(compact, timeout)
+            except Exception:
+                reports = []
+        if not reports and _model_reports_enabled():
+            reports = _model_reports(compact, timeout) or []
+        if reports:
+            compact["research_reports"] = reports
     user_prompt = "品种数据如下（JSON）：\n" + json.dumps(compact, ensure_ascii=False, default=str)
     text = chat(
         [
@@ -338,7 +868,9 @@ def analyze(ctx: Mapping[str, Any], timeout: float = DEFAULT_TIMEOUT_SEC) -> Dic
             {"role": "user", "content": user_prompt},
         ],
         temperature=0.2,
+        max_tokens=max(DEFAULT_MAX_TOKENS, 4096),
         timeout=timeout,
+        search=True,
     )
     data = extract_json(text)
     if not isinstance(data, Mapping):
@@ -358,10 +890,16 @@ def analyze(ctx: Mapping[str, Any], timeout: float = DEFAULT_TIMEOUT_SEC) -> Dic
             score_val = None
         if score_val is not None:
             score_val = max(-1.0, min(1.0, score_val))
-        clean[str(key)] = {
+        item: Dict[str, Any] = {
             "score": score_val,
             "evidence": str(val.get("evidence") or "").strip()[:400],
         }
+        # 基本面维度：解析模型引用的期货公司研报来源
+        if str(key) == "fundamental":
+            sources = _clean_sources(val.get("sources"))
+            if sources:
+                item["sources"] = sources
+        clean[str(key)] = item
     if not clean:
         raise LLMError("模型未给出任何维度")
     return {
@@ -387,5 +925,9 @@ def merge_dims(rule_dims: Mapping[str, Mapping[str, Any]], llm: Mapping[str, Any
             item["signal"] = sig if sig is not None else 0
             item["signal_code"] = {None: "missing", -1: "bear", 0: "neutral", 1: "bull"}[sig]
             item["label"] = {None: "缺失", -1: "看空", 0: "中性", 1: "看多"}[sig]
+            if key == "fundamental":
+                sources = _clean_sources(upd.get("sources"))
+                if sources:
+                    item["sources"] = sources
         merged[key] = item
     return merged

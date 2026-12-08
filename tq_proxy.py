@@ -1,4 +1,5 @@
 import os
+import ssl
 from urllib.parse import quote
 
 import aiohttp
@@ -8,6 +9,40 @@ from tqsdk import TqAuth
 
 def _env(name: str) -> str:
     return str(os.environ.get(name, "") or "").strip()
+
+
+_CERT_CACHE = {}
+_ORIG_LOAD_VERIFY_LOCATIONS = ssl.SSLContext.load_verify_locations
+_SSL_PATCHED = False
+
+
+def _fast_load_verify_locations(self, cafile=None, capath=None, cadata=None):
+    """Windows 下按文件路径加载 CA 极慢（数秒），改为读入内容走 cadata 通道（约 50ms）。
+
+    tqsdk/requests/urllib3 每次新建连接都会走这里，补丁后建连时间大幅缩短。
+    """
+    if cafile and not capath and not cadata:
+        text = _CERT_CACHE.get(cafile)
+        if text is None:
+            try:
+                with open(cafile, "r", encoding="utf-8") as fh:
+                    text = fh.read()
+            except Exception:
+                return _ORIG_LOAD_VERIFY_LOCATIONS(self, cafile=cafile, capath=capath, cadata=cadata)
+            _CERT_CACHE[cafile] = text
+        return _ORIG_LOAD_VERIFY_LOCATIONS(self, cafile=None, capath=None, cadata=text)
+    return _ORIG_LOAD_VERIFY_LOCATIONS(self, cafile=cafile, capath=capath, cadata=cadata)
+
+
+def patch_ssl_cert_loading() -> None:
+    global _SSL_PATCHED
+    if _SSL_PATCHED:
+        return
+    ssl.SSLContext.load_verify_locations = _fast_load_verify_locations
+    _SSL_PATCHED = True
+
+
+patch_ssl_cert_loading()
 
 
 def get_outbound_proxy_url() -> str:

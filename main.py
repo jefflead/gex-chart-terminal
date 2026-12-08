@@ -24,7 +24,7 @@ from fastapi import FastAPI, Query, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.middleware.gzip import GZipMiddleware
 from starlette.requests import Request
-from starlette.responses import RedirectResponse
+from starlette.responses import RedirectResponse, Response
 
 import sixdim_llm
 import sixdim_score
@@ -175,12 +175,14 @@ except Exception:  # pragma: no cover
 
 GEX_CORE_IMPORT_ERROR: Optional[str] = None
 warm_snapshot_context = None
+resolve_option_underlying = None
 try:
-    from gex_core import fetch_snapshot, warm_snapshot_context
+    from gex_core import fetch_snapshot, warm_snapshot_context, resolve_option_underlying
 except Exception as exc_local:
     GEX_CORE_IMPORT_ERROR = str(exc_local)
     fetch_snapshot = None
     warm_snapshot_context = None
+    resolve_option_underlying = None
 
 
 INTERVAL_TO_BAR_SECONDS: Dict[str, int] = {
@@ -1507,17 +1509,36 @@ def _resolve_chart_symbol(symbol: str, exchange: str = "AUTO", contract_mode: st
     return resolved
 
 
+def _resolve_gex_option_underlying(sym: str) -> str:
+    """当传入的具体合约期权已到期时，回退到同品种仍有在市期权的合约，供 GEX 取数用。
+
+    TQ 的期权链挂在具体期货合约上（如 DCE.ap2601）；月度合约期权到期后 query_options
+    为空，六维「期权维度」会读不到数据。这里按最接近的月份回退，取不到时保留原合约。
+    """
+    if resolve_option_underlying is None:
+        return sym
+    try:
+        alt = resolve_option_underlying(sym)
+    except Exception:
+        return sym
+    alt = str(alt or "").strip()
+    return alt or sym
+
+
 def _safe_fetch_gex_snapshot(
     symbol: str,
     net_mode: str = "flow_weighted",
     force_refresh: bool = False,
     allow_stale_on_error: bool = True,
+    change_seconds: int = 0,
 ) -> Dict[str, object]:
     sym = _normalize_symbol(symbol)
     if not sym:
         return {"ok": False, "data": None, "error": "empty symbol"}
     if GEX_CORE_IMPORT_ERROR:
         return {"ok": False, "data": None, "error": f"GEX 核心能力加载失败：{GEX_CORE_IMPORT_ERROR}"}
+    # 具体合约期权已到期时，回退到可交易的期权标的，保证 GEX/期权维度仍有数据
+    sym = _resolve_gex_option_underlying(sym)
     cache_key = _gex_cache_key(sym, net_mode)
     now = time.time()
     cached = _get_gex_cache_entry(sym, net_mode=cache_key[1])
@@ -1529,7 +1550,7 @@ def _safe_fetch_gex_snapshot(
             "error": str(payload.get("error") or ""),
         }
     try:
-        snap = fetch_snapshot(underlying=sym, net_mode=cache_key[1], remember_recent=False)
+        snap = fetch_snapshot(underlying=sym, net_mode=cache_key[1], remember_recent=False, change_seconds=change_seconds)
         payload = {"ok": True, "data": snap, "error": ""}
         _cache_gex_payload(sym, cache_key[1], payload)
         return payload
@@ -1563,19 +1584,17 @@ def _fetch_openvlab_ctamap(force_refresh: bool = False) -> Dict[str, object]:
                 "cached": True,
                 "cached_at": cached_at,
             }
-    req = urllib.request.Request(
-        OPENVLAB_CTAMAP_URL,
-        headers={
-            "Accept": "application/json",
-            "User-Agent": "gex-chart-terminal/openvlab-iv-skew",
-        },
-        method="GET",
-    )
+    signed = _openvlab_signed_get(OPENVLAB_CTAMAP_URL)
+    if not signed.get("ok"):
+        with _OPENVLAB_CTAMAP_LOCK:
+            stale_items = _OPENVLAB_CTAMAP_CACHE.get("items")
+            stale_at = float(_OPENVLAB_CTAMAP_CACHE.get("t") or 0.0)
+            _OPENVLAB_CTAMAP_CACHE["error"] = str(signed.get("error") or "")
+        if isinstance(stale_items, list) and stale_items:
+            return {"ok": True, "items": stale_items, "error": str(signed.get("error") or ""), "cached": True, "cached_at": stale_at, "stale": True}
+        return {"ok": False, "items": None, "error": str(signed.get("error") or ""), "cached": False, "cached_at": stale_at}
     try:
-        with urllib.request.urlopen(req, timeout=float(OPENVLAB_CTAMAP_TIMEOUT_SEC)) as resp:
-            raw = resp.read()
-            text = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
-        payload = json.loads(text or "{}")
+        payload = signed.get("payload") or {}
         items = payload.get("result")
         if not isinstance(items, list):
             raise RuntimeError("OpenVLab 返回格式异常：缺少 result 列表")
@@ -1584,12 +1603,6 @@ def _fetch_openvlab_ctamap(force_refresh: bool = False) -> Dict[str, object]:
             _OPENVLAB_CTAMAP_CACHE["items"] = items
             _OPENVLAB_CTAMAP_CACHE["error"] = ""
         return {"ok": True, "items": items, "error": "", "cached": False, "cached_at": now}
-    except urllib.error.HTTPError as exc:
-        try:
-            body = exc.read().decode("utf-8", errors="replace")
-        except Exception:
-            body = ""
-        err = f"OpenVLab HTTP {getattr(exc, 'code', '')}: {body or str(exc)}"
     except Exception as exc:
         err = f"OpenVLab 拉取失败：{exc}"
     with _OPENVLAB_CTAMAP_LOCK:
@@ -1674,17 +1687,26 @@ def _interval_to_resolution_minutes(interval: str) -> int:
     return int(mapping.get(raw, 60))
 
 
+# OpenVLab 历史隐波接口仅支持这些 resolution（分钟）：1/5/15/30/60，以及日线 1D。
+# 我们系统里其它周期（2m/3m/10m/45m/2h/4h 等）无法直接请求，
+# 需要映射到能整除该周期的最大受支持分辨率，再在后端聚合回目标周期。
+_OPENVLAB_SUPPORTED_RESOLUTIONS = (1, 5, 15, 30, 60)
+
+
 def _openvlab_source_resolution_minutes(interval: str) -> int:
     requested = _interval_to_resolution_minutes(interval)
-    if requested == 2:
-        return 1
-    if requested == 240:
-        return 60
-    return requested
+    if requested >= 1440:
+        return 1440
+    best = 0
+    for res in _OPENVLAB_SUPPORTED_RESOLUTIONS:
+        if res <= requested and requested % res == 0 and res > best:
+            best = res
+    # 兜底：没有能整除的（理论上不会发生），用最小的 1 分钟源分辨率再聚合
+    return best or 1
 
 
 def _openvlab_source_resolution_param(interval: str) -> str:
-    if str(interval or "").strip().lower() == "1d":
+    if _interval_to_resolution_minutes(interval) >= 1440:
         return "1D"
     return str(_openvlab_source_resolution_minutes(interval))
 
@@ -1736,10 +1758,141 @@ def _parse_openvlab_time_to_epoch_sec(value: object) -> Optional[int]:
     return None
 
 
+# ===== OpenVLab 匿名 client-ticket 签名 =====
+# /api/history-atmvol、/api/history-skew 等接口要求携带 X-Ticket-Id + X-Sign。
+# 匿名流程：先 POST /api/security/client-ticket 领 ticket_id/secret，再对每个请求
+# 用 HMAC-SHA256(secret, "METHOD\npathWithQuery\nbodyHashHex") 计算 X-Sign。
+OPENVLAB_CLIENT_TICKET_URL = str(
+    os.environ.get("OPENVLAB_CLIENT_TICKET_URL", "https://www.openvlab.cn/api/security/client-ticket")
+).strip() or "https://www.openvlab.cn/api/security/client-ticket"
+_OPENVLAB_CLIENT_TICKET_LOCK = threading.RLock()
+_OPENVLAB_CLIENT_TICKET_STATE: Dict[str, object] = {"ticket_id": "", "secret": "", "expires_at": 0.0}
+_OPENVLAB_CLIENT_ID = "gex-chart-terminal-8012"
+
+
+def _openvlab_canonicalize_sign_path(path_with_query: str) -> str:
+    raw = str(path_with_query or "")
+    pos = raw.find("?")
+    if pos < 0:
+        path, query = raw, ""
+    else:
+        path, query = raw[:pos], raw[pos:]
+    try:
+        path = urllib.parse.unquote(path)
+    except Exception:
+        pass
+    return path + query
+
+
+def _openvlab_client_ticket(force_refresh: bool = False) -> Optional[Dict[str, object]]:
+    now = time.time()
+    with _OPENVLAB_CLIENT_TICKET_LOCK:
+        state = _OPENVLAB_CLIENT_TICKET_STATE
+        if (
+            not force_refresh
+            and state.get("ticket_id")
+            and state.get("secret")
+            and float(state.get("expires_at") or 0.0) - now > 30
+        ):
+            return {"ticket_id": state["ticket_id"], "secret": state["secret"]}
+        req = urllib.request.Request(
+            OPENVLAB_CLIENT_TICKET_URL,
+            data=b"",
+            headers={"Accept": "application/json", "X-Client-Id": _OPENVLAB_CLIENT_ID},
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=float(OPENVLAB_CTAMAP_TIMEOUT_SEC)) as resp:
+                payload = json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
+        except Exception:
+            return None
+        result = payload.get("result") if isinstance(payload, dict) else None
+        if not isinstance(result, dict):
+            return None
+        ticket_id = str(result.get("ticket_id") or "").strip()
+        secret = str(result.get("secret") or "").strip()
+        expires_in = _safe_float(result.get("expires_in")) or 900.0
+        if not ticket_id or not secret:
+            return None
+        state.update({"ticket_id": ticket_id, "secret": secret, "expires_at": now + float(expires_in)})
+        return {"ticket_id": ticket_id, "secret": secret}
+
+
+def _openvlab_signed_headers(method: str, path_with_query: str, body_text: str = "") -> Dict[str, str]:
+    ticket = _openvlab_client_ticket()
+    headers = {
+        "Accept": "application/json",
+        "User-Agent": "gex-chart-terminal/openvlab-signed",
+        "X-Client-Id": _OPENVLAB_CLIENT_ID,
+    }
+    if not ticket:
+        return headers
+    body_hash = hashlib.sha256(body_text.encode("utf-8")).hexdigest()
+    msg = f"{method.upper()}\n{_openvlab_canonicalize_sign_path(path_with_query)}\n{body_hash}"
+    sign = hmac.new(
+        str(ticket["secret"]).encode("utf-8"), msg.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    headers["X-Ticket-Id"] = str(ticket["ticket_id"])
+    headers["X-Sign"] = sign
+    return headers
+
+
+def _openvlab_signed_get(url: str) -> Dict[str, object]:
+    """带 client-ticket 签名请求 OpenVLab；遇 460 刷新 ticket 后重试一次。"""
+    parsed = urllib.parse.urlsplit(url)
+    path_with_query = parsed.path + ("?" + parsed.query if parsed.query else "")
+    for attempt in range(2):
+        req = urllib.request.Request(url, headers=_openvlab_signed_headers("GET", path_with_query), method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=float(OPENVLAB_CTAMAP_TIMEOUT_SEC)) as resp:
+                raw = resp.read()
+            text = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
+            return {"ok": True, "payload": json.loads(text or "{}"), "error": ""}
+        except urllib.error.HTTPError as exc:
+            try:
+                body = exc.read().decode("utf-8", errors="replace")
+            except Exception:
+                body = ""
+            if attempt == 0 and ("bad_signature" in body or "missing_headers" in body or exc.code == 460):
+                with _OPENVLAB_CLIENT_TICKET_LOCK:
+                    _OPENVLAB_CLIENT_TICKET_STATE.update({"ticket_id": "", "secret": "", "expires_at": 0.0})
+                continue
+            return {"ok": False, "payload": None, "error": f"OpenVLab HTTP {getattr(exc, 'code', '')}: {body or str(exc)}"}
+        except Exception as exc:
+            return {"ok": False, "payload": None, "error": f"OpenVLab 拉取失败：{exc}"}
+    return {"ok": False, "payload": None, "error": "OpenVLab 签名请求失败"}
+
+
+def _openvlab_history_max_window_days(source_resolution: int) -> int:
+    """OpenVLab 历史接口对查询跨度有限制（按 resolution 分钟数），超出直接 400。"""
+    sr = int(source_resolution or 0)
+    if sr <= 0:
+        return 0
+    if sr <= 5:
+        return 21
+    if sr <= 30:
+        return 62
+    if sr <= 60:
+        return 186
+    return 0  # 日线及以上不限
+
+
+def _openvlab_clamp_history_window(source_resolution: int, from_sec: int, to_sec: int) -> int:
+    """按 resolution 允许的最大跨度裁剪 from，保留最近的 to 端。"""
+    max_days = _openvlab_history_max_window_days(source_resolution)
+    if max_days <= 0:
+        return int(from_sec)
+    max_span = max_days * 86400
+    if int(to_sec) - int(from_sec) <= max_span:
+        return int(from_sec)
+    return int(to_sec) - max_span
+
+
 def _fetch_openvlab_atmvol_history(symbol: str, interval: str, from_sec: int, to_sec: int) -> Dict[str, object]:
     history_symbol = _openvlab_history_symbol(symbol)
     resolution = _interval_to_resolution_minutes(interval)
     source_resolution = _openvlab_source_resolution_minutes(interval)
+    from_sec = _openvlab_clamp_history_window(source_resolution, from_sec, to_sec)
     ttl_sec = _openvlab_history_ttl_sec("atmvol", source_resolution)
     key = f"{history_symbol}|{source_resolution}->{resolution}|{int(from_sec)}|{int(to_sec)}"
     now = time.time()
@@ -1756,58 +1909,42 @@ def _fetch_openvlab_atmvol_history(symbol: str, interval: str, from_sec: int, to
             "to": str(int(to_sec)),
         }
     )
-    req = urllib.request.Request(
-        f"{OPENVLAB_HISTORY_ATMVOL_URL}?{params}",
-        headers={
-            "Accept": "application/json",
-            "User-Agent": "gex-chart-terminal/openvlab-atmvol-history",
-        },
-        method="GET",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=float(OPENVLAB_CTAMAP_TIMEOUT_SEC)) as resp:
-            raw = resp.read()
-            text = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
-        payload = json.loads(text or "{}")
-        data = payload.get("result", {}).get("data")
-        if not isinstance(data, list):
-            raise RuntimeError("OpenVLab 历史隐波返回格式异常")
-        points = []
-        for row in data:
-            if not (isinstance(row, (list, tuple)) and len(row) >= 2):
-                continue
-            ts = _parse_openvlab_time_to_epoch_sec(row[0])
-            val = _safe_float(row[1])
-            if ts is None or val is None:
-                continue
-            points.append({"time": int(ts), "value": float(val)})
-        out_points = _bucket_openvlab_history_points(points, source_resolution, resolution)
-        result = {
-            "ok": True,
-            "symbol": history_symbol,
-            "resolution": resolution,
-            "source_resolution": source_resolution,
-            "points": out_points,
-            "error": "",
-        }
-        with _OPENVLAB_HISTORY_ATMVOL_LOCK:
-            _OPENVLAB_HISTORY_ATMVOL_CACHE[key] = {"t": now, "payload": result}
-        return result
-    except urllib.error.HTTPError as exc:
-        try:
-            body = exc.read().decode("utf-8", errors="replace")
-        except Exception:
-            body = ""
-        err = f"OpenVLab ATMVOL HTTP {getattr(exc, 'code', '')}: {body or str(exc)}"
-    except Exception as exc:
-        err = f"OpenVLab ATMVOL 拉取失败：{exc}"
-    return {"ok": False, "symbol": history_symbol, "resolution": resolution, "points": [], "error": err}
+    req_url = f"{OPENVLAB_HISTORY_ATMVOL_URL}?{params}"
+    signed = _openvlab_signed_get(req_url)
+    if not signed.get("ok"):
+        return {"ok": False, "symbol": history_symbol, "resolution": resolution, "points": [], "error": str(signed.get("error") or "")}
+    payload = signed.get("payload") or {}
+    data = payload.get("result", {}).get("data")
+    if not isinstance(data, list):
+        return {"ok": False, "symbol": history_symbol, "resolution": resolution, "points": [], "error": "OpenVLab 历史隐波返回格式异常"}
+    points = []
+    for row in data:
+        if not (isinstance(row, (list, tuple)) and len(row) >= 2):
+            continue
+        ts = _parse_openvlab_time_to_epoch_sec(row[0])
+        val = _safe_float(row[1])
+        if ts is None or val is None:
+            continue
+        points.append({"time": int(ts), "value": float(val)})
+    out_points = _bucket_openvlab_history_points(points, source_resolution, resolution)
+    result = {
+        "ok": True,
+        "symbol": history_symbol,
+        "resolution": resolution,
+        "source_resolution": source_resolution,
+        "points": out_points,
+        "error": "",
+    }
+    with _OPENVLAB_HISTORY_ATMVOL_LOCK:
+        _OPENVLAB_HISTORY_ATMVOL_CACHE[key] = {"t": now, "payload": result}
+    return result
 
 
 def _fetch_openvlab_skew_history(symbol: str, interval: str, from_sec: int, to_sec: int) -> Dict[str, object]:
     history_symbol = _openvlab_history_symbol(symbol)
     resolution = _interval_to_resolution_minutes(interval)
     source_resolution = _openvlab_source_resolution_minutes(interval)
+    from_sec = _openvlab_clamp_history_window(source_resolution, from_sec, to_sec)
     ttl_sec = _openvlab_history_ttl_sec("skew", source_resolution)
     key = f"{history_symbol}|{source_resolution}->{resolution}|{int(from_sec)}|{int(to_sec)}"
     now = time.time()
@@ -1824,52 +1961,35 @@ def _fetch_openvlab_skew_history(symbol: str, interval: str, from_sec: int, to_s
             "to": str(int(to_sec)),
         }
     )
-    req = urllib.request.Request(
-        f"{OPENVLAB_HISTORY_SKEW_URL}?{params}",
-        headers={
-            "Accept": "application/json",
-            "User-Agent": "gex-chart-terminal/openvlab-skew-history",
-        },
-        method="GET",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=float(OPENVLAB_CTAMAP_TIMEOUT_SEC)) as resp:
-            raw = resp.read()
-            text = raw.decode("utf-8", errors="replace") if isinstance(raw, (bytes, bytearray)) else str(raw)
-        payload = json.loads(text or "{}")
-        data = payload.get("result", {}).get("data")
-        if not isinstance(data, list):
-            raise RuntimeError("OpenVLab 历史偏度返回格式异常")
-        points = []
-        for row in data:
-            if not (isinstance(row, (list, tuple)) and len(row) >= 2):
-                continue
-            ts = _parse_openvlab_time_to_epoch_sec(row[0])
-            val = _safe_float(row[1])
-            if ts is None or val is None:
-                continue
-            points.append({"time": int(ts), "value": float(val)})
-        out_points = _bucket_openvlab_history_points(points, source_resolution, resolution)
-        result = {
-            "ok": True,
-            "symbol": history_symbol,
-            "resolution": resolution,
-            "source_resolution": source_resolution,
-            "points": out_points,
-            "error": "",
-        }
-        with _OPENVLAB_HISTORY_SKEW_LOCK:
-            _OPENVLAB_HISTORY_SKEW_CACHE[key] = {"t": now, "payload": result}
-        return result
-    except urllib.error.HTTPError as exc:
-        try:
-            body = exc.read().decode("utf-8", errors="replace")
-        except Exception:
-            body = ""
-        err = f"OpenVLab SKEW HTTP {getattr(exc, 'code', '')}: {body or str(exc)}"
-    except Exception as exc:
-        err = f"OpenVLab SKEW 拉取失败：{exc}"
-    return {"ok": False, "symbol": history_symbol, "resolution": resolution, "points": [], "error": err}
+    req_url = f"{OPENVLAB_HISTORY_SKEW_URL}?{params}"
+    signed = _openvlab_signed_get(req_url)
+    if not signed.get("ok"):
+        return {"ok": False, "symbol": history_symbol, "resolution": resolution, "points": [], "error": str(signed.get("error") or "")}
+    payload = signed.get("payload") or {}
+    data = payload.get("result", {}).get("data")
+    if not isinstance(data, list):
+        return {"ok": False, "symbol": history_symbol, "resolution": resolution, "points": [], "error": "OpenVLab 历史偏度返回格式异常"}
+    points = []
+    for row in data:
+        if not (isinstance(row, (list, tuple)) and len(row) >= 2):
+            continue
+        ts = _parse_openvlab_time_to_epoch_sec(row[0])
+        val = _safe_float(row[1])
+        if ts is None or val is None:
+            continue
+        points.append({"time": int(ts), "value": float(val)})
+    out_points = _bucket_openvlab_history_points(points, source_resolution, resolution)
+    result = {
+        "ok": True,
+        "symbol": history_symbol,
+        "resolution": resolution,
+        "source_resolution": source_resolution,
+        "points": out_points,
+        "error": "",
+    }
+    with _OPENVLAB_HISTORY_SKEW_LOCK:
+        _OPENVLAB_HISTORY_SKEW_CACHE[key] = {"t": now, "payload": result}
+    return result
 
 
 def _match_openvlab_option_metrics(resolved_symbol: str) -> Dict[str, object]:
@@ -1989,7 +2109,7 @@ def _feishu_header_template_by_direction(direction: str) -> str:
     return "orange"
 
 
-def _schedule_gex_snapshot_warm(symbol: str, net_mode: str = "flow_weighted", force_refresh: bool = False) -> None:
+def _schedule_gex_snapshot_warm(symbol: str, net_mode: str = "flow_weighted", force_refresh: bool = False, change_seconds: int = 0) -> None:
     sym = _normalize_symbol(symbol)
     if not sym or GEX_CORE_IMPORT_ERROR:
         return
@@ -2014,7 +2134,7 @@ def _schedule_gex_snapshot_warm(symbol: str, net_mode: str = "flow_weighted", fo
                     warm_snapshot_context(sym, bar_seconds=_bar_seconds_of_interval("2m"), remember_recent=False)
                 except Exception:
                     pass
-            _safe_fetch_gex_snapshot(sym, net_mode=cache_key[1], force_refresh=force_refresh, allow_stale_on_error=True)
+            _safe_fetch_gex_snapshot(sym, net_mode=cache_key[1], force_refresh=force_refresh, allow_stale_on_error=True, change_seconds=change_seconds)
         finally:
             with _GEX_WARMING_LOCK:
                 _GEX_WARMING.pop(cache_key, None)
@@ -2221,9 +2341,12 @@ def _schedule_series_prewarm(
         _SERIES_WARMING[cache_key] = now
 
     def _runner():
+        # 这个预热服务于 GEX 算分（只需要标的价格），走独立 scan 会话，
+        # 不再占用前端共享行情队列，避免把用户切周期的请求堵在日线历史等待后面。
         try:
             resolved = _resolve_chart_symbol(raw, exchange=ex, contract_mode=mode)
-            svc.ensure(resolved, _bar_seconds_of_interval(itv), data_length=500)
+            if resolved:
+                fetch_snapshot(underlying=resolved, net_mode="flow_weighted", remember_recent=False, use_scan_session=True, wait_seconds=6)
         except Exception:
             pass
         finally:
@@ -2871,6 +2994,11 @@ async def lifespan(_: FastAPI):
     _start_sixdim_auto_thread()
     # 启动 ws 推送循环（K 线增量推送），否则前端订阅后收不到实时更新
     await hub.start()
+    # 天勤登录 + 建连需十几秒到几十秒，启动即预热，避免首个切换请求干等超时
+    try:
+        svc.prewarm()
+    except Exception:
+        pass
     # 自选品种先订阅日线让行情连接就绪，再解析合约预热 GEX
     try:
         threading.Thread(
@@ -3117,7 +3245,13 @@ def compute_series(
     source_limit = limit2 * 2 + 40 if source_bar_seconds != target_bar_seconds else limit2 + 20
     # 订阅 K 线时只拉取必要长度，避免 1d 下默认 2000 根导致首屏等待过久/超时
     # (ws/HTTP 请求同时到来时会放大该问题)。2m 使用 1m 本地合成，规避部分品种 120s 历史过短。
-    klines, quote = svc0.ensure(resolved_symbol, source_bar_seconds, data_length=min(5000, max(120, source_limit)))
+    need_len = min(5000, max(120, source_limit))
+    # 已订阅过的品种/周期直接用缓存返回，切回来秒开
+    cached_pair = svc0.cached_klines(resolved_symbol, source_bar_seconds)
+    if cached_pair is not None:
+        klines, quote = cached_pair
+    else:
+        klines, quote = svc0.ensure(resolved_symbol, source_bar_seconds, data_length=need_len)
     t_ms: List[int] = []
     o: List[float] = []
     h: List[float] = []
@@ -3128,18 +3262,14 @@ def compute_series(
     osc: List[float] = []
     n = 0
     # 数据不足时只做少量快速重试，剩余缺口交给 WS 增量补齐，避免首屏被 sleep 拖长
-    for _ in range(4):
-        raw_limit = source_limit if source_bar_seconds != target_bar_seconds else limit2
-        t_ms, o, h, l, c, v, oi = _series_from_klines(klines, raw_limit)
-        if source_bar_seconds != target_bar_seconds:
-            t_ms, o, h, l, c, v, oi = _aggregate_ohlcv_series(t_ms, o, h, l, c, v, oi, source_bar_seconds, target_bar_seconds)
-            t_ms, o, h, l, c, v, oi = t_ms[-limit2:], o[-limit2:], h[-limit2:], l[-limit2:], c[-limit2:], v[-limit2:], oi[-limit2:]
-        candles = candles_from_ohlcv(t_ms, o, h, l, c, v, target_bar_seconds)
-        _, _, osc = cvd_oscillator(candles, fast=34, slow=200)
-        n = min(len(t_ms), len(o), len(h), len(l), len(c), len(v), len(oi), len(osc))
-        if n >= 30:
-            break
-        time.sleep(0.15)
+    raw_limit = source_limit if source_bar_seconds != target_bar_seconds else limit2
+    t_ms, o, h, l, c, v, oi = _series_from_klines(klines, raw_limit)
+    if source_bar_seconds != target_bar_seconds:
+        t_ms, o, h, l, c, v, oi = _aggregate_ohlcv_series(t_ms, o, h, l, c, v, oi, source_bar_seconds, target_bar_seconds)
+        t_ms, o, h, l, c, v, oi = t_ms[-limit2:], o[-limit2:], h[-limit2:], l[-limit2:], c[-limit2:], v[-limit2:], oi[-limit2:]
+    candles = candles_from_ohlcv(t_ms, o, h, l, c, v, target_bar_seconds)
+    _, _, osc = cvd_oscillator(candles, fast=34, slow=200)
+    n = min(len(t_ms), len(o), len(h), len(l), len(c), len(v), len(oi), len(osc))
     t_ms = t_ms[-n:]
     o = o[-n:]
     h = h[-n:]
@@ -3187,6 +3317,7 @@ def compute_series(
         },
         "gex": gex_payload.get("data"),
         "gex_error": gex_payload.get("error") or "",
+        "options_underlying": str((gex_payload.get("data") or {}).get("underlying") or "") if gex_payload.get("ok") else "",
     }
 
 
@@ -3202,10 +3333,13 @@ def _profile_time_range_ms(candles, lookback_days: int) -> Optional[Dict[str, in
     return {"start_ms": start_ms, "end_ms": end_ms}
 
 
-SERIES_CACHE_TTL_SEC = max(1.0, float(os.environ.get("SERIES_CACHE_TTL_SEC", "10") or 10))
+SERIES_CACHE_TTL_SEC = max(1.0, float(os.environ.get("SERIES_CACHE_TTL_SEC", "30") or 30))
 _SERIES_CACHE: Dict[tuple, Dict[str, object]] = {}
 _SERIES_CACHE_LOCK = threading.RLock()
 _SERIES_CACHE_MAX = 128
+# 同一 cache_key 的并发请求合并（single-flight），避免重复计算排队
+_SERIES_FLIGHT: Dict[tuple, Dict[str, object]] = {}
+_SERIES_FLIGHT_LOCK = threading.RLock()
 
 
 def _series_cache_get(key: tuple) -> Optional[Dict[str, object]]:
@@ -3247,18 +3381,42 @@ def api_series(
         cached = _series_cache_get(cache_key)
         if cached is not None:
             return JSONResponse(cached)
-        data = compute_series(
-            svc,
-            symbol,
-            bar_seconds,
-            limit=limit,
-            exchange=exchange,
-            contract_mode=contract_mode,
-            include_gex=(int(include_gex) != 0),
-        )
-        if isinstance(data, dict) and data.get("ok"):
-            _series_cache_put(cache_key, data)
-        return JSONResponse(data)
+        # 品种/周期刚切换时，同一份数据可能被多个请求同时拉取（首屏 + 预热 + 各指标接口），
+        # 这里按 cache_key 合并成一次计算，其余请求等待结果，避免排队叠加变慢
+        leader, flight = False, None
+        with _SERIES_FLIGHT_LOCK:
+            flight = _SERIES_FLIGHT.get(cache_key)
+            if flight is None:
+                flight = {"event": threading.Event(), "data": None, "error": None}
+                _SERIES_FLIGHT[cache_key] = flight
+                leader = True
+        if not leader:
+            flight["event"].wait(timeout=60)
+            if flight["data"] is not None:
+                return JSONResponse(flight["data"])
+            if flight["error"]:
+                return JSONResponse({"ok": False, "error": flight["error"]}, status_code=500)
+        try:
+            data = compute_series(
+                svc,
+                symbol,
+                bar_seconds,
+                limit=limit,
+                exchange=exchange,
+                contract_mode=contract_mode,
+                include_gex=(int(include_gex) != 0),
+            )
+            if isinstance(data, dict) and data.get("ok"):
+                _series_cache_put(cache_key, data)
+            flight["data"] = data
+            return JSONResponse(data)
+        except Exception as e:
+            flight["error"] = str(e)
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+        finally:
+            with _SERIES_FLIGHT_LOCK:
+                _SERIES_FLIGHT.pop(cache_key, None)
+            flight["event"].set()
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
@@ -4139,7 +4297,7 @@ def compute_sixdim_score(
     now = time.time()
     with _SIXDIM_CACHE_LOCK:
         cached = _SIXDIM_CACHE.get(cache_key)
-        if (not force_refresh) and cached and (now - float(cached.get("t", 0.0))) <= SIXDIM_CACHE_TTL_SEC:
+        if (not force_refresh) and cached and _sixdim_cache_entry_fresh(cached, use_llm):
             payload = dict(cached.get("payload") or {})
             # 大模型请求只在缓存本身就是模型结果时直接复用；
             # 规则结果（如模型调用失败后写入的降级结果）要等冷却期结束再重试，避免每次请求都卡满超时。
@@ -4194,6 +4352,7 @@ def compute_sixdim_score(
     result["spot"] = ctx.get("spot")
     result["spot_source"] = ctx.get("spot_source") or ""
     result["gex_error"] = str(raw.get("gex_error") or "")
+    result["options_underlying"] = str(raw.get("options_underlying") or "")
     result["context_status"] = dict(ctx.get("context_status") or {})
     if engine == "rule" and use_llm:
         result["llm_error"] = str(llm_info.get("error") or "")
@@ -4206,6 +4365,8 @@ def compute_sixdim_score(
         if len(_SIXDIM_CACHE) > 512:
             for k in sorted(_SIXDIM_CACHE, key=lambda x: float(_SIXDIM_CACHE[x].get("t", 0.0)))[:256]:
                 _SIXDIM_CACHE.pop(k, None)
+    # 手动/按需计算的评分也立即落盘，保证重启后仍能从磁盘恢复（否则重启即丢失）
+    threading.Thread(target=_sixdim_cache_save, name="sixdim-cache-save", daemon=True).start()
     return result
 
 
@@ -4356,6 +4517,9 @@ def _sixdim_collect_context(sym: str, resolved: str, series: Dict[str, object], 
     # 东方财富兜底只作为「OpenVLab 缺数据」时的补充，不能和主链路抢线程池：
     # 它放在独立的小线程池里，取不到就直接跳过，绝不影响主评分。
     em_wh_fut = _SIXDIM_EM_POOL.submit(_sixdim_safe_call, _em_warehouse_for_product, product)
+    # 平值隐波(ATMV)/偏度指标：来自 OpenVLab 波动率数据，用于「期权情绪」维度。
+    # 与席位/期限结构并发执行，超时按缺失处理，不拖慢主评分。
+    vol_fut = _SIXDIM_CTX_POOL.submit(_sixdim_safe_call, _match_openvlab_option_metrics, resolved)
     em_opt_fut = None
     if not isinstance(gex, dict) or not isinstance(gex.get("oi_pcr"), (dict, int, float)):
         em_opt_fut = _SIXDIM_EM_POOL.submit(_sixdim_safe_call, _em_options_dim_payload, product)
@@ -4393,6 +4557,20 @@ def _sixdim_collect_context(sym: str, resolved: str, series: Dict[str, object], 
         seat = None
     if seat:
         ctx["seat_net"] = seat
+    try:
+        vol_metrics = vol_fut.result(timeout=SIXDIM_CTX_WAIT_SEC)
+    except Exception:
+        vol_metrics = None
+    if isinstance(vol_metrics, dict) and vol_metrics.get("metrics"):
+        vm = vol_metrics.get("metrics") or {}
+        if any(vm.get(k) is not None for k in ("atmv_current", "atmv_percentile", "skew_current")):
+            ctx["vol_metrics"] = {
+                "atmv_current": vm.get("atmv_current"),
+                "atmv_percentile": vm.get("atmv_percentile"),
+                "rv22": vm.get("rv22"),
+                "skew_current": vm.get("skew_current"),
+                "skew_percentile": vm.get("skew_percentile"),
+            }
     if em_opt_fut is not None:
         # GEX 期权链缺失时，用东方财富同品种期货持仓/成交作资金参与度兜底。
         # 该兜底只是辅助参考，最多等 2 秒，超时直接跳过，绝不拖慢主评分。
@@ -4520,7 +4698,7 @@ def _sixdim_cache_get(sym: str, exchange: str, contract_mode: str, use_llm: bool
             payload = cached.get("payload") or {}
             if not payload.get("ok"):
                 continue
-            if (time.time() - float(cached.get("t", 0.0))) <= SIXDIM_CACHE_TTL_SEC:
+            if _sixdim_cache_entry_fresh(cached, use_llm):
                 return dict(payload)
             found = found or dict(payload)
     return found
@@ -4551,6 +4729,22 @@ def _sixdim_auto_targets() -> List[str]:
         if len(out) >= SIXDIM_AUTO_LIMIT:
             break
     return out
+
+
+def _sixdim_cache_entry_fresh(cached: Dict[str, object], use_llm: bool) -> bool:
+    """判断单条缓存是否仍在有效期内。
+
+    - 详情（use_llm=True）：当天内一直有效，不因 10 分钟 TTL 过期而重算；
+    - 列表（use_llm=False）：仍按 SIXDIM_CACHE_TTL_SEC 短 TTL，便于盘中轮询刷新。
+    跨天后（日期变化）详情也会失效，触发重新计算。
+    """
+    ts = float(cached.get("t", 0.0) or 0.0)
+    if use_llm:
+        try:
+            return datetime.fromtimestamp(ts).date() == datetime.now().date()
+        except Exception:
+            return (time.time() - ts) <= SIXDIM_CACHE_TTL_SEC
+    return (time.time() - ts) <= SIXDIM_CACHE_TTL_SEC
 
 
 def _sixdim_cache_fresh_for_daily(sym: str) -> bool:
@@ -4590,6 +4784,10 @@ def _sixdim_warm_gex(resolved_symbol: str) -> None:
     res = _safe_fetch_gex_snapshot(sym, allow_stale_on_error=True)
     if res.get("ok"):
         _SIXDIM_GEX_WARMED[sym.upper()] = time.time()
+        # 期权已到期回退到其他月份时，把预热标记也写到实际期权标的键上，供读取命中
+        opt_u = str(((res.get("data") or {}).get("underlying")) or "").strip().upper()
+        if opt_u and opt_u != sym.upper():
+            _SIXDIM_GEX_WARMED[opt_u] = time.time()
 
 
 def _sixdim_gex_snapshot(resolved_symbol: str) -> Optional[Dict[str, object]]:
@@ -4641,8 +4839,16 @@ def _sixdim_warm_series(targets: List[str]) -> None:
     for raw in targets:
         sym = _normalize_pool_symbol(raw) or raw
         try:
-            res = compute_series(svc, sym, INTERVAL_TO_BAR_SECONDS["1d"], limit=260, exchange="AUTO", contract_mode="main", include_gex=False)
-            ok = ok or bool(res.get("ok"))
+            resolved = _resolve_chart_symbol(sym, exchange="AUTO", contract_mode="main")
+        except Exception:
+            continue
+        if not resolved:
+            continue
+        try:
+            # 预热只用于让 GEX 算分前拿到标的价格，走独立的 scan 会话（独立 TqApi），
+            # 不占用前端图表共享的 tq_service 行情队列，避免 1d 历史等待把用户切周期请求堵在后面。
+            fetch_snapshot(underlying=resolved, net_mode="flow_weighted", remember_recent=False, use_scan_session=True, wait_seconds=6)
+            ok = True
         except Exception:
             continue
     # 行情可用后再预热 GEX，否则期权链解析会卡在订阅超时上
@@ -4866,7 +5072,9 @@ def api_gex_snapshot(
     contract_mode: str = Query(default="main"),
     net_mode: str = Query(default="flow_weighted"),
     active: int = Query(default=0),
+    interval: str = Query(default="1h"),
 ):
+    change_seconds = _bar_seconds_of_interval(interval)
     try:
         resolved_symbol = _resolve_chart_symbol(symbol, exchange=exchange, contract_mode=contract_mode)
         cached = _get_gex_cache_entry(resolved_symbol, net_mode=net_mode)
@@ -4877,7 +5085,7 @@ def api_gex_snapshot(
             cache_status = str(meta.get("cache_status") or "")
             age_sec = int(meta.get("age_sec") or 0)
             if cache_status == "stale":
-                _schedule_gex_snapshot_warm(resolved_symbol, net_mode=net_mode, force_refresh=True)
+                _schedule_gex_snapshot_warm(resolved_symbol, net_mode=net_mode, force_refresh=True, change_seconds=change_seconds)
                 refresh_scheduled = True
             elif cache_status == "error_cached":
                 err_txt = str(payload.get("error") or "")
@@ -4896,13 +5104,14 @@ def api_gex_snapshot(
             # 这里用 force_refresh 走更短的去抖（15s），避免前端轮询时长时间卡在旧零轴。
             if (not refresh_scheduled) and int(active or 0) == 1:
                 if age_sec > int(GEX_ACTIVE_REFRESH_SEC):
-                    _schedule_gex_snapshot_warm(resolved_symbol, net_mode=net_mode, force_refresh=True)
+                    _schedule_gex_snapshot_warm(resolved_symbol, net_mode=net_mode, force_refresh=True, change_seconds=change_seconds)
                     refresh_scheduled = True
+            gex_payload = payload.get("data")
             return JSONResponse(
                 {
                     "ok": bool(payload.get("ok")),
                     "symbol": resolved_symbol,
-                    "gex": payload.get("data"),
+                    "gex": gex_payload,
                     "error": payload.get("error") or "",
                     "cache_status": cache_status,
                     "cached_at_ms": int(meta.get("cached_at_ms") or 0),
@@ -4925,7 +5134,7 @@ def api_gex_snapshot(
                 },
                 status_code=500,
             )
-        _schedule_gex_snapshot_warm(resolved_symbol, net_mode=net_mode, force_refresh=False)
+        _schedule_gex_snapshot_warm(resolved_symbol, net_mode=net_mode, force_refresh=False, change_seconds=change_seconds)
         return JSONResponse(
             {
                 "ok": False,
@@ -4999,6 +5208,31 @@ def api_atmvol_history(
                 "error": str(result.get("error") or ""),
             },
             status_code=status,
+        )
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+
+
+@app.get("/api/atm_metrics")
+def api_atm_metrics(
+    symbol: str = Query(default="au"),
+    exchange: str = Query(default="AUTO"),
+    contract_mode: str = Query(default="main"),
+):
+    """返回指定品种当前的平值隐波指标（atmv_current / atmv_percentile / rv22 / skew），
+    供前端图表右上角展示“隐波分位”。数据源为 OpenVLab ctamap（带签名鉴权）。"""
+    try:
+        resolved_symbol = _resolve_chart_symbol(symbol, exchange=exchange, contract_mode=contract_mode)
+        result = _match_openvlab_option_metrics(resolved_symbol)
+        metrics = result.get("metrics") if isinstance(result, dict) else None
+        return JSONResponse(
+            {
+                "ok": bool(result.get("ok")) if isinstance(result, dict) else False,
+                "symbol": resolved_symbol,
+                "metrics": metrics if isinstance(metrics, dict) else None,
+                "error": str(result.get("error") or "") if isinstance(result, dict) else "no result",
+            },
+            status_code=200,
         )
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
@@ -5084,6 +5318,62 @@ def api_volume_profile(
         if int(summary_only) != 0:
             return JSONResponse({"ok": True, "symbol": resolved_symbol, "summary": summary})
         return JSONResponse({"ok": True, "symbol": resolved_symbol, "profile": prof, "summary": summary})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+
+
+@app.get("/api/tick_profile")
+def api_tick_profile(
+    symbol: str = Query(default="au"),
+    interval: str = Query(default="4h"),
+    exchange: str = Query(default="AUTO"),
+    contract_mode: str = Query(default="main"),
+    max_bins: int = Query(default=400, ge=50, le=1200),
+    window_hours: float = Query(default=24.0, ge=0.0, le=24.0),
+    metric: str = Query(default="volume"),
+    request: Request = None,
+):
+    """逐价位分布，metric 控制口径：
+    - volume（默认）：long/short = 主动买/主动卖成交量
+    - open：long/short = 主动买/主动卖开仓量（ΔOI>0，真持仓增量）
+    支持 ETag 协商缓存：tick 无新增时返回 304，前端可直接复用本地结果。
+    """
+    try:
+        resolved_symbol = _resolve_chart_symbol(symbol, exchange=exchange, contract_mode=contract_mode)
+        # tick 统计固定挂在 1m 订阅上，任何图表周期共享同一份数据
+        svc.ensure_tick_subscription(resolved_symbol)
+        prof = svc.compute_tick_profile(
+            resolved_symbol,
+            max_bins=int(max_bins),
+            window_sec=int(max(0.0, float(window_hours)) * 3600),
+            metric=str(metric or "volume"),
+        )
+        # ETag 由品种 + 参数 + tick 最新时间 + 分桶数生成，只有数据真正变化时才变
+        etag = '"%s-%s-%s-%s-%s-%s"' % (
+            resolved_symbol,
+            int(max_bins),
+            int(float(window_hours) * 3600),
+            int(prof.get("end_ms") or 0),
+            int(prof.get("tick_count") or 0),
+            str(metric or "volume"),
+        )
+        headers = {"ETag": etag, "Cache-Control": "no-cache"}
+        if request is not None:
+            inm = request.headers.get("if-none-match")
+            if inm and inm.strip() == etag:
+                return Response(status_code=304, headers=headers)
+        return JSONResponse({
+            "ok": True,
+            "symbol": resolved_symbol,
+            "window_hours": float(window_hours),
+            "metric": str(metric or "volume"),
+            "bins": prof.get("bins") or [],
+            "tick_count": int(prof.get("tick_count") or 0),
+            "start_ms": int(prof.get("start_ms") or 0),
+            "end_ms": int(prof.get("end_ms") or 0),
+            "pending": bool(prof.get("pending")),
+            "diag": prof.get("diag") or {},
+        }, headers=headers)
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 

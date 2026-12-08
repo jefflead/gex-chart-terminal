@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 GEX_CORE_CACHE_DIR = DATA_DIR / "gex_core_cache"
 PREV_SNAPSHOT_CACHE_PATH = GEX_CORE_CACHE_DIR / "prev_snapshot.json"
+OI_HISTORY_CACHE_PATH = GEX_CORE_CACHE_DIR / "oi_history.json"
 MAIN_UNDERLYING_CACHE_PATH = GEX_CORE_CACHE_DIR / "main_underlying.json"
 SCAN_UNIVERSE_CACHE_PATH = GEX_CORE_CACHE_DIR / "scan_universe.json"
 
@@ -35,6 +36,13 @@ NET_MODE_LABELS = {
 _PREV_LOCK = threading.Lock()
 _PREV_SNAPSHOT = {}  # underlying -> {"t": epoch_sec, "options": {symbol: {"oi": float, "px": float}}}
 _PREV_SNAPSHOT_DISK_LOADED = False
+
+# 逐合约 OI 历史环形缓冲：underlying -> [{t, oi:{symbol:oi}}...]
+# 用于按“当前 K 线周期”回溯最近一段时间的 OI，从而计算 GEX 敞口增减。
+_OI_HISTORY_LOCK = threading.Lock()
+_OI_HISTORY = {}
+_OI_HISTORY_DISK_LOADED = False
+_OI_HISTORY_MAX_AGE_SEC = max(60.0, float(os.getenv("GEX_CORE_OI_HISTORY_MAX_AGE_SEC", "604800")))  # 默认保留 7 天
 
 _SUGGEST_LOCK = threading.Lock()
 _SUGGEST_CACHE = {}  # (exchange_id, product_id_upper, expired_flag) -> {"t": epoch_sec, "symbols": [str]}
@@ -370,6 +378,13 @@ def _get_shared_api(debug: bool = False):
             _API_SESSION = TqApi(auth=TqAuth(user, pwd), debug=(True if debug else None), disable_print=True)
             _API_SESSION_CREDS = creds
             _reset_runtime_caches()
+            # 天勤建连后需要跑几轮 wait_update 才能接收服务端数据（合约列表等），
+            # 否则紧接着的 query_cont_quotes 会一直阻塞；先预热一下，让首次解析/切换更快
+            try:
+                for _ in range(5):
+                    _API_SESSION.wait_update(deadline=time.time() + 0.3)
+            except Exception:
+                pass
         return _API_SESSION
 
 
@@ -512,28 +527,42 @@ def resolve_main_underlying(
                 return symbol
 
     api = _get_shared_api(debug=debug)
-    with _API_LOCK:
-        try_ids = [product_upper]
-        if product_upper.lower() != product_upper:
-            try_ids.append(product_upper.lower())
+    try_ids = [product_upper]
+    if product_upper.lower() != product_upper:
+        try_ids.append(product_upper.lower())
 
+    def _query():
         found = ""
-        for pid in try_ids:
-            try:
-                # exchange_id="AUTO" 时：不指定交易所，让天勤返回该品种的主力连续对应标的列表
-                if exchange_id == "AUTO":
-                    symbols = api.query_cont_quotes(product_id=pid)
-                else:
-                    symbols = api.query_cont_quotes(exchange_id=exchange_id, product_id=pid)
-            except Exception:
-                continue
-            if symbols:
-                for sym in symbols:
-                    if isinstance(sym, str) and "." in sym:
-                        found = sym
-                        break
-            if found:
-                break
+        with _API_LOCK:
+            for pid in try_ids:
+                try:
+                    # exchange_id="AUTO" 时：不指定交易所，让天勤返回该品种的主力连续对应标的列表
+                    if exchange_id == "AUTO":
+                        symbols = api.query_cont_quotes(product_id=pid)
+                    else:
+                        symbols = api.query_cont_quotes(exchange_id=exchange_id, product_id=pid)
+                except Exception:
+                    continue
+                if symbols:
+                    for sym in symbols:
+                        if isinstance(sym, str) and "." in sym:
+                            found = sym
+                            break
+                if found:
+                    break
+        return found
+
+    # 新合约在第一次查询时服务端列表可能还没推送齐，最多重试 3 轮
+    found = ""
+    for _attempt in range(3):
+        found = _query()
+        if found:
+            break
+        try:
+            with _API_LOCK:
+                api.wait_update(deadline=time.time() + 0.6)
+        except Exception:
+            time.sleep(0.3)
 
     if not found:
         raise RuntimeError(f"未找到 {exchange_id}.{product} 对应的主力合约。")
@@ -614,6 +643,91 @@ def resolve_underlying(
                 return best
 
     raise RuntimeError("未能自动匹配到可用合约，请手动指定交易所或输入完整合约代码。")
+
+
+def _parse_contract_number(symbol: str):
+    tail = _underlying_tail(symbol)
+    m = re.match(r"^[a-zA-Z]+(\d+)", tail)
+    if not m:
+        return None
+    try:
+        return int(m.group(1))
+    except ValueError:
+        return None
+
+
+def _list_option_pairs(api, exchange_id: str, product_upper: str):
+    """列出同品种下所有期货合约及其对应期权链，返回 [(fut_symbol, opt_symbols)]。"""
+    try_ids = [product_upper]
+    if product_upper.lower() != product_upper:
+        try_ids.append(product_upper.lower())
+    futures = []
+    for pid in try_ids:
+        try:
+            ls = api.query_quotes(ins_class="FUTURE", exchange_id=exchange_id, product_id=pid, expired=False)
+        except Exception:
+            ls = []
+        if ls:
+            futures = [s for s in ls if isinstance(s, str) and "." in s]
+            break
+    pairs = []
+    for fut in futures:
+        try:
+            opt_symbols = api.query_options(fut, expired=False)
+        except Exception:
+            opt_symbols = []
+        if opt_symbols:
+            pairs.append((fut, list(opt_symbols)))
+    return pairs
+
+
+def resolve_option_underlying(
+    underlying: str,
+    *,
+    debug: bool = False,
+):
+    """为某个期货合约找一条可用的期权链。
+
+    天勤的期权链必须挂在具体期货合约上（如 DCE.ap2601）。当传入月度合约的期权已到期
+    （query_options 返回空），按「同品种、到期月份最接近且期权仍在市」的合约回退，
+    优先向近月找，其次远月。无任何可用期权时返回 None。
+    返回的合约由调用方直接传给 fetch_snapshot 读取期权链。
+    """
+    sym = str(underlying or "").strip()
+    if not sym or "." not in sym:
+        return None
+    exchange_id, tail = sym.split(".", 1)
+    exchange_id = exchange_id.strip().upper()
+    m = re.match(r"^([a-zA-Z]+)", tail)
+    if not exchange_id or not m:
+        return None
+    product_upper = m.group(1).upper()
+
+    api = _get_shared_api(debug=debug)
+    with _API_LOCK:
+        try:
+            direct = api.query_options(sym, expired=False)
+        except Exception:
+            direct = []
+        if direct:
+            return sym
+        pairs = _list_option_pairs(api, exchange_id, product_upper)
+
+    if not pairs:
+        return None
+    current_no = _parse_contract_number(sym)
+    if current_no is None:
+        return sorted(pairs, key=lambda p: _underlying_contract_sort_key(p[0]))[0][0]
+
+    def _dist(item):
+        no = _parse_contract_number(item[0])
+        if no is None:
+            return (float("inf"), 0)
+        delta = no - current_no
+        # 优先近月（delta<=0），到期月份越接近越好；其次远月
+        return (0 if delta <= 0 else 1, abs(delta))
+
+    return sorted(pairs, key=_dist)[0][0]
 
 
 def discover_option_underlyings(
@@ -1642,16 +1756,116 @@ def _wall_near_spot(prices, values, spot_price: float, side: str):
     return {"strike": round(best[0], 6), "gex": float(best[2]), "side": side}
 
 
-def _strike_ladder(per_option, spot_price: float, risk_free_rate: float, include_s2: bool):
+def _normalize_oi_history_entry(entry):
+    """校验磁盘读回的一条 OI 记录：{"t": float, "oi": {sym: float}}。"""
+    if not isinstance(entry, dict):
+        return None
+    t0 = _safe_float_or_none(entry.get("t"))
+    if not t0 or t0 <= 0:
+        return None
+    oi_raw = entry.get("oi")
+    if not isinstance(oi_raw, dict):
+        return None
+    oi = {}
+    for sym, val in oi_raw.items():
+        if not sym:
+            continue
+        v = _safe_float_or_none(val)
+        if v is not None and v >= 0:
+            oi[str(sym)] = float(v)
+    if not oi:
+        return None
+    return {"t": float(t0), "oi": oi}
+
+
+def _load_oi_history_from_disk() -> None:
+    """启动时从磁盘恢复 OI 历史缓冲，按保留时长裁剪（线程安全）。"""
+    global _OI_HISTORY_DISK_LOADED
+    with _OI_HISTORY_LOCK:
+        if _OI_HISTORY_DISK_LOADED:
+            return
+        raw = _read_json_file(OI_HISTORY_CACHE_PATH)
+        if isinstance(raw, dict):
+            now = time.time()
+            expire_before = now - _OI_HISTORY_MAX_AGE_SEC
+            for underlying, buf in raw.items():
+                if not underlying or not isinstance(buf, list):
+                    continue
+                recs = []
+                for entry in buf:
+                    norm = _normalize_oi_history_entry(entry)
+                    if norm and norm["t"] >= expire_before:
+                        recs.append(norm)
+                if recs:
+                    recs.sort(key=lambda x: x["t"])
+                    _OI_HISTORY[str(underlying)] = recs
+        _OI_HISTORY_DISK_LOADED = True
+
+
+def _flush_oi_history_to_disk_locked() -> None:
+    """把 OI 历史缓冲写盘（调用方需持有 _OI_HISTORY_LOCK）。"""
+    _write_json_file(OI_HISTORY_CACHE_PATH, _OI_HISTORY)
+
+
+def _record_oi_history_locked(underlying: str, per_option: dict, now_ts: float) -> None:
+    """记录一次当前逐合约 OI 到环形缓冲（调用方需持有 _OI_HISTORY_LOCK）。"""
+    if not underlying or not isinstance(per_option, dict):
+        return
+    snap = {}
+    for sym, item in per_option.items():
+        if not sym or not isinstance(item, dict):
+            continue
+        try:
+            oi = float(item.get("oi", 0.0))
+        except Exception:
+            continue
+        if oi >= 0:
+            snap[str(sym)] = oi
+    if not snap:
+        return
+    buf = _OI_HISTORY.setdefault(str(underlying), [])
+    buf.append({"t": float(now_ts), "oi": snap})
+    expire_before = float(now_ts) - _OI_HISTORY_MAX_AGE_SEC
+    # 按时间清理过期记录，并限制长度避免无限增长
+    buf[:] = [x for x in buf if float(x.get("t") or 0.0) >= expire_before]
+    max_len = int(_OI_HISTORY_MAX_AGE_SEC // 30) + 16
+    if len(buf) > max_len:
+        del buf[: len(buf) - max_len]
+    # 落盘持久化：每次记录后同步写盘，重启后可按周期回溯
+    _flush_oi_history_to_disk_locked()
+
+
+def _oi_snapshot_at_or_before(underlying: str, target_ts: float):
+    """取 target_ts 时点（或稍早）最近的一条 OI 记录；没有则返回 None。"""
+    _load_oi_history_from_disk()
+    with _OI_HISTORY_LOCK:
+        buf = _OI_HISTORY.get(str(underlying)) or []
+        best = None
+        for rec in buf:
+            t = float(rec.get("t") or 0.0)
+            if t <= target_ts + 1e-6:
+                if best is None or t > float(best.get("t") or 0.0):
+                    best = rec
+        return dict(best.get("oi") or {}) if best else None
+
+
+def _strike_ladder(per_option, spot_price: float, risk_free_rate: float, include_s2: bool, prev_options=None):
     """按真实行权价逐档汇总净 Gamma，供前端画阶梯柱状能量条。
 
     与价格网格不同，这里每个行权价只有一根柱子（范围取到相邻行权价的中点），
     因此档位是真正离散的，画出来是台阶而不是连续弧线。
+
+    prev_options: 上一版快照的 {"symbol": {"oi": float, "px": float}}。
+    若提供，会给每档额外汇总“持仓变化口径的 GEX 敞口增减”：
+      - oi_now / oi_prev: 该行权价上当前 / 上一版的总持仓
+      - doi: 该行权价持仓增减（oi_now - oi_prev）
+      - gex_delta: 该行权价 GEX 敞口的增减量（call 侧为正、put 侧为负，与 net 同号口径）
     """
     by_strike = {}
-    source = per_option.values() if isinstance(per_option, dict) else per_option
+    source_items = per_option.items() if isinstance(per_option, dict) else enumerate(per_option)
     spot = float(spot_price) if isinstance(spot_price, (int, float)) and math.isfinite(spot_price) and spot_price > 0 else 0.0
-    for item in source:
+    prev_map = prev_options if isinstance(prev_options, dict) else {}
+    for key, item in source_items:
         if not isinstance(item, dict):
             continue
         strike = float(item.get("strike", float("nan")))
@@ -1672,8 +1886,32 @@ def _strike_ladder(per_option, spot_price: float, risk_free_rate: float, include
         contribution = gamma * oi * multiplier
         if include_s2:
             contribution *= ref_price * ref_price
-        bucket = by_strike.setdefault(strike, {"call": 0.0, "put": 0.0})
-        if option_class == "CALL":
+        bucket = by_strike.setdefault(strike, {
+            "call": 0.0,
+            "put": 0.0,
+            "oi_now": 0.0,
+            "oi_prev": 0.0,
+            "gex_delta": 0.0,
+        })
+        bucket["oi_now"] += oi
+        sign = 1.0 if option_class == "CALL" else -1.0
+        # 上一版同合约的 OI：支持 {"oi":float} 或直接 float 两种形式。
+        # 用同一 Gamma 口径还原它当时的曝光敞口，与当前敞口相减即为“敞口增减”。
+        prev_item = prev_map.get(key) if isinstance(prev_map, dict) else None
+        if isinstance(prev_item, dict):
+            oi_prev = float(prev_item.get("oi", 0.0))
+        elif isinstance(prev_item, (int, float)):
+            oi_prev = float(prev_item)
+        else:
+            oi_prev = 0.0
+        if oi_prev < 0:
+            oi_prev = 0.0
+        bucket["oi_prev"] += oi_prev
+        # oi_prev 缺失（0）时视为没有对比基准，增减记 0，避免把整笔存量误当成“新增”。
+        if oi_prev > 0:
+            prev_contrib = contribution * (oi_prev / oi) if oi > 0 else 0.0
+            bucket["gex_delta"] += sign * (contribution - prev_contrib)
+        if sign > 0:
             bucket["call"] += contribution
         else:
             bucket["put"] += contribution
@@ -1688,6 +1926,10 @@ def _strike_ladder(per_option, spot_price: float, risk_free_rate: float, include
             "call": bucket["call"],
             "put": -bucket["put"],
             "net": bucket["call"] - bucket["put"],
+            "oi_now": bucket["oi_now"],
+            "oi_prev": bucket["oi_prev"],
+            "doi": bucket["oi_now"] - bucket["oi_prev"],
+            "gex_delta": bucket["gex_delta"],
         })
     return {
         "rows": rows,
@@ -1698,7 +1940,7 @@ def _strike_ladder(per_option, spot_price: float, risk_free_rate: float, include
     }
 
 
-def _compute_gamma_levels(per_option: dict, spot_price: float, risk_free_rate: float, include_s2: bool):
+def _compute_gamma_levels(per_option: dict, spot_price: float, risk_free_rate: float, include_s2: bool, prev_options=None):
     """一次性给出零 Gamma 翻转、Put 墙、Call 墙（同一网格、同一到期日口径）。"""
     front_years, front = _pick_front_expiry(per_option)
     if not front:
@@ -1744,7 +1986,7 @@ def _compute_gamma_levels(per_option: dict, spot_price: float, risk_free_rate: f
             "put": profile["put"],
             "net": profile["net"],
         },
-        "ladder": _strike_ladder(front["options"], spot_price, risk_free_rate, include_s2),
+        "ladder": _strike_ladder(front["options"], spot_price, risk_free_rate, include_s2, prev_options),
         "units": "gex_s2" if include_s2 else "gamma_oi_mult",
     }
 
@@ -1794,6 +2036,7 @@ def fetch_snapshot(
     debug: bool = False,
     remember_recent: bool = True,
     use_scan_session: bool = False,
+    change_seconds: int = 0,
 ):
     if not underlying:
         raise RuntimeError("缺少合约代码。")
@@ -2046,12 +2289,36 @@ def fetch_snapshot(
             per_option=per_option_snapshot,
         )
 
+        # 逐合约 OI 历史：先记录当前快照，并按“当前 K 线周期”回溯取基准做 GEX 敞口增减。
+        now_ts = time.time()
+        # 首次记录前先从磁盘恢复历史，避免重启后丢失既有缓冲（须在持锁前加载）。
+        _load_oi_history_from_disk()
+        with _OI_HISTORY_LOCK:
+            _record_oi_history_locked(underlying, per_option_snapshot, now_ts)
+        prev_options_for_ladder = None
+        change_window_seconds = 0
+        try:
+            change_window_seconds = max(0, int(change_seconds or 0))
+        except Exception:
+            change_window_seconds = 0
+        if change_window_seconds > 0:
+            # 按周期回溯：基准 = 约 change_window_seconds 之前记录的那一版 OI
+            prev_options_for_ladder = _oi_snapshot_at_or_before(underlying, now_ts - change_window_seconds)
+        if not prev_options_for_ladder:
+            # 周期未指定或历史不足时，退回“上一版快照”（与上一刷新周期同比）
+            with _PREV_LOCK:
+                _load_prev_snapshot_from_disk_locked()
+                prev_options_for_ladder = dict(_PREV_SNAPSHOT.get(underlying, {}).get("options", {}))
+
         gamma_levels = _compute_gamma_levels(
             per_option_snapshot,
             spot_price=spot,
             risk_free_rate=risk_free_rate,
             include_s2=include_s2,
+            prev_options=prev_options_for_ladder,
         )
+        if gamma_levels is not None:
+            gamma_levels["change_window_seconds"] = change_window_seconds
 
         net_strength = classify_net_gex_strength(estimated_net_gex, total_gex)
         return {

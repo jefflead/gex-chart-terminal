@@ -1,3 +1,4 @@
+import logging
 import os
 import queue
 import threading
@@ -9,8 +10,12 @@ from typing import Dict, Optional, Tuple
 from tq_proxy import TqApi, TqAuth
 
 
+logger = logging.getLogger("tq_service")
+
+
+TQ_API_INIT_TIMEOUT_SEC = max(5.0, float(os.environ.get("TQ_API_INIT_TIMEOUT_SEC", "120")))
 TQ_SUB_IDLE_TTL_SEC = max(60, int(os.environ.get("TQ_SUB_IDLE_TTL_SEC", "1800")))
-TQ_SUB_MAX_COUNT = max(1, int(os.environ.get("TQ_SUB_MAX_COUNT", "24")))
+TQ_SUB_MAX_COUNT = max(1, int(os.environ.get("TQ_SUB_MAX_COUNT", "60")))
 TQ_SUB_PRUNE_INTERVAL_SEC = max(5, int(os.environ.get("TQ_SUB_PRUNE_INTERVAL_SEC", "30")))
 
 
@@ -24,6 +29,14 @@ def _classify_trade_side(price: float, bid: float, ask: float, last_price, last_
     if last_price is not None and price < float(last_price):
         return -1
     return int(last_side or 0)
+
+
+def _price_key(price: float) -> str:
+    """把成交价格式化为稳定的字符串 key（去除浮点尾差）。"""
+    try:
+        return f"{float(price):.6f}".rstrip("0").rstrip(".")
+    except Exception:
+        return str(price)
 
 
 def _env(name: str) -> str:
@@ -43,11 +56,19 @@ class TqKlineService:
         self.api: Optional[TqApi] = None
         self._lock = threading.RLock()
         self._subs: Dict[SubKey, Dict[str, object]] = {}
+        # 持仓分布结果缓存：key=symbol|max_bins|window_sec -> {last_dt, result}
+        # 仅在 tick_last_datetime 变化时才重算，供前端轮询直接命中
+        self._tick_profile_cache: Dict[str, Dict[str, object]] = {}
         self._thread: Optional[threading.Thread] = None
         self._tasks: "queue.Queue[Optional[dict]]" = queue.Queue()
         self._running = False
         self._last_prune_at = 0.0
         self._rebuild_requested = False
+        # TqApi 创建（登录 + 建连）需要十几秒到几十秒，期间无法处理订阅任务；
+        # 单独后台建连，避免首个订阅请求干等超时。
+        self._api_ready = threading.Event()
+        self._api_error = ""
+        self._api_thread: Optional[threading.Thread] = None
 
     def close(self) -> None:
         with self._lock:
@@ -73,6 +94,37 @@ class TqKlineService:
             self._thread = threading.Thread(target=self._run, name="tq-kline-service", daemon=True)
             self._thread.start()
 
+    def prewarm(self) -> None:
+        """提前建连，让后续订阅不必等待 TqApi 初始化。"""
+        self._ensure_thread()
+
+    def _submit_wait(self, timeout: float) -> None:
+        """向任务线程插一个短 wait_update，用于在切换品种时让新数据链路尽快追平。"""
+        try:
+            self._tasks.put({"type": "wait", "timeout": max(0.1, float(timeout))})
+        except Exception:
+            pass
+
+    def _start_api_init(self) -> None:
+        if self.api:
+            self._api_ready.set()
+            return
+        if self._api_thread and self._api_thread.is_alive():
+            return
+        self._api_error = ""
+        self._api_thread = threading.Thread(target=self._init_api_in_thread, name="tq-api-init", daemon=True)
+        self._api_thread.start()
+
+    def _init_api_in_thread(self) -> None:
+        try:
+            api = self._ensure_api_in_thread()
+            with self._lock:
+                self.api = api
+            self._api_ready.set()
+        except Exception as exc:
+            self._api_error = str(exc)
+            self._api_ready.set()
+
     def ensure(self, symbol: str, bar_seconds: int, data_length: int = 2000) -> Tuple[object, object]:
         sym = str(symbol or "").strip()
         if not sym:
@@ -87,6 +139,10 @@ class TqKlineService:
             if sub:
                 self._touch_sub_locked(sub)
                 return sub["klines"], sub["quote"]
+        # 首次订阅先等建连完成（失败也放行，让任务线程把错误带给调用方）
+        if not self._api_ready.wait(timeout=TQ_API_INIT_TIMEOUT_SEC):
+            raise TimeoutError(f"行情连接初始化超时：{sym} {bs}s")
+        _te = time.time()
         task = {
             "type": "ensure",
             "key": key,
@@ -95,13 +151,19 @@ class TqKlineService:
             "data_length": max(50, int(data_length)),
             "event": threading.Event(),
             "error": "",
+            "stage": "queued",
+            "enq_ts": time.time(),
         }
         self._tasks.put(task)
         # 等待订阅完成（不在调用线程里直接碰 TqApi，避免 event loop 冲突）
         if not task["event"].wait(timeout=25.0):
-            raise TimeoutError(f"订阅超时：{sym} {bs}s")
+            raise TimeoutError(f"订阅超时：{sym} {bs}s stage={task.get('stage')}")
         if task["error"]:
             raise RuntimeError(str(task["error"]))
+        spent = time.time() - _te
+        queue_delay = float(task.get("start_ts") or 0.0) - _te
+        if spent > 1.0 or queue_delay > 0.3:
+            logger.info("ensure %s %ss 花费=%.2fs 排队=%.2fs", sym, bs, spent, max(0.0, queue_delay))
         with self._lock:
             sub = self._subs.get(key)
             if not sub:
@@ -121,15 +183,18 @@ class TqKlineService:
         return bar
 
     def _ensure_api_in_thread(self) -> TqApi:
-        if self.api:
-            return self.api
+        # 建连只在 tq-api-init 线程执行；本函数只读已建好的 api
+        api = self.api
+        if api:
+            return api
+        if self._api_error:
+            raise Exception(self._api_error)
         user = _env("TQ_USER")
         pwd = _env("TQ_PASS")
         if not (user and pwd):
             raise Exception("缺少 TQ_USER/TQ_PASS（快期账户）。请先在当前 PowerShell，或 gex-chart-terminal/.env 中配置后再启动/刷新。")
         auth = TqAuth(user, pwd)
-        self.api = TqApi(auth=auth, disable_print=True)
-        return self.api
+        return TqApi(auth=auth, disable_print=True)
 
     def _run(self) -> None:
         # 仅此线程允许调用 TqApi / wait_update，避免与 FastAPI 的 asyncio 事件循环冲突
@@ -138,7 +203,13 @@ class TqKlineService:
                 running = bool(self._running)
             if not running:
                 break
-            # 先处理所有排队任务
+            # 未建连时启动建连线程，期间不去碰 TqApi
+            if not self.api:
+                self._start_api_init()
+                if not self._api_ready.wait(timeout=0.2):
+                    continue
+            # 有排队任务时不要先做无谓的 wait_update：任务本身会推进行情，
+            # 主循环插 wait 只会让请求多等一整轮。
             while True:
                 try:
                     task = self._tasks.get_nowait()
@@ -150,20 +221,55 @@ class TqKlineService:
                         self._running = False
                     break
                 if isinstance(task, dict) and task.get("type") == "ensure":
+                    task["start_ts"] = time.time()
+                    task["stage"] = "start"
                     try:
                         api = self._ensure_api_in_thread()
                         key: SubKey = task["key"]
+                        task["stage"] = "lock"
                         with self._lock:
+                            task["stage"] = "subs-lock"
                             if key in self._subs:
                                 self._touch_sub_locked(self._subs[key])
                                 task["event"].set()
                                 continue
+                        task["stage"] = "get_quote"
                         quote = api.get_quote(task["symbol"])
+                        task["stage"] = "get_kline_serial"
                         klines = api.get_kline_serial(task["symbol"], int(task["bar_seconds"]), data_length=int(task["data_length"]))
+                        task["stage"] = "tick-reuse"
+                        # 同品种换周期时，复用该品种已有订阅的逐笔数据（tick 与周期无关），
+                        # 省掉重新订阅 1 万笔 + 重建分布的等待
+                        ticks = None
+                        for other_key, other_sub in self._subs.items():
+                            if other_key.symbol == key.symbol and other_sub.get("ticks") is not None:
+                                ticks = other_sub["ticks"]
+                                break
+                        target_len = max(30, int(task.get("data_length") or 0))
+
+                        def _sub_ready() -> bool:
+                            # 新订阅刚创建时表里是占位行（时间为 NaT/0），只看行数会误判为“已到齐”。
+                            # 必须行数达标且首尾时间戳都有效，才算历史数据真的到了。
+                            if len(klines) < target_len:
+                                return False
+                            first_ms, last_ms = _kline_span_ms(klines)
+                            return first_ms > 0 and last_ms > 0
+
+                        if not _sub_ready():
+                            # 新订阅后 tqsdk 需要把这条 K 线链路的历史补齐。这里就在行情线程里
+                            # 用短 wait_update 推进，每轮都用“行数达标 + 首尾时间有效”判定，
+                            # 一旦够画图立刻返回，不做固定时长等待。
+                            _deadline = time.time() + 6.0
+                            while time.time() < _deadline and not _sub_ready():
+                                api.wait_update(deadline=time.time() + 0.3)
+                        task["stage"] = "ready"
                         now = time.time()
                         sub = {
                             "quote": quote,
                             "klines": klines,
+                            "ticks": ticks,
+                            "tick_pending": ticks is None,
+                            "tick_seed_done": 0,
                             "data_length": int(task["data_length"]),
                             "created_at": now,
                             "last_access_at": now,
@@ -178,17 +284,11 @@ class TqKlineService:
                             "last_emit_ask_price1": None,
                             "last_emit_bid_volume1": None,
                             "last_emit_ask_volume1": None,
+                            "tick_last_oi": None,
                         }
                         with self._lock:
                             self._subs[key] = sub
-                        # 预热：拿到足够历史 K 线就立即返回，避免每次新订阅固定等待约 2 秒
-                        for _ in range(6):
-                            try:
-                                if len(klines) >= 30:
-                                    break
-                                api.wait_update(deadline=time.time() + 0.35)
-                            except Exception:
-                                break
+                            task["stage"] = "registered"
                     except Exception as exc:
                         task["error"] = str(exc)
                     finally:
@@ -196,12 +296,33 @@ class TqKlineService:
                             task["event"].set()
                         except Exception:
                             pass
+                elif isinstance(task, dict) and task.get("type") == "wait":
+                    # 预热/等待型任务：只推进一次行情循环，让新订阅的数据链路完成握手
+                    try:
+                        api = self.api
+                        if api:
+                            api.wait_update(deadline=time.time() + float(task.get("timeout", 0.5)))
+                    except Exception:
+                        pass
             # 正常跑行情循环
             try:
                 if self._rebuild_requested:
                     self._rebuild_api_in_thread()
-                api = self._ensure_api_in_thread()
+                api = self.api
+                if not api:
+                    time.sleep(0.2)
+                    continue
+                _tl = time.time()
                 api.wait_update(deadline=time.time() + 1.0)
+                self._last_loop = time.time() - _tl
+                try:
+                    self._subscribe_pending_ticks_in_thread(api)
+                except Exception:
+                    pass
+                try:
+                    self._process_tick_updates_in_thread()
+                except Exception:
+                    pass
                 self._maybe_prune_in_thread()
             except Exception:
                 # 网络波动/认证失败时稍作退避，避免打满 CPU
@@ -219,6 +340,16 @@ class TqKlineService:
     def iter_subscriptions(self):
         with self._lock:
             return list(self._subs.items())
+
+    def cached_klines(self, symbol: str, bar_seconds: int):
+        """已有订阅时直接返回缓存 K 线（不等待），没有订阅返回 None。"""
+        key = SubKey(symbol=str(symbol), bar_seconds=int(bar_seconds))
+        with self._lock:
+            sub = self._subs.get(key)
+            if not sub:
+                return None
+            self._touch_sub_locked(sub)
+            return sub.get("klines"), sub.get("quote")
 
     def tick_delta_for_bars_REMOVED(self, symbol: str, bar_seconds: int, t_ms=None) -> Dict[int, float]:
         """Return tick-classified delta keyed by the requested bar open time in milliseconds."""
@@ -267,6 +398,278 @@ class TqKlineService:
         _, _, osc = cvd_oscillator_from_delta(delta, fast=34, slow=200)
         return float(osc[-1]) if osc else None
 
+    def price_side_profile(self, symbol: str, bar_seconds: int, max_bins: int = 400) -> Dict[str, object]:
+        """返回逐价位主动买卖量分布（基于逐笔 tick 成交方向）。
+        结构：{"bins": [{"price": float, "buy": float, "sell": float}, ...], "tick_count": int}
+        bins 按价格升序。
+        """
+        key = SubKey(symbol=str(symbol), bar_seconds=int(bar_seconds))
+        with self._lock:
+            sub = self._subs.get(key)
+            if not sub:
+                return {"bins": [], "tick_count": 0, "diag": {"sub": False}}
+            self._touch_sub_locked(sub)
+            raw = dict(sub.get("tick_price_buckets") or {})
+            ticks = sub.get("ticks")
+            try:
+                ticks_len = int(len(ticks)) if ticks is not None else 0
+            except Exception:
+                ticks_len = -1
+            diag = {
+                "sub": True,
+                "has_ticks": ticks is not None,
+                "ticks_len": ticks_len,
+                "first_dt": int(sub.get("tick_first_datetime") or 0),
+                "last_dt": int(sub.get("tick_last_datetime") or 0),
+                "raw_buckets": len(raw),
+            }
+        if not raw:
+            return {"bins": [], "tick_count": 0, "diag": diag}
+        rows = []
+        for pk, cell in raw.items():
+            try:
+                price = float(pk)
+                buy = float(cell[0])
+                sell = float(cell[1])
+            except Exception:
+                continue
+            if not (math.isfinite(price) and math.isfinite(buy) and math.isfinite(sell)):
+                continue
+            if buy <= 0 and sell <= 0:
+                continue
+            rows.append((price, buy, sell))
+        if not rows:
+            return {"bins": [], "tick_count": 0}
+        rows.sort(key=lambda x: x[0])
+        # 如果分价过多，合并到等距价格桶，保证可视化不糊成一片
+        if len(rows) > int(max_bins):
+            lo = rows[0][0]
+            hi = rows[-1][0]
+            step = (hi - lo) / float(max_bins) if hi > lo else 0.0
+            if step <= 0:
+                rows = rows[: int(max_bins)]
+            else:
+                merged: Dict[int, list] = {}
+                for price, buy, sell in rows:
+                    idx = int((price - lo) / step)
+                    if idx < 0:
+                        idx = 0
+                    elif idx >= int(max_bins):
+                        idx = int(max_bins) - 1
+                    cell = merged.get(idx)
+                    if cell is None:
+                        cell = [lo + step * (idx + 0.5), 0.0, 0.0]
+                        merged[idx] = cell
+                    cell[1] += buy
+                    cell[2] += sell
+                rows = [(c[0], c[1], c[2]) for _, c in sorted(merged.items())]
+        bins = [{"price": round(p, 6), "buy": round(b, 4), "sell": round(s, 4)} for p, b, s in rows]
+        return {
+            "bins": bins,
+            "tick_count": int(len(bins)),
+            "start_ms": int(diag.get("first_dt") or 0),
+            "end_ms": int(diag.get("last_dt") or 0),
+        }
+
+    def ensure_tick_subscription(self, symbol: str, data_length: int = 10000) -> None:
+        """为指定品种建立逐笔订阅（不依赖 K 线周期，使各周期共享同一份 tick 统计）。"""
+        sym = str(symbol or "").strip()
+        if not sym:
+            raise ValueError("symbol empty")
+        # tick 统计与 K 线周期无关，统一挂在 1m 订阅上，避免不同周期各建一份缓存
+        key = SubKey(symbol=sym, bar_seconds=60)
+        self.ensure(sym, 60)
+        # ensure 后 tick 订阅可能还在 pending 队列，主循环会异步补齐；此处不阻塞
+        with self._lock:
+            sub = self._subs.get(key)
+            if sub is not None:
+                self._touch_sub_locked(sub)
+
+    def compute_tick_profile(
+        self,
+        symbol: str,
+        max_bins: int = 400,
+        window_sec: int = 86400,
+        metric: str = "volume",
+    ) -> Dict[str, object]:
+        """逐价位分布，支持三种口径（metric）：
+
+        - "volume"（默认）：long/short = 主动买/主动卖成交量，数据充实，反映成交热度
+        - "open"：long/short = 主动买/主动卖 & ΔOI>0 的累计开仓量（真持仓增量），更稀疏
+        - "split"：额外返回开仓/平仓分解，供前端三层着色：
+            openLong/openShort = ΔOI>0 的开仓量（多头新开 / 空头新开）
+            closeBuy/closeSell = ΔOI<0 的平仓量（主动买平空 / 主动卖平多）
+          此时 long/short 仍为成交量口径。
+
+        net = long - short；window_sec>0 时只统计最近 window_sec 秒内有成交的价位。
+        结果按 (symbol, max_bins, window_sec, metric) 缓存；仅当 tick 有新增
+        （tick_last_datetime 变化）时才重算，避免前端 5s 轮询反复做全量分桶。
+        """
+        sym = str(symbol or "").strip()
+        metric_l = str(metric or "volume").strip().lower()
+        use_open = metric_l == "open"
+        use_split = metric_l == "split"
+        # 成交量口径取 cell[0]/cell[1]，开仓口径取 cell[3]/cell[4]
+        li = 3 if use_open else 0
+        si = 4 if use_open else 1
+        ck = f"{sym}|{int(max_bins)}|{int(window_sec)}|{metric_l}"
+        with self._lock:
+            # 优先用 1m 订阅上的共享 tick 统计
+            sub = self._subs.get(SubKey(symbol=sym, bar_seconds=60))
+            if sub is None or sub.get("ticks") is None:
+                cands = [(k, s) for k, s in self._subs.items() if k.symbol == sym and s.get("ticks") is not None]
+                sub = cands[0][1] if cands else None
+            if sub is None:
+                return {"bins": [], "tick_count": 0, "diag": {"sub": False}}
+            # 自愈：订阅存在但 tick 仍未补齐（例如首轮补订阅失败）时，重新标记 pending 让主循环重试
+            if sub.get("ticks") is None and not sub.get("tick_pending"):
+                sub["tick_pending"] = True
+            self._touch_sub_locked(sub)
+            last_dt_raw = int(sub.get("tick_last_datetime") or 0)
+            cached = self._tick_profile_cache.get(ck)
+            # tick 时间戳未变化 → 直接复用上次结果（这是最主要的加速路径）
+            if cached is not None and int(cached.get("last_dt") or 0) == last_dt_raw:
+                return cached["result"]
+            raw_ref = sub.get("tick_price_buckets")
+            ticks = sub.get("ticks")
+            tick_pending = sub.get("tick_pending") is True
+            try:
+                ticks_len = int(len(ticks)) if ticks is not None else 0
+            except Exception:
+                ticks_len = -1
+            diag = {
+                "sub": True,
+                "has_ticks": ticks is not None,
+                "ticks_len": ticks_len,
+                "first_dt": int(sub.get("tick_first_datetime") or 0),
+                "last_dt": last_dt_raw,
+                "raw_buckets": len(raw_ref or {}),
+                "tick_diag": dict(sub.get("tick_diag") or {}),
+            }
+        # 锁外再拷贝，避免在持有全局锁时做 4000 项深拷贝，阻塞行情线程
+        raw = {}
+        if isinstance(raw_ref, dict):
+            for pk, cell in list(raw_ref.items()):
+                raw[pk] = list(cell)
+        if not raw:
+            return {"bins": [], "tick_count": 0, "diag": diag, "pending": tick_pending}
+        last_dt = int(diag.get("last_dt") or 0)
+        cut_ms = (last_dt - int(window_sec) * 1000) if (window_sec and last_dt > 0) else 0
+        rows = []
+        for pk, cell in raw.items():
+            try:
+                price = float(pk)
+                long_qty = float(cell[li]) if len(cell) > li else 0.0
+                short_qty = float(cell[si]) if len(cell) > si else 0.0
+                seen = int(cell[2] or 0) if len(cell) > 2 else 0
+                open_long = float(cell[3]) if len(cell) > 3 else 0.0
+                open_short = float(cell[4]) if len(cell) > 4 else 0.0
+                close_buy = float(cell[5]) if len(cell) > 5 else 0.0
+                close_sell = float(cell[6]) if len(cell) > 6 else 0.0
+            except Exception:
+                continue
+            if not (math.isfinite(price) and math.isfinite(long_qty) and math.isfinite(short_qty)):
+                continue
+            extras = (open_long, open_short, close_buy, close_sell) if use_split else (0.0, 0.0, 0.0, 0.0)
+            if long_qty <= 0 and short_qty <= 0 and sum(extras) <= 0:
+                continue
+            # 按时间窗过滤（tick 统计累计的是最近 1 万笔，窗口用于统一“最近 N 小时”口径）
+            if cut_ms > 0 and 0 < seen < cut_ms:
+                continue
+            rows.append((price, long_qty, short_qty) + extras)
+        if not rows:
+            empty = {"bins": [], "tick_count": 0, "diag": diag}
+            with self._lock:
+                self._tick_profile_cache[ck] = {"last_dt": last_dt_raw, "result": empty}
+            return empty
+        rows.sort(key=lambda x: x[0])
+        # 如果分价过多，合并到等距价格桶，保证可视化不糊成一片
+        if len(rows) > int(max_bins):
+            lo = rows[0][0]
+            hi = rows[-1][0]
+            step = (hi - lo) / float(max_bins) if hi > lo else 0.0
+            if step <= 0:
+                rows = rows[: int(max_bins)]
+            else:
+                merged: Dict[int, list] = {}
+                for row in rows:
+                    price = row[0]
+                    idx = int((price - lo) / step)
+                    if idx < 0:
+                        idx = 0
+                    elif idx >= int(max_bins):
+                        idx = int(max_bins) - 1
+                    cell = merged.get(idx)
+                    if cell is None:
+                        cell = [lo + step * (idx + 0.5), 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+                        merged[idx] = cell
+                    for j in range(1, 7):
+                        cell[j] += row[j] if j < len(row) else 0.0
+                rows = [(c[0], c[1], c[2], c[3], c[4], c[5], c[6]) for _, c in sorted(merged.items())]
+        if use_split:
+            bins = [
+                {
+                    "price": round(r[0], 6),
+                    "long": round(r[1], 4),
+                    "short": round(r[2], 4),
+                    "net": round(r[1] - r[2], 4),
+                    "openLong": round(r[3], 4),
+                    "openShort": round(r[4], 4),
+                    "closeBuy": round(r[5], 4),
+                    "closeSell": round(r[6], 4),
+                }
+                for r in rows
+            ]
+        else:
+            bins = [
+                {"price": round(r[0], 6), "long": round(r[1], 4), "short": round(r[2], 4), "net": round(r[1] - r[2], 4)}
+                for r in rows
+            ]
+        result = {
+            "bins": bins,
+            "tick_count": int(len(bins)),
+            "start_ms": int((cut_ms if cut_ms > 0 else (diag.get("first_dt") or 0)) or 0),
+            "end_ms": int(diag.get("last_dt") or 0),
+        }
+        with self._lock:
+            # 只保留最近若干个 key，避免订阅频繁切换时缓存无限增长
+            self._tick_profile_cache[ck] = {"last_dt": last_dt_raw, "result": result}
+            while len(self._tick_profile_cache) > 16:
+                self._tick_profile_cache.pop(next(iter(self._tick_profile_cache)), None)
+        return result
+
+    def _subscribe_pending_ticks_in_thread(self, api) -> None:
+        """为标记了 tick_pending 的订阅补订阅逐笔数据（延迟订阅，避免阻塞 K 线初始加载）。"""
+        with self._lock:
+            now = time.time()
+            pending = [
+                (k, s) for k, s in self._subs.items()
+                if s.get("tick_pending") and s.get("ticks") is None
+                and float(s.get("tick_next_try_at") or 0.0) <= now
+            ]
+        for key, sub in pending:
+            try:
+                # tick 历史上限约 10000 条（TqSdk 封顶），单独请求，不跟随 K 线 data_length
+                ticks = api.get_tick_serial(key.symbol, data_length=10000)
+                with self._lock:
+                    live = self._subs.get(key)
+                    if live is not None:
+                        live["ticks"] = ticks
+                        live["tick_pending"] = False
+            except Exception:
+                # 订阅失败不影响 K 线主功能；保留 tick_pending 并指数退避，
+                # 避免每轮循环都重复拉 1 万笔（会持续占用行情线程）
+                try:
+                    with self._lock:
+                        live = self._subs.get(key)
+                        if live is not None:
+                            n = int(live.get("tick_retry") or 0) + 1
+                            live["tick_retry"] = n
+                            # 2s, 4s, 8s ... 最多 30s 后再试
+                            live["tick_next_try_at"] = time.time() + min(30.0, 2.0 ** min(n, 4))
+                except Exception:
+                    pass
+
     def _process_tick_updates_in_thread(self) -> None:
         with self._lock:
             items = list(self._subs.items())
@@ -275,58 +678,162 @@ class TqKlineService:
             if ticks is None:
                 continue
             last_dt = int(sub.get("tick_last_datetime") or 0)
+            # 首次补历史分批消化：用游标 tick_seed_done 记录已处理到的行数，
+            # 每轮最多处理 SEED_BATCH 行，余量留给后续轮次，避免阻塞主行情线程（表现为“卡住”）
+            seed_done = int(sub.get("tick_seed_done") if sub.get("tick_seed_done") is not None else 0)
+            seeding = seed_done >= 0
+            SEED_BATCH = 2500
             try:
-                # The first pass seeds available history; later passes only inspect the moving tail.
-                scan = ticks if last_dt <= 0 else ticks.tail(512)
-                rows = scan.iterrows()
+                total = len(ticks)
             except Exception:
+                continue
+            if seeding and seed_done < total:
+                # 补历史阶段：只处理 [seed_done, seed_done+SEED_BATCH) 这一段（按时间顺序向前推进）
+                start_idx = seed_done
+                end_idx = min(total, seed_done + SEED_BATCH)
+            else:
+                # 历史补完（或游标已到末尾）：只增量扫描移动尾部
+                start_idx = max(0, total - 512)
+                end_idx = total
+                if seeding:
+                    seeding = False
+                    seed_done = -1
+            if end_idx <= start_idx:
+                continue
+            try:
+                # 只截取本轮需要处理的片段再转成列表并按下标遍历，
+                # 避免每轮都对整张万行表做全量 Python 转换
+                seg = ticks.iloc[start_idx:end_idx]
+                dt_list = list(seg["datetime"])
+                vol_list = list(seg["volume"])
+                price_list = list(seg["last_price"])
+                bid_list = list(seg["bid_price1"]) if "bid_price1" in seg.columns else [None] * len(dt_list)
+                ask_list = list(seg["ask_price1"]) if "ask_price1" in seg.columns else [None] * len(dt_list)
+                oi_list = list(seg["open_interest"]) if "open_interest" in seg.columns else [None] * len(dt_list)
+                n = min(len(dt_list), len(vol_list), len(price_list), len(bid_list), len(ask_list), len(oi_list))
+            except Exception:
+                continue
+            if n <= 0:
                 continue
             last_volume = sub.get("tick_last_volume")
             last_price = sub.get("tick_last_price")
             last_side = int(sub.get("tick_last_side") or 0)
+            last_oi = sub.get("tick_last_oi")
+            first_dt = int(sub.get("tick_first_datetime") or 0)
             buckets = sub.get("tick_delta_buckets")
             if not isinstance(buckets, dict):
                 buckets = {}
-            for _, row in rows:
-                dt_ms = _coerce_dt_ms(row.get("datetime"))
+            # 逐价位持仓分布（真持仓）：key=成交价，value=[多头开仓量, 空头开仓量, 最新成交时间ms]
+            # 仅统计“开仓”成交：主动买 + ΔOI>0 → 多头开仓；主动卖 + ΔOI>0 → 空头开仓；
+            # ΔOI<=0 为平仓（主动买平空 / 主动卖平多），不属于新增持仓，不计入。
+            price_buckets = sub.get("tick_price_buckets")
+            if not isinstance(price_buckets, dict):
+                price_buckets = {}
+            # 诊断计数：用于排查“拉了一万笔却条数很少”是 tick 无 OI，还是真的开仓少
+            stat = sub.get("tick_diag")
+            if not isinstance(stat, dict):
+                stat = {}
+            stat.setdefault("scanned", 0)   # 实际检查过的 tick 笔数
+            stat.setdefault("oi_ok", 0)     # open_interest 为有效数字的笔数
+            stat.setdefault("oi_changed", 0)  # ΔOI != 0 的笔数
+            stat.setdefault("open_like", 0)  # ΔOI > 0（新增持仓）的笔数
+            for idx in range(0, n):
+                dt_ms = _coerce_dt_ms(dt_list[idx])
                 if dt_ms <= last_dt:
                     continue
                 try:
-                    volume = float(row.get("volume"))
-                    price = float(row.get("last_price"))
+                    volume = float(vol_list[idx])
+                    price = float(price_list[idx])
                 except Exception:
                     last_dt = max(last_dt, dt_ms)
                     continue
                 if not (math.isfinite(volume) and math.isfinite(price)):
                     last_dt = max(last_dt, dt_ms)
                     continue
+                try:
+                    open_interest = float(oi_list[idx])
+                except Exception:
+                    open_interest = float("nan")
+                if not math.isfinite(open_interest):
+                    open_interest = last_oi if (last_oi is not None and math.isfinite(float(last_oi))) else float("nan")
                 volume_delta = 0.0
                 if last_volume is not None:
                     try:
                         volume_delta = float(volume) - float(last_volume)
                     except Exception:
                         volume_delta = 0.0
+                oi_delta = 0.0
+                if last_oi is not None:
+                    try:
+                        oi_delta = float(open_interest) - float(last_oi)
+                    except Exception:
+                        oi_delta = 0.0
                 # A negative change means the exchange's cumulative volume counter reset.
+                stat["scanned"] = int(stat["scanned"]) + 1
+                if math.isfinite(open_interest):
+                    stat["oi_ok"] = int(stat["oi_ok"]) + 1
+                if oi_delta != 0:
+                    stat["oi_changed"] = int(stat["oi_changed"]) + 1
+                    if oi_delta > 0:
+                        stat["open_like"] = int(stat["open_like"]) + 1
                 if volume_delta > 0:
                     try:
-                        bid = float(row.get("bid_price1"))
+                        bid = float(bid_list[idx])
                     except Exception:
                         bid = float("nan")
                     try:
-                        ask = float(row.get("ask_price1"))
+                        ask = float(ask_list[idx])
                     except Exception:
                         ask = float("nan")
                     side = _classify_trade_side(price, bid, ask, last_price, last_side)
                     if side:
                         bucket_ms = (dt_ms // (int(key.bar_seconds) * 1000)) * (int(key.bar_seconds) * 1000)
                         buckets[bucket_ms] = float(buckets.get(bucket_ms, 0.0)) + float(side) * volume_delta
+                        # 逐价位统计，四种量并存，供前端三层着色：
+                        #   cell[0]/cell[1] = 主动买/主动卖成交量
+                        #   cell[3]/cell[4] = 主动买/主动卖 & ΔOI>0 的开仓量（多头/空头新开）
+                        #   cell[5]/cell[6] = 主动买/主动卖 & ΔOI<0 的平仓量（空头买平/多头卖平）
+                        pk = _price_key(price)
+                        cell = price_buckets.get(pk)
+                        if cell is None:
+                            cell = [0.0, 0.0, 0, 0.0, 0.0, 0.0, 0.0]
+                            price_buckets[pk] = cell
+                        else:
+                            while len(cell) < 7:
+                                cell.append(0.0)
+                        if side > 0:
+                            cell[0] += volume_delta
+                        else:
+                            cell[1] += volume_delta
+                        if oi_delta > 0:
+                            open_qty = volume_delta if volume_delta <= oi_delta else oi_delta
+                            if side > 0:
+                                cell[3] += open_qty
+                            else:
+                                cell[4] += open_qty
+                        elif oi_delta < 0:
+                            close_qty = volume_delta if volume_delta <= -oi_delta else -oi_delta
+                            if side > 0:
+                                cell[5] += close_qty  # 主动买平 → 空头平仓
+                            else:
+                                cell[6] += close_qty  # 主动卖平 → 多头平仓
+                        if dt_ms > int(cell[2] or 0):
+                            cell[2] = dt_ms
                         last_side = side
+                        if first_dt <= 0 or dt_ms < first_dt:
+                            first_dt = dt_ms
                 last_dt = max(last_dt, dt_ms)
                 last_volume = volume
                 last_price = price
+                if math.isfinite(open_interest):
+                    last_oi = open_interest
             if len(buckets) > 6000:
                 for old_key in sorted(buckets)[:-6000]:
                     buckets.pop(old_key, None)
+            # 价格桶过多时裁剪成交量最小的分位，避免内存无界增长
+            if len(price_buckets) > 4000:
+                for old_key in list(price_buckets.keys())[:-4000]:
+                    price_buckets.pop(old_key, None)
             with self._lock:
                 current = self._subs.get(key)
                 if current is sub:
@@ -334,7 +841,16 @@ class TqKlineService:
                     sub["tick_last_volume"] = last_volume
                     sub["tick_last_price"] = last_price
                     sub["tick_last_side"] = last_side
+                    sub["tick_last_oi"] = last_oi
+                    sub["tick_first_datetime"] = first_dt
                     sub["tick_delta_buckets"] = buckets
+                    sub["tick_price_buckets"] = price_buckets
+                    sub["tick_diag"] = stat
+                    # 推进历史补录游标：已完成分批补录则置 -1，转为增量模式
+                    if seeding:
+                        sub["tick_seed_done"] = end_idx if end_idx < total else -1
+                    else:
+                        sub["tick_seed_done"] = -1
 
     def stats(self) -> Dict[str, float]:
         now = time.time()
@@ -442,8 +958,9 @@ class TqKlineService:
             return
         self._last_prune_at = now
         removed = self._prune_subs_locked(now)
-        if removed > 0:
-            self._rebuild_requested = True
+        # 淘汰订阅无需重建 api（下次 ensure 会重新订阅）；重建 api 会清空所有已订阅品种，
+        # 导致同品种换周期、切回旧品种全部重新等待历史 K 线
+        _ = removed
 
     def _prune_subs_locked(self, now: float) -> int:
         with self._lock:
@@ -501,6 +1018,17 @@ class TqKlineService:
                         "last_emit_ask_price1": sub.get("last_emit_ask_price1"),
                         "last_emit_bid_volume1": sub.get("last_emit_bid_volume1"),
                         "last_emit_ask_volume1": sub.get("last_emit_ask_volume1"),
+                        # tick 累计数据在 API 重建时保留，避免持仓分布闪断
+                        "tick_price_buckets": sub.get("tick_price_buckets"),
+                        "tick_delta_buckets": sub.get("tick_delta_buckets"),
+                        "tick_first_datetime": int((sub or {}).get("tick_first_datetime") or 0),
+                        "tick_last_datetime": int((sub or {}).get("tick_last_datetime") or 0),
+                        "tick_last_volume": sub.get("tick_last_volume"),
+                        "tick_last_price": sub.get("tick_last_price"),
+                        "tick_last_side": sub.get("tick_last_side"),
+                        "tick_last_oi": sub.get("tick_last_oi"),
+                        "tick_pending": bool((sub or {}).get("tick_pending")),
+                        "tick_seed_done": (sub or {}).get("tick_seed_done"),
                     },
                 )
                 for key, sub in self._subs.items()
@@ -535,6 +1063,19 @@ class TqKlineService:
                 "last_emit_ask_price1": meta.get("last_emit_ask_price1"),
                 "last_emit_bid_volume1": meta.get("last_emit_bid_volume1"),
                 "last_emit_ask_volume1": meta.get("last_emit_ask_volume1"),
+                # 还原 tick 累计数据（重建前快照），重建后继续在其上累加
+                "tick_price_buckets": meta.get("tick_price_buckets"),
+                "tick_delta_buckets": meta.get("tick_delta_buckets"),
+                "tick_first_datetime": int(meta.get("tick_first_datetime") or 0),
+                "tick_last_datetime": int(meta.get("tick_last_datetime") or 0),
+                "tick_last_volume": meta.get("tick_last_volume"),
+                "tick_last_price": meta.get("tick_last_price"),
+                "tick_last_side": meta.get("tick_last_side"),
+                "tick_last_oi": meta.get("tick_last_oi"),
+                # 重建后 ticks 对象需要重新订阅，统一标记 pending 让主循环补齐
+                "tick_pending": True,
+                # 已累计的历史保持不动，重订阅后只扫描新增尾部
+                "tick_seed_done": int(meta.get("tick_seed_done") if meta.get("tick_seed_done") is not None else -1),
             }
         for _ in range(3):
             try:
@@ -543,12 +1084,50 @@ class TqKlineService:
                 break
         with self._lock:
             self._subs = rebuilt
+            # 重建后数据可能变化，清空分布缓存强制下次重算
+            self._tick_profile_cache.clear()
+
+
+def _kline_span_ms(klines) -> Tuple[int, int]:
+    """返回 K 线表最早/最新一根的开盘时间（毫秒）；取不到返回 (0, 0)。
+
+    注意：表未就绪时列可能是 NaN 或空表，这里全部按 0 处理，
+    避免 int(nan) 抛异常。
+    """
+    try:
+        col = klines["datetime"]
+    except Exception:
+        return 0, 0
+    try:
+        first = _coerce_dt_ms(col.iloc[0])
+    except Exception:
+        first = 0
+    try:
+        last = _coerce_dt_ms(col.iloc[-1])
+    except Exception:
+        last = 0
+    return first, last
 
 
 def _coerce_dt_ms(v) -> int:
     try:
         x = int(v)
     except Exception:
+        # tick 的 datetime 可能是字符串（如 "2024-01-01 09:00:00.500000"），需按本地时间解析
+        s = str(v or "").strip()
+        if not s:
+            return 0
+        try:
+            import datetime as _dt
+
+            for fmt in ("%Y-%m-%d %H:%M:%S.%f", "%Y-%m-%d %H:%M:%S"):
+                try:
+                    dt = _dt.datetime.strptime(s, fmt)
+                    return int(dt.timestamp() * 1000)
+                except ValueError:
+                    continue
+        except Exception:
+            return 0
         return 0
     if x <= 0:
         return 0
