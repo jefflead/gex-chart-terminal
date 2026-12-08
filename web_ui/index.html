@@ -1076,6 +1076,67 @@
       .sixdim-bar-fill.is-negative { right: 50%; left: auto; }
       .sixdim-dim-desc { margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.4; }
       .sixdim-dim-src { margin-top: 3px; color: #8a93a6; font-size: 10px; line-height: 1.4; }
+      .sixdim-modal-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(0,0,0,0.52);
+      }
+      .sixdim-modal {
+        display: none;
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        z-index: 61;
+        width: min(640px, calc(100vw - 32px));
+        max-height: min(760px, calc(100vh - 64px));
+        overflow: auto;
+        box-sizing: border-box;
+        background: #121721;
+        border: 1px solid rgba(255,255,255,0.14);
+        border-radius: 10px;
+        box-shadow: 0 24px 64px rgba(0,0,0,0.52);
+      }
+      .sixdim-modal.show, .sixdim-modal-backdrop.show { display: block; }
+      .sixdim-modal-hd {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        min-height: 46px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 16px;
+        background: #121721;
+        border-bottom: 1px solid var(--border);
+      }
+      .sixdim-modal-title { font-size: 14px; font-weight: 650; color: rgba(255,255,255,0.9); }
+      .sixdim-modal-close {
+        width: 26px;
+        height: 26px;
+        display: inline-grid;
+        place-items: center;
+        padding: 0;
+        border: 1px solid rgba(42,46,57,0.9);
+        border-radius: 4px;
+        background: transparent;
+        color: var(--muted);
+        font-size: 18px;
+        line-height: 1;
+        cursor: pointer;
+      }
+      .sixdim-modal-close:hover { color: #d1d4dc; border-color: #4a4f60; background: rgba(255,255,255,0.04); }
+      .sixdim-modal-body { padding: 4px 16px 18px; }
+      .sixdim-modal-body .sixdim-report { padding: 0; border-top: 0; }
+      .sixdim-modal-body .sixdim-title { font-size: 11px; }
+      .sixdim-modal-body .sixdim-total { font-size: 20px; }
+      .sixdim-modal-body .sixdim-sub { font-size: 11px; }
+      .sixdim-modal-body .sixdim-dim-label { font-size: 12px; }
+      .sixdim-modal-body .sixdim-dim-tag { font-size: 11px; }
+      .sixdim-modal-body .sixdim-dim-desc,
+      .sixdim-modal-body .sixdim-dim-src { font-size: 11px; }
       .watchlist-remove {
         display: inline-grid;
         place-items: center;
@@ -1253,6 +1314,7 @@
             <span class="live-label">实时</span>
           </button>
           <span class="topbar-spacer"></span>
+          <button id="btnSixDim" class="icon-button" type="button" title="六维分析" aria-label="打开六维分析" aria-expanded="false"><i data-lucide="radar"></i></button>
           <button id="btnMore" class="icon-button" type="button" title="图层与设置" aria-label="打开图层与设置" aria-expanded="false"><i data-lucide="settings"></i></button>
         </div>
         <span id="hint" class="hint load-hint" aria-live="polite"></span>
@@ -1532,6 +1594,28 @@
         <span class="status-secondary">GEX Flow Weighted</span>
         <span class="status-spacer"></span>
         <span id="statusClock">北京时间 --:--:--</span>
+      </div>
+      <div id="sixdimModalBackdrop" class="sixdim-modal-backdrop" aria-hidden="true"></div>
+      <div id="sixdimModal" class="sixdim-modal" role="dialog" aria-modal="true" aria-labelledby="sixdimModalTitle" aria-hidden="true">
+        <div class="sixdim-modal-hd">
+          <div id="sixdimModalTitle" class="sixdim-modal-title">六维分析</div>
+          <button id="btnSixDimClose" class="sixdim-modal-close" type="button" title="关闭" aria-label="关闭六维分析">&times;</button>
+        </div>
+        <div class="sixdim-modal-body">
+          <div class="sixdim-report" id="sixdimReportModal">
+            <div class="sixdim-head">
+              <span class="sixdim-title">六维评分</span>
+              <span class="sixdim-head-right">
+                <span class="sixdim-total" id="sixdimTotalModal">--</span>
+                <button class="sixdim-refresh" id="sixdimRefreshBtnModal" type="button" title="手动刷新六维评分（重新联网检索研报并重算）" aria-label="刷新六维评分">
+                  <span class="sixdim-refresh-icon" aria-hidden="true">↻</span>
+                </button>
+              </span>
+            </div>
+            <div class="sixdim-sub" id="sixdimSubModal">等待评分数据</div>
+            <div class="sixdim-dims" id="sixdimDimsModal"></div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -5372,9 +5456,17 @@
       const SIXDIM_DIM_ORDER = ["trend", "term_structure", "position", "inventory", "options", "fundamental"];
       const SIXDIM_SIGNAL_TEXT = { "-1": "看空", "0": "中性", "1": "看多" };
       const renderSixDimReport = () => {
-        const totalEl = document.getElementById("sixdimTotal");
-        const subEl = document.getElementById("sixdimSub");
-        const dimsEl = document.getElementById("sixdimDims");
+        renderSixDimReportInto("sixdimTotal", "sixdimSub", "sixdimDims");
+        // 弹窗打开时同步渲染同一份数据，两处面板共用一套状态
+        const modal = document.getElementById("sixdimModal");
+        if (modal && modal.classList.contains("show")) {
+          renderSixDimReportInto("sixdimTotalModal", "sixdimSubModal", "sixdimDimsModal");
+        }
+      };
+      const renderSixDimReportInto = (totalId, subId, dimsId) => {
+        const totalEl = document.getElementById(totalId);
+        const subEl = document.getElementById(subId);
+        const dimsEl = document.getElementById(dimsId);
         if (!totalEl || !subEl || !dimsEl) return;
         const key = sixDimScoreKey(lastResolvedSymbol || lastRequestedSymbol || "");
         let data = key ? __sixDimDetails[key] : null;
@@ -5590,8 +5682,8 @@
         if (Date.now() - __sixDimDetailAt > 5 * 60 * 1000) refreshSixDimDetail(false);
       };
       // 六维评分面板的手动刷新按钮：强制重算当前品种（重新检索研报 + 重算六维）
-      const initSixDimRefreshButton = () => {
-        const btn = document.getElementById("sixdimRefreshBtn");
+      const bindSixDimRefresh = (btnId, subId) => {
+        const btn = document.getElementById(btnId);
         if (!btn || btn.dataset.bound) return;
         btn.dataset.bound = "1";
         btn.addEventListener("click", async () => {
@@ -5600,7 +5692,7 @@
           if (!symbol) return;
           btn.classList.add("is-busy");
           btn.disabled = true;
-          const subEl = document.getElementById("sixdimSub");
+          const subEl = document.getElementById(subId);
           if (subEl) subEl.textContent = "正在重新检索研报并重算六维评分…";
           try {
             await refreshSixDimDetail(true);
@@ -5608,6 +5700,44 @@
             btn.classList.remove("is-busy");
             btn.disabled = false;
           }
+        });
+      };
+      const initSixDimRefreshButton = () => {
+        bindSixDimRefresh("sixdimRefreshBtn", "sixdimSub");
+        bindSixDimRefresh("sixdimRefreshBtnModal", "sixdimSubModal");
+      };
+      // 六维分析弹窗开关
+      const setSixDimModalOpen = (open, restoreFocus = false) => {
+        const modal = document.getElementById("sixdimModal");
+        const backdrop = document.getElementById("sixdimModalBackdrop");
+        const btn = document.getElementById("btnSixDim");
+        if (!modal || !backdrop || !btn) return;
+        modal.classList.toggle("show", !!open);
+        backdrop.classList.toggle("show", !!open);
+        modal.setAttribute("aria-hidden", open ? "false" : "true");
+        backdrop.setAttribute("aria-hidden", open ? "false" : "true");
+        btn.setAttribute("aria-expanded", open ? "true" : "false");
+        btn.setAttribute("aria-label", open ? "关闭六维分析" : "打开六维分析");
+        if (open) {
+          initSixDimRefreshButton();
+          renderSixDimReport();
+          requestAnimationFrame(() => {
+            try { document.getElementById("btnSixDimClose")?.focus({ preventScroll: true }); } catch {}
+          });
+        } else if (restoreFocus) {
+          try { btn.focus({ preventScroll: true }); } catch {}
+        }
+      };
+      const initSixDimModal = () => {
+        const btn = document.getElementById("btnSixDim");
+        const modal = document.getElementById("sixdimModal");
+        if (!btn || !modal || btn.dataset.bound) return;
+        btn.dataset.bound = "1";
+        btn.addEventListener("click", () => setSixDimModalOpen(!modal.classList.contains("show")));
+        document.getElementById("btnSixDimClose")?.addEventListener("click", () => setSixDimModalOpen(false, true));
+        document.getElementById("sixdimModalBackdrop")?.addEventListener("click", () => setSixDimModalOpen(false, true));
+        document.addEventListener("keydown", (e) => {
+          if (e && e.key === "Escape" && modal.classList.contains("show")) setSixDimModalOpen(false, true);
         });
       };
       const compactGexValue = (value) => {
@@ -9109,6 +9239,7 @@
         setSettingsOpen(!tb.classList.contains("show-adv"));
       });
       document.getElementById("btnSettingsClose").addEventListener("click", () => setSettingsOpen(false, true));
+      initSixDimModal();
       document.getElementById("settingsBackdrop").addEventListener("click", () => setSettingsOpen(false, true));
       document.addEventListener("keydown", (e) => {
         if (!e || e.key !== "Escape") return;
