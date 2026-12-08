@@ -675,6 +675,12 @@ _GEX_WARMING_LOCK = threading.RLock()
 _GEX_WARMING: Dict[tuple, float] = {}
 _SERIES_WARMING_LOCK = threading.RLock()
 _SERIES_WARMING: Dict[tuple, float] = {}
+# 品种预热（GEX 快照 / 日线订阅）共享的有界线程池，替代“一次任务一个裸线程”。
+# 主力池轮播 + 六维自动打分时短时间会起几十个线程，裸线程创建/销毁有实开销且无并发上限。
+_WARM_POOL = ThreadPoolExecutor(
+    max_workers=max(1, int(os.environ.get("GEX_WARM_WORKERS", "4"))),
+    thread_name_prefix="gex-warm",
+)
 _GEX_POOL_LOCK = threading.RLock()
 _GEX_POOL_ITEMS: List[str] = []
 _GEX_BACKGROUND_THREAD: Optional[threading.Thread] = None
@@ -2148,7 +2154,7 @@ def _schedule_gex_snapshot_warm(symbol: str, net_mode: str = "flow_weighted", fo
             with _GEX_WARMING_LOCK:
                 _GEX_WARMING.pop(cache_key, None)
 
-    threading.Thread(target=_runner, name=f"gex-warm-{cache_key[0]}", daemon=True).start()
+    _WARM_POOL.submit(_runner)
 
 
 def _gex_background_targets(limit: int = GEX_BACKGROUND_BATCH_SIZE) -> List[str]:
@@ -2362,7 +2368,7 @@ def _schedule_series_prewarm(
             with _SERIES_WARMING_LOCK:
                 _SERIES_WARMING.pop(cache_key, None)
 
-    threading.Thread(target=_runner, name=f"series-warm-{raw}", daemon=True).start()
+    _WARM_POOL.submit(_runner)
 
 
 def _resolve_prewarm_symbols(
@@ -4955,7 +4961,7 @@ def _sixdim_warm_gex_async(sym: str) -> None:
             with _SIXDIM_GEX_TASK_LOCK:
                 _SIXDIM_GEX_TASKS.discard(key)
 
-    threading.Thread(target=_runner, name=f"sixdim-gex-{key}", daemon=True).start()
+    _WARM_POOL.submit(_runner)
 
 
 def _sixdim_warm_series(targets: List[str]) -> None:
