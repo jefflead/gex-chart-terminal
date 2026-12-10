@@ -1314,10 +1314,10 @@
           <span class="toolbar-divider" aria-hidden="true"></span>
           <select id="intervalQuick" aria-label="图表周期" title="图表周期">
             <option value="2m">2m</option>
-            <option value="5m" selected="">5m</option>
+            <option value="5m">5m</option>
             <option value="15m">15m</option>
             <option value="30m">30m</option>
-            <option value="1h">1h</option>
+            <option value="1h" selected="">1h</option>
             <option value="4h">4h</option>
             <option value="1d">1d</option>
           </select>
@@ -1368,10 +1368,10 @@
                 <span>周期</span>
                 <select id="interval">
                   <option value="2m">2m</option>
-                  <option value="5m" selected="">5m</option>
+                  <option value="5m">5m</option>
                   <option value="15m">15m</option>
                   <option value="30m">30m</option>
-                  <option value="1h">1h</option>
+                  <option value="1h" selected="">1h</option>
                   <option value="4h">4h</option>
                   <option value="1d">1d</option>
                 </select>
@@ -1473,6 +1473,7 @@
                 <label class="settings-checkbox"><input id="vwapShowPrev" type="checkbox"> 上一交易日 VWAP</label>
                 <label class="settings-checkbox" title="作用于 2m/5m 及 15m 以上周期的主图，默认不展示"><input id="mainHighVwapToggle" type="checkbox"> 15m 及以上显示 VWAP 带（含 2m/5m）</label>
                 <label class="settings-checkbox" title="作用于 2m/5m 及 15m 以上周期的主图，默认不展示"><input id="mainHighEmaToggle" type="checkbox"> 15m 及以上显示 EMA 趋势线（含 2m/5m）</label>
+                <label class="settings-checkbox" title="在主图 K 线上叠加持仓分布的多头均价/空头均价曲线，默认开启"><input id="mainHighPosAvgToggle" type="checkbox"> 主图显示持仓均价线（多头/空头均价）</label>
               </div>
             </div>
           </section>
@@ -1817,6 +1818,9 @@
       const SHOW_IV_IN_SKEW_PANE = false;
       const EMA_TREND_PERIODS = [21, 55, 144];
       const MA_TREND_PERIOD = 250;
+      // 持仓分布多/空均价线在主图的配色（与分布图“多均/空均”标签一致）
+      const POS_AVG_LONG_COLOR = "rgba(38, 214, 150, 0.95)";
+      const POS_AVG_SHORT_COLOR = "rgba(255, 92, 110, 0.95)";
       const VWAP_VOLUME_ANCHOR_LOOKBACK = 120;
       // 周期规则：
       // - 2m/5m 与 15m 及以上（15m/30m/1h/...）：默认不显示 VWAP 标准差带，
@@ -1845,6 +1849,10 @@
         if (itv === "2m" || itv === "5m" || isMainHighInterval(itv)) return readMainOverlayToggle("ema");
         return !showVwapStdevOnPricePane(interval);
       };
+      // 主图持仓均价线（多头均价 / 空头均价）：独立开关，默认开启。
+      // 仅在 1h 及以上周期显示——小周期 ΔOI 噪音大，均价线参考价值低。
+      const isPosAvgInterval = (interval) => orderFlowBarSeconds(interval) >= 3600;
+      const showPosAvgOnPricePane = (interval) => isPosAvgInterval(interval) && readMainOverlayToggle("posavg");
       let __syncMainActive = false;
       let pendingViewRange = null;
       // 15m 及以上周期的 VWAP/EMA 覆盖开关，默认关闭（不展示），可在设置面板中开启
@@ -1854,17 +1862,20 @@
           const saved = JSON.parse(localStorage.getItem(MAIN_OVERLAY_TOGGLE_KEY) || "null");
           if (saved && typeof saved === "object" && saved[name] !== undefined) return !!saved[name];
         } catch {}
-        return false;
+        // 持仓均价线默认开启（其余覆盖项默认关闭）
+        return name === "posavg";
       };
       // High contrast is needed for trend overlays on the pure-black price pane.
       const EMA_TREND_LINE_ALPHA = 0.85;
-      const PRICE_PANE_SCALE_MARGINS = { top: 0.05, bottom: 0.05 };
       const SKEW_OVERLAY_SCALE_MARGINS = { top: 0.02, bottom: 0.88 };
       const OI_OVERLAY_SCALE_MARGINS = { top: 0.80, bottom: 0.02 };
       // 总持仓变化柱（贴底副图带）：绘制在图高底部的固定比例带内，零轴居中，
       // 增仓向上、减仓向下，不侵占 K 线主体区域。
-      const OI_CHANGE_BAND_RATIO = 0.30;   // 占图高比例
+      const OI_CHANGE_BAND_RATIO = 0.30;   // 占图高比例（保持原样）
       const OI_CHANGE_BAND_TOP = 0.72;     // 带顶（距顶部 72%）
+      // K 线区域需在底部让出这条副图带：否则 autoScale 会把 K 线铺满整高，与柱状带重叠。
+      // 带高保持不变，仅把价格轴底部留白压到最小，让 K 线尽量占满上方区域。
+      const PRICE_SCALE_MARGINS_WITH_OI = { top: 0.02, bottom: 0.16 };
       const OI_CHANGE_KEY = "oiChange";
       const SCORE_MIN = -100;
       const SCORE_MAX = 100;
@@ -1892,6 +1903,8 @@
       let priceEma21Series = null;
       let priceEma55Series = null;
       let priceEma144Series = null;
+      let pricePosAvgLongSeries = null;
+      let pricePosAvgShortSeries = null;
       let priceMa250Series = null;
       let mainSignalMarkers = [];
       let orderFlowMainState = null;
@@ -2058,7 +2071,7 @@
       let __mainHistoryRequestSeq = 0;
       let __compareHistoryRequestSeq = 0;
       let lastResolvedSymbol = "";
-      let lastInterval = "5m";
+      let lastInterval = "1h";
       let lastTick = 0;
       let lastVolumeMultiple = 0;
       let lastRequestedSymbol = "";
@@ -2124,6 +2137,8 @@
       let comparePriceIvSeries = null;
       let comparePriceIvRawSeries = null;
       let comparePriceOiSeries = null;
+      let comparePosAvgLongSeries = null;
+      let comparePosAvgShortSeries = null;
       let compareMainSignalMarkers = [];
       let orderFlowCompareState = null;
       let orderFlowCompareCanvas = null;
@@ -2356,12 +2371,17 @@
         const count = Math.floor(width / (candleWidth * (1 + rightSpaceRatio)));
         return Math.max(compact ? 40 : 52, Math.min(180, count));
       };
+      // 右侧 Gamma 能量带 + 价格轴 + 边距所需的最小横向占位（像素）
+      const gexRightReservePx = (width) => {
+        const bandWidth = Math.max(96, Math.min(isPortraitCompact() ? 116 : 168, Math.floor(Number(width) * 0.22)));
+        return bandWidth + getRightPriceScaleMinWidth() + 6;
+      };
       const gexSafeRightOffset = (chartElement, visibleBars) => {
         const width = Math.max(320, Number(chartElement && chartElement.clientWidth) || Number(window.innerWidth) || 1280);
         const plotWidth = Math.max(220, width - getRightPriceScaleMinWidth() - 4);
-        const wallWidth = Math.max(88, Math.floor(width * (isPortraitCompact() ? 0.29 : 0.22)));
         // 右侧留白收窄一些，保留叠加信息可读性，但不要再像之前那样把最新 K 线区域压得太空。
-        const reservedRatio = Math.min(0.42, Math.max(0.08, ((wallWidth + 18) / plotWidth) * 0.74));
+        // 留白只需遮住能量带，避免 K 线延伸进右侧 Gamma 能量带与墙线标签区域造成重叠。
+        const reservedRatio = Math.min(0.42, Math.max(0.08, gexRightReservePx(width) / plotWidth));
         const bars = Math.max(2, Number(visibleBars) || 2);
         return Math.max(4, Math.ceil(((bars - 1) * reservedRatio) / (1 - reservedRatio)) + 1);
       };
@@ -2706,6 +2726,7 @@
       const readMainOverlayToggles = () => ({
         vwap: !!document.getElementById("mainHighVwapToggle")?.checked,
         ema: !!document.getElementById("mainHighEmaToggle")?.checked,
+        posavg: !!document.getElementById("mainHighPosAvgToggle")?.checked,
       });
 
       const syncMainOverlayToggleControls = (raw) => {
@@ -2713,6 +2734,7 @@
         const setChecked = (id, next) => { const el = document.getElementById(id); if (el) el.checked = !!next; };
         setChecked("mainHighVwapToggle", value.vwap);
         setChecked("mainHighEmaToggle", value.ema);
+        setChecked("mainHighPosAvgToggle", value.posavg);
       };
 
       const persistMainOverlayToggles = () => {
@@ -3802,6 +3824,12 @@
         const bandTop = Math.round(height * OI_CHANGE_BAND_TOP);
         const bandH = Math.max(12, Math.round(height * OI_CHANGE_BAND_RATIO));
         const zeroY = bandTop + bandH / 2;
+        // 底衬：轻微压暗副图带，让 K 线区与持仓变化柱区在视觉上分层
+        // 衬底从零轴开始，不覆盖带顶的空白区，减少视觉留白
+        ctx.save();
+        ctx.fillStyle = "rgba(8,11,18,0.20)";
+        ctx.fillRect(0, Math.round(zeroY), width, Math.max(0, height - zeroY));
+        ctx.restore();
         let peak = 0;
         for (const h of hist) {
           const a = Math.abs(h.value);
@@ -6066,6 +6094,8 @@
         priceEma21Series = null;
         priceEma55Series = null;
         priceEma144Series = null;
+        pricePosAvgLongSeries = null;
+        pricePosAvgShortSeries = null;
         priceMa250Series = null;
         cvdHist = null;
         cvdZeroLine = null;
@@ -6119,6 +6149,8 @@
         comparePriceIvSeries = null;
         comparePriceIvRawSeries = null;
         comparePriceOiSeries = null;
+        comparePosAvgLongSeries = null;
+        comparePosAvgShortSeries = null;
         compareCvdHist = null;
         compareCvdZeroLine = null;
         compareSkewHist = null;
@@ -6996,7 +7028,27 @@
 
       // GEX 墙体：参考主流做法只保留当前到期最关键的 Call 墙 / Put 墙并投影到价格轴，
       // 而不是把所有行权价铺成一条密密麻麻的柱状条带。
-      const drawGexWalls = (ctx, series, gexSnapshot, tick, width, height) => {
+      // 越界标签行位分配器（上下边界各自维护已占用行），保证左侧指标标记与右侧能量带标签不重叠。
+      const edgeRowLists = { top: [], bottom: [] };
+      const pickEdgeRow = (above, preferredY, reserved = null) => {
+        const rowH = 18;
+        const step = above ? 1 : -1;
+        const list = above ? edgeRowLists.top : edgeRowLists.bottom;
+        const reservedList = Array.isArray(reserved) ? reserved : [];
+        const conflict = (v) => list.some((u) => Math.abs(u - v) < 16)
+          || reservedList.some((u) => Number.isFinite(u) && Math.abs(u - v) < 18);
+        let cand = Number.isFinite(preferredY) ? preferredY : 11;
+        for (let k = 0; k < 10 && conflict(cand); k += 1) cand += step * rowH;
+        list.push(cand);
+        return cand;
+      };
+      // 每帧起始由渲染主循环调用，清空上一帧的贴边行占用
+      const resetEdgeRows = () => {
+        edgeRowLists.top.length = 0;
+        edgeRowLists.bottom.length = 0;
+      };
+
+      const drawGexWalls = (ctx, series, gexSnapshot, tick, width, height, opts = {}) => {
         const levels = getGammaLevels(gexSnapshot);
         if (!levels) return 0;
         const spotGamma = levels.spot_gamma || {};
@@ -7016,30 +7068,26 @@
         drawGexEnergyBars(ctx, series, levels, width, height);
         const energyBand = getGexEnergyBand(ctx, width, levels);
         const energyLeft = energyBand.left;
-        // 墙价可能比 Call 墙更靠外，分别把两边最外的标签挤进可视区，避免压线。
-        const clampTagY = (y) => Math.max(8, Math.min(height - 8, y));
-        const callTagY = clampTagY(Number(series.priceToCoordinate(callWall)));
-        const putTagY = clampTagY(Number(series.priceToCoordinate(putWall)));
-        let callEdgeY = callTagY;
-        let putEdgeY = putTagY;
-        if (Math.abs(callTagY - putTagY) < 16) {
-          if (callTagY <= putTagY) {
-            callEdgeY = Math.max(8, callTagY - 9);
-            putEdgeY = Math.min(height - 8, putTagY + 9);
-          } else {
-            callEdgeY = Math.min(height - 8, callTagY + 9);
-            putEdgeY = Math.max(8, putTagY - 9);
-          }
-        }
+        // 左侧指标标记（多均/空均/峰值）占用的横向右边界，用于让同行的越界标签横向并排而不是换行
+        let leftMarkerRight = opts.leftMarkerRight || 0;
+        // 越界标签按价位原方向贴边：高于视野的贴上边界、低于视野的贴下边界；
+        // 同侧多个标签依次错开；若左侧指标标记已占用同一行，则改为横向并排（见 drawOffscreenTag）。
+        const pickEdgeY = (above, preferredY = null) => {
+          const base = above ? 11 : height - 11;
+          return pickEdgeRow(above, Number.isFinite(preferredY) ? preferredY : base);
+        };
         // 墙价落在可视区外时，用贴边的“箭头 + 名称 + 价格 + 数值”标签指示它在上方还是下方。
         const drawOffscreenTag = (y, level, amount, opts = {}, forcedY = null) => {
           const above = y < 0;
-          const edgeY = forcedY != null ? forcedY : (above ? 11 : height - 11);
-          const labelX = energyLeft + 1;
-          const priceText = typeof orderFlowPriceText === "function"
+          // 高于视野→贴上边界，低于视野→贴下边界；不再统一挤到上方。
+          const preferY = forcedY != null ? Number(forcedY) : (above ? 11 : height - 11);
+          const fieldPriceText = typeof orderFlowPriceText === "function"
             ? orderFlowPriceText(level, tick)
             : String(Number(level));
           const amountText = amount ? ` ${amount}` : "";
+          // 先量好文本宽度，标签横向贴到能量带内（不越界），再决定行位：
+          // 下方标签如与左侧指标标记同一行，则水平排在标记右侧，而不是被挤到更高一行，
+          // 保证上下两侧都尽量贴着 K 线图边角。
           ctx.save();
           ctx.textBaseline = "middle";
           ctx.textAlign = "left";
@@ -7049,21 +7097,41 @@
           ctx.font = titleFont;
           const titleW = opts.title ? Math.ceil(ctx.measureText(opts.title).width) : 0;
           ctx.font = priceFont;
-          const priceW = Math.ceil(ctx.measureText(priceText).width);
+          const priceW = Math.ceil(ctx.measureText(fieldPriceText).width);
           ctx.font = valueFont;
           const amountW = Math.ceil(ctx.measureText(amountText).width);
           const titleGap = opts.title ? 8 : 0;
           const totalW = titleW + titleGap + priceW + amountW + 8;
-          // 深色底衬，避免和 K 线叠在一起看不清
-          ctx.fillStyle = opts.bg || "rgba(16,20,28,0.86)";
-          ctx.fillRect(labelX - 3, edgeY - 9, totalW, 18);
+          // 横向起点：默认贴能量带左侧；同一行已被左侧标记占用时整体右移，和标记并排
+          let labelX2 = energyLeft + 1;
+          const preferYInt = Math.round(preferY);
+          let inlineWithMarker = false;
+          let rowUsed = false;
+          const reserved = above ? opts.edgeRowsTop : opts.edgeRowsBottom;
+          if (Array.isArray(reserved)) {
+            rowUsed = reserved.some((u) => Number.isFinite(u) && Math.abs(u - preferYInt) < 9);
+          }
+          // 同一行已被左侧标记占用时，与标记横向并排（不再下移一行），保持贴边
+          if (rowUsed) {
+            labelX2 = Math.max(labelX2, leftMarkerRight + 6);
+            inlineWithMarker = true;
+          }
+          if (labelX2 + totalW > width - 4) {
+            labelX2 = Math.max(2, width - 4 - totalW);
+          }
+          const edgeY = inlineWithMarker
+            ? preferYInt
+            : pickEdgeY(above, above ? Math.max(11, preferY) : Math.min(height - 11, preferY));
           const arrow = above ? "↑" : "↓";
+          const arrowFont = `${isPortraitCompact() ? 11 : 12}px ui-sans-serif, system-ui, sans-serif`;
+          ctx.fillStyle = opts.bg || "rgba(16,20,28,0.86)";
+          ctx.fillRect(labelX2 - 3, edgeY - 9, totalW, 18);
           ctx.textAlign = "right";
-          ctx.font = `${isPortraitCompact() ? 11 : 12}px ui-sans-serif, system-ui, sans-serif`;
+          ctx.font = arrowFont;
           ctx.fillStyle = opts.arrowColor || opts.color;
-          ctx.fillText(arrow, energyLeft - 2, edgeY);
+          ctx.fillText(arrow, labelX2 - 3, edgeY);
           ctx.textAlign = "left";
-          let cursor = labelX + 2;
+          let cursor = labelX2 + 2;
           if (opts.title) {
             ctx.font = titleFont;
             ctx.fillStyle = opts.titleColor || opts.color;
@@ -7072,13 +7140,17 @@
           }
           ctx.font = priceFont;
           ctx.fillStyle = opts.priceColor || opts.color;
-          ctx.fillText(priceText, cursor, edgeY);
+          ctx.fillText(fieldPriceText, cursor, edgeY);
           cursor += priceW;
           if (amountText) {
             ctx.font = valueFont;
             ctx.fillStyle = opts.valueColor || opts.color;
             ctx.fillText(amountText, cursor, edgeY);
           }
+          // 底衬暗角：与左侧指标标记贴边重叠时，略加一层描边以便区分层次
+          ctx.strokeStyle = "rgba(0,0,0,0.35)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(labelX2 - 3.5, edgeY - 9.5, totalW + 1, 19);
           ctx.restore();
         };
         // 零Gamma：延后到 Call墙/Put墙 之后绘制，保证不被墙体标签覆盖。
@@ -7086,6 +7158,8 @@
         const zeroGammaPriceText = Number.isFinite(zeroGamma) && typeof orderFlowPriceText === "function"
           ? orderFlowPriceText(zeroGamma, tick)
           : (Number.isFinite(zeroGamma) ? String(Number(zeroGamma)) : "");
+        // 注意：Call墙 / Put墙 / 零Gamma 的越界标签与视野下方一样，都紧贴各自方向的边缘；
+        // 若左侧指标标记已占用该行，drawOffscreenTag 会把标签横向排到标记右侧并排，而不是换到下一行。
         if (Number.isFinite(callWall)) {
           const wallY = Number(series.priceToCoordinate(callWall));
           if (wallY < 0 || wallY > height) {
@@ -7096,7 +7170,7 @@
               priceColor: "rgba(255,214,220,0.98)",
               valueColor: "rgba(255,150,160,0.95)",
               bg: "rgba(56,14,22,0.90)",
-            }, callEdgeY);
+            });
           } else {
             drawGexLevelLine(ctx, series, callWall, tick, width, height, {
               lineLeft: energyLeft,
@@ -7122,7 +7196,7 @@
               priceColor: "rgba(206,255,238,0.98)",
               valueColor: "rgba(140,240,200,0.95)",
               bg: "rgba(10,48,36,0.90)",
-            }, putEdgeY);
+            });
           } else {
             drawGexLevelLine(ctx, series, putWall, tick, width, height, {
               lineLeft: energyLeft,
@@ -7141,6 +7215,9 @@
         if (Number.isFinite(maxPain)) {
           const painY = Number(series.priceToCoordinate(maxPain));
           if (painY < 0 || painY > height) {
+            // 最大痛点越界：按原方向贴边；与同侧墙标签重叠时由 pickEdgeY 自动错开一行
+            const painAbove = painY < 0;
+            const painPreferred = painAbove ? 11 : height - 11;
             drawOffscreenTag(painY, maxPain, "", {
               color: "rgba(214,170,255,0.98)",
               title: "最大痛点",
@@ -7148,7 +7225,7 @@
               priceColor: "rgba(240,230,255,0.98)",
               valueColor: "rgba(210,180,255,0.95)",
               bg: "rgba(40,22,58,0.90)",
-            });
+            }, painPreferred);
           } else {
             const painPriceText = typeof orderFlowPriceText === "function"
               ? orderFlowPriceText(maxPain, tick)
@@ -7170,18 +7247,9 @@
           }
         }
         if (Number.isFinite(zeroGammaY)) {
-          const zeroAbove = zeroGammaY < 0;
           const zeroInView = zeroGammaY >= 0 && zeroGammaY <= height;
           if (!zeroInView) {
-            // 零Gamma 越界时贴边提示；与 Call墙/Put墙 同侧时错开一行，避免被墙体标签覆盖。
-            let zeroTagY = zeroAbove ? 11 : height - 11;
-            const callWallY = Number(series.priceToCoordinate(callWall));
-            const putWallY = Number(series.priceToCoordinate(putWall));
-            if (zeroAbove && Number.isFinite(callWallY) && callWallY < 0) {
-              zeroTagY = Math.min(height - 11, callEdgeY + 18);
-            } else if (!zeroAbove && Number.isFinite(putWallY) && putWallY > height) {
-              zeroTagY = Math.max(11, putEdgeY - 18);
-            }
+            // 零Gamma 越界时按原方向贴边；同一侧已有墙/最大痛点标签时由 pickEdgeY 自动错开一行。
             drawOffscreenTag(zeroGammaY, zeroGamma, "", {
               color: "rgba(220,220,220,0.95)",
               title: zeroWeak ? "零Gamma(弱)" : "零Gamma",
@@ -7189,7 +7257,7 @@
               priceColor: "rgba(238,238,238,0.98)",
               valueColor: "rgba(210,210,210,0.95)",
               bg: "rgba(30,30,34,0.90)",
-            }, zeroTagY);
+            });
           } else {
             // 可见区内：与墙标签纵向挤在一起时，把零Gamma 的标签/说明上下错开，避免被覆盖。
             let zeroLabelY = zeroGammaY;
@@ -7475,17 +7543,31 @@
         if (!priceEl) return;
         const w = Math.max(10, Math.floor(priceEl.clientWidth || 960));
         const h = Math.max(10, Math.floor(priceEl.clientHeight || 300));
+        // 重置本帧的越界标签行位占用（左侧标记与右侧 GEX 标签共用一份分配器）
+        resetEdgeRows();
         ctx.clearRect(0, 0, w, h);
         // 持仓分布：与右图一致——底层 K 线 ΔOI 累积存量，上层细亮条用 tick 新开仓净额
-        try { drawPositionProfile(ctx, candleSeries, priceBars, lastTick, w, h, __posTickStoreOpen.bins, __mainPosCache, "oi"); } catch {}
+        try { drawPositionProfile(ctx, candleSeries, priceBars, lastTick, w, h, __posTickStoreOpen.bins, __mainPosCache, "oi", lastInterval); } catch {}
         if (showVwapStdevOnPricePane(lastInterval)) {
           try { drawVwapStdevBands(ctx, priceChart, candleSeries, priceBars, vwapStdevState, w, h); } catch {}
         }
         // Keep GEX walls visible while the legacy volume-profile bands remain disabled.
-        try { drawGexWalls(ctx, candleSeries, priceGexSnapshot, lastTick, w, h); } catch {}
+        // 左侧指标标记（持仓分布峰值 / 多空成本均价等）在视野外时也会贴边横向排布，
+        // 这里把其占用的贴边行位置传给 GEX 层，让越界标签从更内的一行开始，避免左右重叠。
+        try {
+          drawGexWalls(ctx, candleSeries, priceGexSnapshot, lastTick, w, h, {
+            edgeRowsTop: drawPositionProfile.offscreenTop,
+            edgeRowsBottom: drawPositionProfile.offscreenBottom,
+            leftMarkerRight: drawPositionProfile.offscreenMarkerRight || 0,
+          });
+        } catch {}
         // 总持仓变化柱：单独绘制在图底条带，零轴居中，不侵占 K 线区域
         // 传入本帧持仓分布结果，与左侧分布做价位联动高亮（厚堆价位附近的增减仓柱加亮/加暗）
         try { drawOiChangeBars(ctx, priceChart, priceBars, w, h, getRightPriceScaleMinWidth(), __mainPosCache.last); } catch {}
+        // 持仓均价线剧烈波动段的含义标注
+        if (showPosAvgOnPricePane(lastInterval) && __posAvgAnnotations.length) {
+          try { drawPosAvgAnnotations(ctx, priceChart, pricePosAvgLongSeries, __posAvgAnnotations, w, h); } catch {}
+        }
       };
 
       const schedulePriceVpDraw = () => {
@@ -7511,7 +7593,20 @@
           priceVpData = null;
           applyPriceVpLines();
           schedulePriceVpDraw();
+          // 持仓均价线：K 线实时更新后重算逐根均价曲线（整段重算，带 6000 根上限，开销可控）
+          try { refreshPosAvgLines(); } catch {}
         }, 60);
+      };
+      // 重算并刷新主图持仓多/空均价曲线（仅在开关开启且 series 已创建时更新）
+      const refreshPosAvgLines = () => {
+        if (!pricePosAvgLongSeries || !pricePosAvgShortSeries) return;
+        if (!showPosAvgOnPricePane(lastInterval) || !Array.isArray(priceBars) || priceBars.length < 2) return;
+        const pts = buildPositionAvgSeries(priceBars, lastInterval);
+        try { pricePosAvgLongSeries.setData(normalizeIndicatorData(pts.long)); } catch {}
+        try { pricePosAvgShortSeries.setData(normalizeIndicatorData(pts.short)); } catch {}
+        // 更新剧烈波动标注缓存，并触发覆盖层重绘
+        __posAvgAnnotations = buildPosAvgAnnotations(pts.long, pts.short);
+        schedulePriceVpDraw();
       };
       const ensureCompareVpOverlay = () => {
         const priceEl = document.getElementById("comparePriceChart");
@@ -7729,11 +7824,260 @@
         scheduleOnce();
       };
 
+      // —— 持仓分布展示模式：按周期分层 ——
+      //   "blocks"    周期 ≤ 5m：方案A，ΔOI 原始块，阳线块/阴线块分色独立，不做净额合成（如实呈现小周期快速交替）
+      //   "blended"   15m ~ 1h：方案A+B 并用，原始块看行为、多价/空价带看成本结构
+      //   "costbands" 周期 ≥ 2h：方案B，仅多价/空价两条成本带 + 现价相对位置
+      const positionProfileModeForInterval = (interval) => {
+        const sec = orderFlowBarSeconds(interval);
+        if (sec <= 300) return "blocks";       // 1m / 2m / 5m
+        if (sec <= 3600) return "blended";     // 15m / 30m / 1h
+        return "costbands";                    // 2h 及以上 / 1d
+      };
+
+      // K 线 ΔOI → 按价格分桶的净持仓累积（持仓分布底层存量口径）。
+      // 抽出为公共函数，供分布图（buildPositionProfile）与主图多空均价曲线（buildPositionAvgSeries）复用，
+      // 保证两者的“多/空均价”计算口径完全一致。
+      // 返回 netV / buyV / sellV / yangV / yinV（每桶累积量）；换月与异常 ΔOI 的过滤逻辑见内注释。
+      const accumulateOiBuckets = (bars, interval, lo, hi, step, BUCKETS, bucketIdxOf) => {
+        const netV = new Float64Array(BUCKETS);
+        const buyV = new Float64Array(BUCKETS);
+        const sellV = new Float64Array(BUCKETS);
+        const yangV = new Float64Array(BUCKETS);
+        const yinV = new Float64Array(BUCKETS);
+        let prevOi = null;
+        let prevBarMs = 0;
+        // 换月/合约切换检测：同价格量级下若 OI 跳变幅度异常，视为换月，重置 prevOi 不跨合约求差
+        const SWITCH_OI_RATIO = 0.5;
+        const srcBars = Array.isArray(bars) ? bars : [];
+        for (let bi = 0; bi < srcBars.length; bi += 1) {
+          const b = srcBars[bi];
+          const o = Number(b && b.open);
+          const c = Number(b && b.close);
+          const h = Number(b && b.high);
+          const l = Number(b && b.low);
+          const oi = Number(b && b.openInterest);
+          const vol = Number(b && b.volume);
+          const barMs = Number(b && b.time) * 1000;
+          if (!Number.isFinite(o) || !Number.isFinite(c) || !Number.isFinite(h) || !Number.isFinite(l)) continue;
+          // 价格锚点：用典型价 (h+l+c)/3 近似本根成交重心，比单纯中点更贴近真实建仓价
+          const anchor = (h + l + c) / 3;
+          if (anchor < lo || anchor > hi) continue;
+          const up = c >= o;
+          // 换月检测：本根与上一根间隔异常拉长（合约交接/数据缺口）或 OI 相对上一根突变超阈值时，
+          // 认为跨合约，丢弃这一根的 ΔOI 且不承接，避免出现一笔巨大的假开仓/平仓
+          // 间隔阈值按 K 线自身周期自适应：超过 2 个周期跨度才算异常，否则 1d 会因 24h>6h 被全部误判
+          const gapMs = prevBarMs > 0 ? barMs - prevBarMs : 0;
+          const barSec = orderFlowBarSeconds(interval);
+          let switched = false;
+          if (Number.isFinite(oi) && Number.isFinite(prevOi) && prevOi > 0) {
+            // 仅在确实有间隔时判断缺口；首根 gapMs=0 不算异常
+            if (gapMs > 0 && gapMs > Math.max(2 * barSec * 1000, 4 * 3600 * 1000)) switched = true;
+            else if (Math.abs(oi - prevOi) / prevOi > SWITCH_OI_RATIO) switched = true;
+          }
+          if (switched) { prevOi = oi; prevBarMs = barMs; continue; }
+          const dOi = (Number.isFinite(oi) && Number.isFinite(prevOi)) ? (oi - prevOi) : 0;
+          if (Number.isFinite(oi)) prevOi = oi;
+          if (barMs > 0) prevBarMs = barMs;
+          if (dOi === 0) continue;
+          // 置信度过滤：|ΔOI| 相对成交量过高=数据异常/换月，过低=噪声；按比例降权而非直接剔除
+          let conf = 1;
+          if (Number.isFinite(vol) && vol > 0) {
+            const ratio = Math.abs(dOi) / vol;
+            if (ratio > 1) conf = 0;        // 增量超过成交量：不合理，丢弃
+            else if (ratio < 0.01) conf = ratio / 0.01;  // 增量过小：按比例衰减
+          }
+          if (conf <= 0) continue;
+          const idx = bucketIdxOf(anchor);
+          // 方案A：按 K 线涨跌分块累计原始 |ΔOI·conf|，阳线块 / 阴线块各自独立
+          if (up) yangV[idx] += Math.abs(dOi) * conf;
+          else yinV[idx] += Math.abs(dOi) * conf;
+          // 增仓：价涨=新开多(+)，价跌=新开空(−)；减仓：价涨=空头平(+)；价跌=多头平(−)
+          const signed = ((dOi > 0) === up ? Math.abs(dOi) : -Math.abs(dOi)) * conf;
+          netV[idx] += signed;
+          if (signed > 0) buyV[idx] += signed;
+          else sellV[idx] += -signed;
+        }
+        return { netV, buyV, sellV, yangV, yinV };
+      };
+
+      // 由净持仓桶计算多/空均价（按净持仓加权，价位取桶中心价）与峰值价。
+      // 多头均价 = Σ(桶中心价 × 正净持仓) / Σ(正净持仓)；空头均价对称。
+      const computeLongShortAvg = (netV, lo, step, BUCKETS) => {
+        let longSum = 0;
+        let longW = 0;
+        let shortSum = 0;
+        let shortW = 0;
+        let peak = 0;
+        for (let i = 0; i < BUCKETS; i += 1) {
+          const price = lo + step * (i + 0.5);
+          const nv = netV[i];
+          if (nv > 0) { longSum += price * nv; longW += nv; }
+          else if (nv < 0) { shortSum += price * -nv; shortW += -nv; }
+          const mag = Math.abs(nv);
+          if (mag > peak) peak = mag;
+        }
+        return {
+          longAvg: longW > 0 ? longSum / longW : NaN,
+          shortAvg: shortW > 0 ? shortSum / shortW : NaN,
+          peak,
+        };
+      };
+
+      // 主图“持仓均价线”：像 MA 一样沿 K 线逐根延伸的多/空均价曲线。
+      // 做法：以当前可见 K 线的价格范围固定分桶，逐根累积 ΔOI 分布并重算多/空均价，
+      // 输出 lightweight-charts 的 [{time,value}] 折线数据（与持仓分布图同一口径）。
+      // 采用“扩张窗口”：第 i 根的值 = 截至第 i 根的累积均价，随 K 线推进逐步收敛到整体成本。
+      const buildPositionAvgSeries = (bars, interval) => {
+        const xs = Array.isArray(bars) ? bars : [];
+        const empty = { long: [], short: [] };
+        if (xs.length < 2) return empty;
+        // 价格范围：由整段可见 K 线的高低点决定（与 buildPositionProfile 的 lo/hi 一致）
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (const b of xs) {
+          const h = Number(b && b.high);
+          const l = Number(b && b.low);
+          if (!Number.isFinite(h) || !Number.isFinite(l)) continue;
+          if (h > hi) hi = h;
+          if (l < lo) lo = l;
+        }
+        if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return empty;
+        // 桶数固定，保证逐根累积与整体分布口径一致
+        const BUCKETS = 32;
+        const step = (hi - lo) / BUCKETS;
+        if (!(step > 0)) return empty;
+        const bucketIdxOf = (price) => {
+          let idx = Math.floor((price - lo) / step);
+          if (idx < 0) idx = 0;
+          else if (idx >= BUCKETS) idx = BUCKETS - 1;
+          return idx;
+        };
+        const netV = new Float64Array(BUCKETS);
+        let prevOi = null;
+        let prevBarMs = 0;
+        const SWITCH_OI_RATIO = 0.5;
+        const barSec = orderFlowBarSeconds(interval);
+        const long = [];
+        const short = [];
+        for (const b of xs) {
+          const time = Number(b && b.time);
+          const o = Number(b && b.open);
+          const c = Number(b && b.close);
+          const h = Number(b && b.high);
+          const l = Number(b && b.low);
+          const oi = Number(b && b.openInterest);
+          const vol = Number(b && b.volume);
+          const barMs = time * 1000;
+          let curDOi = 0;
+          if (Number.isFinite(time) && Number.isFinite(o) && Number.isFinite(c) && Number.isFinite(h) && Number.isFinite(l)) {
+            const anchor = (h + l + c) / 3;
+            const up = c >= o;
+            const gapMs = prevBarMs > 0 ? barMs - prevBarMs : 0;
+            let switched = false;
+            if (Number.isFinite(oi) && Number.isFinite(prevOi) && prevOi > 0) {
+              if (gapMs > 0 && gapMs > Math.max(2 * barSec * 1000, 4 * 3600 * 1000)) switched = true;
+              else if (Math.abs(oi - prevOi) / prevOi > SWITCH_OI_RATIO) switched = true;
+            }
+            if (!switched && anchor >= lo && anchor <= hi) {
+              const dOi = (Number.isFinite(oi) && Number.isFinite(prevOi)) ? (oi - prevOi) : 0;
+              curDOi = dOi;
+              if (dOi !== 0) {
+                let conf = 1;
+                if (Number.isFinite(vol) && vol > 0) {
+                  const ratio = Math.abs(dOi) / vol;
+                  if (ratio > 1) conf = 0;
+                  else if (ratio < 0.01) conf = ratio / 0.01;
+                }
+                if (conf > 0) {
+                  const idx = bucketIdxOf(anchor);
+                  const signed = ((dOi > 0) === up ? Math.abs(dOi) : -Math.abs(dOi)) * conf;
+                  netV[idx] += signed;
+                }
+              }
+            }
+            if (Number.isFinite(oi)) prevOi = oi;
+            if (barMs > 0) prevBarMs = barMs;
+            // 逐根重算当前累积分布的多/空均价（只输出有限值，避免断点）
+            // 每个点附带该根的 dOi（持仓净变化）与 up（阳线），供「剧烈波动」标注区分
+            // 增仓新开 / 减仓平仓等不同成因（见 detectPosAvgMoves）。
+            const { longAvg, shortAvg } = computeLongShortAvg(netV, lo, step, BUCKETS);
+            if (Number.isFinite(time)) {
+              if (Number.isFinite(longAvg)) long.push({ time, value: longAvg, dOi: curDOi, up });
+              if (Number.isFinite(shortAvg)) short.push({ time, value: shortAvg, dOi: curDOi, up });
+            }
+          }
+        }
+        return { long, short };
+      };
+
+      // 持仓均价线「剧烈波动」标注：在曲线斜率突变的段落上标出对应的市场含义。
+      // 判定口径（以多头/空头均价曲线各自的相对变化率为准）：
+      //   - 计算相邻两点均价变化率 slope = (v[i]-v[i-1]) / v[i-1]
+      //   - |slope| 超过阈值且持续多根，视为一次剧烈波动段；取段内最大斜率点为标注锚点
+      // 语义匹配：绿线（多头均价）上移/下移、红线（空头均价）上移/下移，各对应一条解读。
+      // 返回 [{ time, value, text, color }]，供 drawPriceVp 在覆盖层上绘制。
+      const POS_AVG_MOVE_THRESHOLD = 0.006; // 单根均价变化率阈值（0.6%）
+      const POS_AVG_MOVE_MIN_BARS = 2;      // 连续达到阈值的根数下限
+      const detectPosAvgMoves = (pts, color, isLong) => {
+        const xs = Array.isArray(pts) ? pts : [];
+        const out = [];
+        if (xs.length < POS_AVG_MOVE_MIN_BARS + 1) return out;
+        let runStart = -1;
+        let runPeak = -1;
+        let runPeakAbs = 0;
+        let runNetDOi = 0; // 段内 dOi 净和：>0 增仓，<0 减仓
+        const flush = () => {
+          if (runStart >= 0 && runPeak >= 0) {
+            const p = xs[runPeak];
+            // 只画箭头：↑ 表示该段净增仓、↓ 表示净减仓；颜色已区分为多均线(绿)/空均线(红)。
+            const adding = runNetDOi > 0;   // 净增仓
+            const reducing = runNetDOi < 0; // 净减仓
+            const text = adding ? "↑" : (reducing ? "↓" : "−");
+            out.push({ time: Number(p.time), value: Number(p.value), text, color });
+          }
+          runStart = -1;
+          runPeak = -1;
+          runPeakAbs = 0;
+          runNetDOi = 0;
+        };
+        for (let i = 1; i < xs.length; i += 1) {
+          const prev = Number(xs[i - 1] && xs[i - 1].value);
+          const cur = Number(xs[i] && xs[i].value);
+          if (!Number.isFinite(prev) || !Number.isFinite(cur) || prev === 0) { flush(); continue; }
+          const slope = Math.abs((cur - prev) / prev);
+          if (slope >= POS_AVG_MOVE_THRESHOLD) {
+            if (runStart < 0) runStart = i - 1;
+            if (slope > runPeakAbs) { runPeakAbs = slope; runPeak = i; }
+            const d = Number(xs[i] && xs[i].dOi);
+            if (Number.isFinite(d)) runNetDOi += d;
+          } else {
+            flush();
+          }
+        }
+        flush();
+        return out;
+      };
+      // 合并多空两条曲线的标注，并做时间去重（同一根只保留一条，优先多头）
+      const buildPosAvgAnnotations = (longPts, shortPts) => {
+        const longs = detectPosAvgMoves(longPts, POS_AVG_LONG_COLOR, true);
+        const shorts = detectPosAvgMoves(shortPts, POS_AVG_SHORT_COLOR, false);
+        const byTime = new Map();
+        for (const a of shorts) byTime.set(a.time, a);
+        for (const a of longs) byTime.set(a.time, a);
+        // 仅保留最近若干条，避免图上文字过多
+        return Array.from(byTime.values()).sort((a, b) => a.time - b.time).slice(-6);
+      };
+      // 主图均价线标注缓存：buildCharts / refreshPosAvgLines 时写入，drawPriceVp 时消费
+      let __posAvgAnnotations = [];
+
       // 持仓分布：
       //   mode="oi"  —— 底层存量 = K 线 ΔOI 累积；若同时传入 tickProfile（真持仓），上层细条改用 tick 新开仓净额
       //   mode="tick" —— 纯 tick 口径（兼容保留，当前主图/右图都不再用）
+      //   opts.viewMode —— 见 positionProfileModeForInterval 的分层展示方式
       // 返回 null 表示“无可用数据”（调用方应保留上次绘制），区别于“有数据但为空”的场景。
-      const buildPositionProfile = (bars, tickProfile, height, mode) => {
+      const buildPositionProfile = (bars, tickProfile, height, mode, opts) => {
+        const viewMode = (opts && opts.viewMode) || "costbands";
         const useOi = mode === "oi";
         const tickBins = Array.isArray(tickProfile) && tickProfile.length ? tickProfile : null;
         if (!useOi && !tickBins) return null;
@@ -7774,6 +8118,10 @@
         const openShortV = new Float64Array(BUCKETS);
         const closeBuyV = new Float64Array(BUCKETS);
         const closeSellV = new Float64Array(BUCKETS);
+        // 方案A：ΔOI 原始块——阳线块（K 线 c>=o）与阴线块分开累计，不做净额合成
+        // 大周期上它们只用于成本带计算（多价/空价），不直接绘制
+        let yangV = new Float64Array(BUCKETS);
+        let yinV = new Float64Array(BUCKETS);
         const bucketIdxOf = (price) => {
           let idx = Math.floor((price - lo) / step);
           if (idx < 0) idx = 0;
@@ -7783,58 +8131,13 @@
         let useTickRecent = false;
         if (useOi) {
           // —— 底层存量：K 线 ΔOI 累积（右图口径）——
-          // ΔOI>0 价涨=新开多(+)、价跌=新开空(−)；ΔOI<0 价涨=空头平(−)、价跌=多头平(+)
-          // 同一价位按方向净额累积，正为多头、负为空头
-          let prevOi = null;
-          let prevBarMs = 0;
-          // 换月/合约切换检测：同价格量级下若 OI 跳变幅度异常，视为换月，重置 prevOi 不跨合约求差
-          const SWITCH_OI_RATIO = 0.5;
-          const srcBars = Array.isArray(bars) ? bars : [];
-          for (let bi = 0; bi < srcBars.length; bi += 1) {
-            const b = srcBars[bi];
-            const o = Number(b && b.open);
-            const c = Number(b && b.close);
-            const h = Number(b && b.high);
-            const l = Number(b && b.low);
-            const oi = Number(b && b.openInterest);
-            const vol = Number(b && b.volume);
-            const barMs = Number(b && b.time) * 1000;
-            if (!Number.isFinite(o) || !Number.isFinite(c) || !Number.isFinite(h) || !Number.isFinite(l)) continue;
-            // 价格锚点：用典型价 (h+l+c)/3 近似本根成交重心，比单纯中点更贴近真实建仓价
-            const anchor = (h + l + c) / 3;
-            if (anchor < lo || anchor > hi) continue;
-            const up = c >= o;
-            // 换月检测：本根与上一根间隔异常拉长（合约交接/数据缺口）或 OI 相对上一根突变超阈值时，
-            // 认为跨合约，丢弃这一根的 ΔOI 且不承接，避免出现一笔巨大的假开仓/平仓
-            // 间隔阈值按 K 线自身周期自适应：超过 2 个周期跨度才算异常，否则 1d 会因 24h>6h 被全部误判
-            const gapMs = prevBarMs > 0 ? barMs - prevBarMs : 0;
-            const barSec = orderFlowBarSeconds(lastInterval);
-            let switched = false;
-            if (Number.isFinite(oi) && Number.isFinite(prevOi) && prevOi > 0) {
-              // 仅在确实有间隔时判断缺口；首根 gapMs=0 不算异常
-              if (gapMs > 0 && gapMs > Math.max(2 * barSec * 1000, 4 * 3600 * 1000)) switched = true;
-              else if (Math.abs(oi - prevOi) / prevOi > SWITCH_OI_RATIO) switched = true;
-            }
-            if (switched) { prevOi = oi; prevBarMs = barMs; continue; }
-            const dOi = (Number.isFinite(oi) && Number.isFinite(prevOi)) ? (oi - prevOi) : 0;
-            if (Number.isFinite(oi)) prevOi = oi;
-            if (barMs > 0) prevBarMs = barMs;
-            if (dOi === 0) continue;
-            // 置信度过滤：|ΔOI| 相对成交量过高=数据异常/换月，过低=噪声；按比例降权而非直接剔除
-            let conf = 1;
-            if (Number.isFinite(vol) && vol > 0) {
-              const ratio = Math.abs(dOi) / vol;
-              if (ratio > 1) conf = 0;        // 增量超过成交量：不合理，丢弃
-              else if (ratio < 0.01) conf = ratio / 0.01;  // 增量过小：按比例衰减
-            }
-            if (conf <= 0) continue;
-            const idx = bucketIdxOf(anchor);
-            // 增仓：价涨=新开多(+)，价跌=新开空(−)；减仓：价涨=空头平(+)；价跌=多头平(−)
-            const signed = ((dOi > 0) === up ? Math.abs(dOi) : -Math.abs(dOi)) * conf;
-            netV[idx] += signed;
-            if (signed > 0) buyV[idx] += signed;
-            else sellV[idx] += -signed;
-          }
+          // 复用公共累积函数，保证与主图多空均价曲线口径一致
+          const acc = accumulateOiBuckets(bars, lastInterval, lo, hi, step, BUCKETS, bucketIdxOf);
+          netV.set(acc.netV);
+          buyV.set(acc.buyV);
+          sellV.set(acc.sellV);
+          yangV = acc.yangV;
+          yinV = acc.yinV;
           // —— 上层增量：tick 新开仓净额（底层已含历史存量，此处只叠加“近期新开”的细亮条）——
           if (tickBins) {
             for (const b of tickBins) {
@@ -7887,21 +8190,32 @@
           netV.set(sm);
         }
         // 均价（多/空成本）与峰值：主分布按净持仓
-        let longSum = 0;
-        let longW = 0;
-        let shortSum = 0;
-        let shortW = 0;
-        let peak = 0;
+        const avgInfo = computeLongShortAvg(netV, lo, step, BUCKETS);
+        const longAvg = avgInfo.longAvg;
+        const shortAvg = avgInfo.shortAvg;
+        const peak = avgInfo.peak;
+        // 方案A：原始块峰值（阳线块 / 阴线块各自），供分色条独立归一化
+        let yangPeak = 0;
+        let yinPeak = 0;
         for (let i = 0; i < BUCKETS; i += 1) {
-          const price = lo + step * (i + 0.5);
-          const nv = netV[i];
-          if (nv > 0) { longSum += price * nv; longW += nv; }
-          else if (nv < 0) { shortSum += price * -nv; shortW += -nv; }
-          const mag = Math.abs(nv);
-          if (mag > peak) peak = mag;
+          if (yangV[i] > yangPeak) yangPeak = yangV[i];
+          if (yinV[i] > yinPeak) yinPeak = yinV[i];
         }
-        const longAvg = longW > 0 ? longSum / longW : NaN;
-        const shortAvg = shortW > 0 ? shortSum / shortW : NaN;
+        // 原始块归一化基准也用 P90，避免单根巨量 K 线把其余块压扁
+        const yangMags = [];
+        const yinMags = [];
+        for (let i = 0; i < BUCKETS; i += 1) {
+          if (yangV[i] > 0) yangMags.push(yangV[i]);
+          if (yinV[i] > 0) yinMags.push(yinV[i]);
+        }
+        const p90of = (list, fallback) => {
+          if (list.length <= 3) return fallback;
+          const sorted = list.slice().sort((a, b) => a - b);
+          const p90 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.9))];
+          return p90 > 0 ? p90 : fallback;
+        };
+        const yangBase = p90of(yangMags, yangPeak);
+        const yinBase = p90of(yinMags, yinPeak);
         // 归一化基准：取非零桶绝对值的 P90 分位数（而非最大值），
         // 避免单个尖峰把其余小分布全部压扁；阈值内按线性缩放，超出部分封顶到满格
         const mags = [];
@@ -7924,7 +8238,15 @@
           if (Math.abs(netV[i]) === peak) { peakPrice = lo + step * (i + 0.5); break; }
         }
         const keyPrices = { peakPrice, longAvg, shortAvg };
-        return { lo, hi, step, buckets: BUCKETS, longV, shortV, netV, recentDelta, peak, normBase, longAvg, shortAvg, buyV, sellV, useTickRecent, openLongV, openShortV, closeBuyV, closeSellV, keyPrices };
+        return { lo, hi, step, buckets: BUCKETS, longV, shortV, netV, recentDelta, peak, normBase, longAvg, shortAvg, buyV, sellV, useTickRecent, openLongV, openShortV, closeBuyV, closeSellV, keyPrices, viewMode, yangV, yinV, yangPeak, yinPeak, yangBase, yinBase };
+      };
+
+      // 周期分层下各展示模式是否有可绘制的分布：
+      // costbands 模式下若多空成本均相隔不足 1 个桶（小周期典型的“贴在一起”），视为无方向、不画分布
+      const positionProfileHasSignal = (prof) => {
+        if (!prof || !(prof.peak > 0)) return false;
+        if (prof.viewMode === "blocks") return prof.yangPeak > 0 || prof.yinPeak > 0;
+        return true;
       };
 
       // 上一帧成功绘制的持仓分布：当本次无数据时用它兜底，避免条“出现后又消失”
@@ -7950,23 +8272,46 @@
         if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return null;
         return { lo, hi };
       };
-      const drawPositionProfile = (ctx, series, bars, tick, width, height, tickProfile, cacheSlot, mode) => {
+      const drawPositionProfile = (ctx, series, bars, tick, width, height, tickProfile, cacheSlot, mode, interval) => {
+        // 最近一次绘制中，视野外指标标记占用的贴边行位置（供 GEX 越界标签避让）
+        drawPositionProfile.offscreenTop = [];
+        drawPositionProfile.offscreenBottom = [];
+        drawPositionProfile.offscreenMarkerRight = 0;
         if (!SHOW_POSITION_PROFILE) return;
-        let prof = buildPositionProfile(bars, tickProfile, height, mode);
-        // 无数据时沿用上次结果（仅当价格区间一致，避免位置漂移）
-        if (!prof && cacheSlot && cacheSlot.last) {
+        const viewMode = positionProfileModeForInterval(interval);
+        let prof = buildPositionProfile(bars, tickProfile, height, mode, { viewMode });
+        // 无数据时沿用上次结果（仅当价格区间一致，避免位置漂移；展示模式变化时不复用）
+        if ((!prof || !positionProfileHasSignal(prof)) && cacheSlot && cacheSlot.last && cacheSlot.last.viewMode === viewMode) {
           const range = __priceRangeOf(bars);
           if (range && __samePriceRange(range, cacheSlot.last)) prof = cacheSlot.last;
         }
-        if (!prof || !(prof.peak > 0)) return;
+        if (!positionProfileHasSignal(prof)) return;
         if (cacheSlot) cacheSlot.last = prof;
-        const bandW = Math.max(70, Math.min(isPortraitCompact() ? 110 : 150, Math.floor(Number(width) * 0.22)));
+        // 展示宽度：方案B需容纳均价标签，方案A只需容纳原始块
+        const bandW = viewMode === "costbands"
+          ? Math.max(52, Math.min(isPortraitCompact() ? 76 : 96, Math.floor(Number(width) * 0.16)))
+          : Math.max(70, Math.min(isPortraitCompact() ? 110 : 150, Math.floor(Number(width) * 0.22)));
+        // 多空成本价“贴在一起”判定：中周期（blended）时若分离不足 1.5 个桶，不画成本带虚线，避免小样本给出伪方向
+        const avgSpread = Math.abs(prof.longAvg - prof.shortAvg);
+        const showCostBands = Number.isFinite(avgSpread) && avgSpread > prof.step * 1.5;
         const left = 4;
         const right = left + bandW; // 条的右边界（向左延伸）
+        // 左侧贴边标记（视野外均价/峰值）占用到的最右位置，供右侧 GEX 越界标签同行并排
+        let markerRightAcc = right;
         ctx.save();
         // 左侧背景衬底（更淡，避免压暗 K 线）
         ctx.fillStyle = "rgba(12,16,24,0.18)";
         ctx.fillRect(left, 0, bandW, height);
+        // 模式徽标：顶部标注当前分层展示方式，避免不同周期“看起来变了”引起误解
+        // 注意：此处不能 ctx.save/restore——外层已 save() 一次，再 restore 会把外层状态提前弹掉
+        ctx.font = `${isPortraitCompact() ? 8 : 9}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.textBaseline = "top";
+        ctx.textAlign = "left";
+        const modeTag = viewMode === "blocks" ? "ΔOI原块" : (viewMode === "blended" ? "原块+成本带" : "成本带");
+        let badgeText = modeTag;
+        if (viewMode === "costbands" && !showCostBands) badgeText = "成本带·无方向";
+        ctx.fillStyle = "rgba(150,168,190,0.9)";
+        ctx.fillText(badgeText, left + 1, 3);
         // 计算近期变化峰值（用于归一化叠加条长度）
         let recentPeak = 0;
         for (let i = 0; i < prof.buckets; i += 1) {
@@ -7987,6 +8332,31 @@
           const barH = Math.max(1.5, Math.min(6, rowGap - 0.5));
           const midY = Math.round((rawTop + rawBottom) / 2 - barH / 2);
           // —— 底层：分层着色 ——
+          if (prof.viewMode === "blocks") {
+            // 方案A（小周期）：ΔOI 原始块，阳线块(红)/阴线块(绿)各自独立，不做净额合成
+            // 同一价位上下半条并排：上半=阳线块，下半=阴线块，快速交替的形态如实呈现
+            const halfH = Math.max(1, Math.min(3, (barH - 1) / 2));
+            const lenOf = (v, base) => {
+              if (!(v > 0)) return 0;
+              const b = base > 0 ? base : (v || 1);
+              return Math.max(1, Math.pow(Math.min(1, v / b), 0.9) * bandW);
+            };
+            const yangLen = lenOf(prof.yangV[i], prof.yangBase);
+            const yinLen = lenOf(prof.yinV[i], prof.yinBase);
+            if (yangLen > 0) {
+              // 阳线块：中周期用半透明弱化（成本带为主），小周期以较高不透明度为主角
+              const a = prof.viewMode === "blended" ? 0.6 : 0.92;
+              ctx.fillStyle = `rgba(255,92,110,${a})`;
+              ctx.fillRect(left, Math.round(rawTop), yangLen, halfH);
+            }
+            if (yinLen > 0) {
+              const a = prof.viewMode === "blended" ? 0.6 : 0.92;
+              ctx.fillStyle = `rgba(38,214,150,${a})`;
+              ctx.fillRect(left, Math.round(rawTop + barH - halfH), yinLen, halfH);
+            }
+            continue;
+          }
+          // 底层：分层着色 ——
           // tick 口径下按“开仓/平仓”拆三段：实心=新开仓，半透明=平仓；ΔOI 口径仍用净持仓
           const isTickMode = prof.useTickRecent && prof.openLongV;
           if (isTickMode) {
@@ -8063,6 +8433,9 @@
         // 视野外的均价先收集起来统一排版：同一侧（上/下）有多条时按价格高低错开，避免互相遮挡
         const offTop = [];
         const offBottom = [];
+        // 视野外均价提示的行位登记（上/下各自登记，与均价自身的错开逻辑配合）
+        const offTopY = [];
+        const offBottomY = [];
         const drawAvgLine = (avg, color, name) => {
           if (!Number.isFinite(avg)) return;
           const y = Number(series.priceToCoordinate(avg));
@@ -8097,20 +8470,21 @@
           if (!items.length) return;
           // 价格越高越靠上：上方提示按价格降序、下方提示按价格升序排布
           items.sort((a, b) => (above ? b.avg - a.avg : a.avg - b.avg));
-          const rowH = 18;
-          const dir = above ? 1 : -1;
-          const firstY = above ? 11 : height - 11;
-          items.forEach((it, i) => {
-            const edgeY = firstY + dir * i * rowH;
+          const base = above ? 11 : height - 11;
+          items.forEach((it) => {
+            // 与 GEX 越界标签共用行位分配器，避免左右贴边标记互相压住
+            const edgeY = pickEdgeRow(above, base);
+            (above ? offTopY : offBottomY).push(edgeY);
             const labelX = left + 1;
             const priceText = Number(it.avg).toFixed(2);
+            const name = it.name;
             ctx.save();
             ctx.textBaseline = "middle";
             ctx.textAlign = "left";
             const titleFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
             const priceFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
             ctx.font = titleFont;
-            const titleW = Math.ceil(ctx.measureText(it.name).width);
+            const titleW = Math.ceil(ctx.measureText(name).width);
             ctx.font = priceFont;
             const priceW = Math.ceil(ctx.measureText(priceText).width);
             const totalW = titleW + 8 + priceW + 8;
@@ -8125,22 +8499,28 @@
             let cursor = labelX + 2;
             ctx.font = titleFont;
             ctx.fillStyle = it.color;
-            ctx.fillText(it.name, cursor, edgeY);
+            ctx.fillText(name, cursor, edgeY);
             cursor += titleW + 8;
             ctx.font = priceFont;
             ctx.fillText(priceText, cursor, edgeY);
             ctx.restore();
+            // 记录左侧标记最靠右的位置，供同行 GEX 标签并排
+            markerRightAcc = Math.max(markerRightAcc, labelX + totalW);
           });
         };
-        drawAvgLine(prof.longAvg, "rgba(38,214,150,0.85)", "多均");
-        drawAvgLine(prof.shortAvg, "rgba(255,92,110,0.85)", "空均");
-        drawAvgOffscreen(offTop, true);
-        drawAvgOffscreen(offBottom, false);
+        // 多/空成本均价与峰值价：视野外时贴边横向排布，并登记占用行
+        // markerRightAcc 会记录左侧标记占用的最右横向位置，供 GEX 层同行并排绘制
+        drawPositionAvgLines(ctx, series, prof, left, right, height, true, offTopY, offBottomY);
+        drawPositionProfile.offscreenTop = offTopY.slice();
+        drawPositionProfile.offscreenBottom = offBottomY.slice();
+        // 左侧贴边标记占用的横向右边界，供 GEX 层同行并排绘制
+        drawPositionProfile.offscreenMarkerRight = markerRightAcc;
         ctx.restore();
       };
 
       // 多/空成本均价虚线（通用）：xLeft~xRight 横向范围
-      const drawPositionAvgLines = (ctx, series, prof, xLeft, xRight, height, label) => {
+      // edgeTop / edgeBottom 用于回传视野外标记占用的贴边行位（供 GEX 越界标签避让）。
+      const drawPositionAvgLines = (ctx, series, prof, xLeft, xRight, height, label, edgeTop, edgeBottom) => {
         if (!prof) return;
         const offTop = [];
         const offBottom = [];
@@ -8178,11 +8558,11 @@
         const drawOff = (items, above) => {
           if (!items.length) return;
           items.sort((a, b) => (above ? b.avg - a.avg : a.avg - b.avg));
-          const rowH = 18;
-          const dir = above ? 1 : -1;
-          const firstY = above ? 11 : height - 11;
-          items.forEach((it, i) => {
-            const edgeY = firstY + dir * i * rowH;
+          const base = above ? 11 : height - 11;
+          items.forEach((it) => {
+            // 使用与右侧能量带共用同一份行位分配器，保证左右贴边标签不会压在一起
+            const edgeY = pickEdgeRow(above, base);            // 回传行位：上方/下方各自登记，供右侧能量带越界标签避让
+            if (Array.isArray(above ? edgeTop : edgeBottom)) (above ? edgeTop : edgeBottom).push(edgeY);
             ctx.save();
             ctx.textBaseline = "middle";
             ctx.textAlign = "left";
@@ -8198,8 +8578,72 @@
         };
         drawOne(prof.longAvg, "rgba(38,214,150,0.9)", "多均");
         drawOne(prof.shortAvg, "rgba(255,92,110,0.9)", "空均");
+        // 持仓峰值价同样可能在视野外，参与贴边避让
+        if (prof.keyPrices && Number.isFinite(prof.keyPrices.peakPrice)) {
+          drawOne(prof.keyPrices.peakPrice, "rgba(255,196,84,0.9)", "峰值");
+        }
         drawOff(offTop, true);
+        // 视野下方（价格更低）的标记仍贴在下边界，从底边向上排
         drawOff(offBottom, false);
+        // 返回左侧贴边标记的横向右边界：同行越界标签据此并排，而不是被挤到下一行
+        let markerRight = xLeft;
+        const collectRight = (items) => {
+          items.forEach((it) => {
+            ctx.save();
+            ctx.font = `bold ${isPortraitCompact() ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
+            const tw = Math.ceil(ctx.measureText(`${it.tag} ${Number(it.avg).toFixed(2)}`).width);
+            ctx.restore();
+            markerRight = Math.max(markerRight, xLeft + tw + 8);
+          });
+        };
+        collectRight(offTop);
+        collectRight(offBottom);
+        return markerRight;
+      };
+
+      // 在均价线剧烈波动段上绘制含义标注：小圆点 + 引线 + 精简文字。
+      // 仅绘制落在可视区内的锚点；文字做简单避让（同列上下错开），避免互相压盖。
+      const drawPosAvgAnnotations = (ctx, chart, refSeries, annotations, width, height) => {
+        if (!ctx || !chart || !refSeries || !Array.isArray(annotations) || !annotations.length) return;
+        const ts = chart.timeScale && chart.timeScale();
+        if (!ts || typeof ts.timeToCoordinate !== "function") return;
+        const clipRight = Math.max(1, width - getRightPriceScaleMinWidth());
+        const placed = [];
+        ctx.save();
+        // 直接画彩色箭头：↑ 净增仓、↓ 净减仓；绿=多均线，红=空均线。
+        ctx.font = `bold ${isPortraitCompact() ? 12 : 13}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        for (const a of annotations) {
+          const x = Number(ts.timeToCoordinate(Number(a.time)));
+          const y = Number(refSeries.priceToCoordinate(Number(a.value)));
+          if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+          if (x < 0 || x > clipRight || y < 0 || y > height) continue;
+          const text = String(a.text || "");
+          // 默认把箭头放在锚点上方；贴顶则改放下方
+          let ay = y - 10;
+          if (ay < 8) ay = y + 10;
+          // 简单避让：与已放置箭头太近则轻微上移，避免重叠
+          for (let guard = 0; guard < 4; guard += 1) {
+            const hit = placed.some((p) => Math.abs(p.px - x) < 10 && Math.abs(p.py - ay) < 12);
+            if (!hit) break;
+            ay -= 12;
+            if (ay < 8) ay = y + 10 + guard * 12;
+          }
+          placed.push({ px: x, py: ay });
+          // 锚点小圆 + 箭头（同色）
+          ctx.fillStyle = a.color || "rgba(255,255,255,0.9)";
+          ctx.beginPath();
+          ctx.arc(x, y, 2, 0, Math.PI * 2);
+          ctx.fill();
+          // 描边让箭头在深浅背景下都清晰
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(16,20,28,0.85)";
+          ctx.strokeText(text, x, ay);
+          ctx.fillStyle = a.color || "#e8edf5";
+          ctx.fillText(text, x, ay);
+        }
+        ctx.restore();
       };
 
       // 标记逐笔 tick 数据的计算起始位置（时间轴竖直虚线）
@@ -8245,9 +8689,11 @@
         const h = Math.max(10, Math.floor(priceEl.clientHeight || 300));
         ctx.clearRect(0, 0, w, h);
         // 持仓分布：底层 K 线 ΔOI 累积存量，上层细亮条用 tick 新开仓净额（ΔOI 开仓口径）
-        drawPositionProfile(ctx, compareSeries, comparePriceBars, compareLastTick, w, h, __posTickStoreOpen.bins, __comparePosCache, "oi");
+        drawPositionProfile(ctx, compareSeries, comparePriceBars, compareLastTick, w, h, __posTickStoreOpen.bins, __comparePosCache, "oi", getCompareInterval());
         // 成交量分布（VAH/VAL/POC）指标已移除，仅保留 GEX 墙
         drawGexWalls(ctx, compareSeries, compareGexSnapshot, compareLastTick, w, h);
+        // 总持仓变化柱：与左图一致，绘制在图底条带，零轴居中，不侵占 K 线区域
+        try { drawOiChangeBars(ctx, compareChart, comparePriceBars, w, h, getRightPriceScaleMinWidth(), __comparePosCache.last); } catch {}
       };
       const scheduleCompareVpDraw = () => {
         if (__compareVpRaf) return;
@@ -8259,7 +8705,17 @@
           __compareVpLoadTimer = null;
           // 成交量分布已移除，仅保留 GEX 墙重绘
           scheduleCompareVpDraw();
+          // 右图持仓均价线：K 线实时更新后重算逐根均价曲线
+          try { refreshComparePosAvgLines(); } catch {}
         }, 60);
+      };
+      // 重算并刷新右图持仓多/空均价曲线
+      const refreshComparePosAvgLines = () => {
+        if (!comparePosAvgLongSeries || !comparePosAvgShortSeries) return;
+        if (!showPosAvgOnPricePane(compareLastInterval) || !Array.isArray(comparePriceBars) || comparePriceBars.length < 2) return;
+        const pts = buildPositionAvgSeries(comparePriceBars, compareLastInterval);
+        try { comparePosAvgLongSeries.setData(normalizeIndicatorData(pts.long)); } catch {}
+        try { comparePosAvgShortSeries.setData(normalizeIndicatorData(pts.short)); } catch {}
       };
       // 右图交易品种与主图一致时复用同一份 tick 数据，无需单独拉取
 
@@ -8662,7 +9118,7 @@
         compareChart = LightweightCharts.createChart(priceDiv, {
           layout: { background: { color: "#131722" }, textColor: "#9aa0aa" },
           grid: { vertLines: { color: "#1f2430" }, horzLines: { color: "#252a35" } },
-          rightPriceScale: { autoScale: false, borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_PANE_SCALE_MARGINS },
+          rightPriceScale: { autoScale: false, borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_SCALE_MARGINS_WITH_OI },
           ...makeChartTimeOptions(compareLastInterval),
           crosshair: {
             mode: LightweightCharts.CrosshairMode.Normal,
@@ -8687,6 +9143,34 @@
         comparePriceOiChangeHist = null;
         orderFlowCompareState = computeOrderFlowState(comparePriceBars, compareLastResolvedSymbol || compareLastRequestedSymbol, compareLastInterval, compareLastTick);
         compareSeries.setData(orderFlowCandleData(comparePriceBars, orderFlowCompareState));
+        // 右图持仓分布多/空均价线：与左图一致，沿 K 线逐根延伸的均价曲线
+        if (showPosAvgOnPricePane(compareLastInterval)) {
+          try {
+            comparePosAvgLongSeries = compareChart.addLineSeries({
+              priceScaleId: "right",
+              color: POS_AVG_LONG_COLOR,
+              lineWidth: 2,
+              priceLineVisible: false,
+              lastValueVisible: false,
+              crosshairMarkerVisible: false,
+              priceFormat,
+              title: "",
+            });
+            comparePosAvgShortSeries = compareChart.addLineSeries({
+              priceScaleId: "right",
+              color: POS_AVG_SHORT_COLOR,
+              lineWidth: 2,
+              priceLineVisible: false,
+              lastValueVisible: false,
+              crosshairMarkerVisible: false,
+              priceFormat,
+              title: "",
+            });
+            const comparePosAvgPts = buildPositionAvgSeries(comparePriceBars, compareLastInterval);
+            comparePosAvgLongSeries.setData(normalizeIndicatorData(comparePosAvgPts.long));
+            comparePosAvgShortSeries.setData(normalizeIndicatorData(comparePosAvgPts.short));
+          } catch {}
+        }
         compareMainSignalMarkers = orderFlowCompareState ? orderFlowCompareState.markers : [];
         setSeriesMarkersSafe(compareSeries, compareMainSignalMarkers);
         scheduleOrderFlowDraw("compare");
@@ -8785,7 +9269,7 @@
             }
             // 仅在用户未手动缩放价格轴时自动适配价格范围，避免改时间范围时把用户缩放取消掉。
             try {
-              if (!__compareUserPriceScaled) compareChart.priceScale("right").applyOptions({ autoScale: true });
+              if (!__compareUserPriceScaled) compareChart.priceScale("right").applyOptions({ autoScale: true, scaleMargins: PRICE_SCALE_MARGINS_WITH_OI });
             } catch {}
           } catch {}
           __compareSyncLock = false;
@@ -8892,7 +9376,7 @@
         priceChart = LightweightCharts.createChart(pDiv, {
           layout: { background: { color: "#131722" }, textColor: "#9aa0aa" },
           grid: { vertLines: { color: "#1f2430" }, horzLines: { color: "#252a35" } },
-          rightPriceScale: { autoScale: false, borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_PANE_SCALE_MARGINS },
+          rightPriceScale: { autoScale: false, borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_SCALE_MARGINS_WITH_OI },
           ...makeChartTimeOptions(lastInterval),
           crosshair: {
             mode: LightweightCharts.CrosshairMode.Normal,
@@ -8971,6 +9455,37 @@
             priceEma55Series.setData(emaPts.ema55);
             priceEma144Series.setData(emaPts.ema144);
           } catch {}
+        }
+        // 持仓分布多/空均价线：像 MA 一样沿 K 线逐根延伸的均价曲线
+        if (showPosAvgOnPricePane(lastInterval)) {
+          try {
+            pricePosAvgLongSeries = priceChart.addLineSeries({
+              priceScaleId: "right",
+              color: POS_AVG_LONG_COLOR,
+              lineWidth: 2,
+              priceLineVisible: false,
+              lastValueVisible: false,
+              crosshairMarkerVisible: false,
+              priceFormat,
+              title: "",
+            });
+            pricePosAvgShortSeries = priceChart.addLineSeries({
+              priceScaleId: "right",
+              color: POS_AVG_SHORT_COLOR,
+              lineWidth: 2,
+              priceLineVisible: false,
+              lastValueVisible: false,
+              crosshairMarkerVisible: false,
+              priceFormat,
+              title: "",
+            });
+            const posAvgPts = buildPositionAvgSeries(priceBars, lastInterval);
+            pricePosAvgLongSeries.setData(normalizeIndicatorData(posAvgPts.long));
+            pricePosAvgShortSeries.setData(normalizeIndicatorData(posAvgPts.short));
+            __posAvgAnnotations = buildPosAvgAnnotations(posAvgPts.long, posAvgPts.short);
+          } catch {}
+        } else {
+          __posAvgAnnotations = [];
         }
         orderFlowMainState = computeOrderFlowState(priceBars, lastResolvedSymbol || lastRequestedSymbol, lastInterval, lastTick);
         const flowBars = orderFlowCandleData(bars, orderFlowMainState);
@@ -9082,8 +9597,9 @@
               chart.timeScale().setVisibleLogicalRange({ from, to });
             }
             // 仅在用户未手动缩放价格轴时自动适配价格范围，避免改时间范围时把用户缩放取消掉。
+            // 同时带上底部留白：K 线只占上方区域，下方让给持仓变化柱，避免叠加。
             try {
-              if (!__mainUserPriceScaled) priceChart.priceScale("right").applyOptions({ autoScale: true });
+              if (!__mainUserPriceScaled) priceChart.priceScale("right").applyOptions({ autoScale: true, scaleMargins: PRICE_SCALE_MARGINS_WITH_OI });
             } catch {}
           } catch {}
           __syncLock = false;
@@ -9454,6 +9970,8 @@
         updateComparePanelTitle();
         updateComparePanelMeta();
         scheduleLoadCompareVp();
+        // 持仓变化柱依赖 tick ΔOI，构建后立即重绘一次
+        scheduleCompareVpDraw();
         openCompareWs(compareLastResolvedSymbol, compareLastInterval);
         syncLowLatencySubchartPolling();
       };
@@ -9599,7 +10117,19 @@
       };
       const fitWorkbenchCharts = () => {
         for (const chart of getWorkbenchCharts()) {
-          try { chart.timeScale().fitContent(); } catch {}
+          try {
+            chart.timeScale().fitContent();
+            // fitContent 会把最后一根 K 线顶到能量带上，补回右侧留白（与首屏加载一致）
+            const el = chart.chartElement && chart.chartElement();
+            let bars = responsiveVisibleBarCount(el);
+            try {
+              const range = chart.timeScale().getVisibleLogicalRange();
+              const total = range && Number.isFinite(range.from) && Number.isFinite(range.to)
+                ? Math.floor(range.to - range.from + 1) : 0;
+              if (total > 0) bars = total;
+            } catch {}
+            chart.applyOptions({ timeScale: { rightOffset: gexSafeRightOffset(el, bars) } });
+          } catch {}
         }
       };
       // Intl.DateTimeFormat 构造开销大（约 0.1~0.5ms），但实例不可变可复用。
@@ -9804,11 +10334,43 @@
       // 15m 及以上主图的 VWAP / EMA 覆盖开关：需要重建主图叠加层
       const refreshMainOverlayFromControls = () => {
         persistMainOverlayToggles();
+        // 右图均价线随同一开关联动：关闭时清空并销毁，开启时补建并填充
+        try { syncComparePosAvgLines(); } catch {}
         if (!priceBars.length) return;
         pendingViewRange = null;
         try { runSafe("", { syncActive: true }); } catch {}
       };
-      for (const id of ["mainHighVwapToggle", "mainHighEmaToggle"]) {
+      // 依据开关同步右图持仓均价线：开启且无 series 时补建，关闭时清空并置空
+      const syncComparePosAvgLines = () => {
+        if (!compareChart) return;
+        const on = showPosAvgOnPricePane(compareLastInterval);
+        if (on) {
+          if (!comparePosAvgLongSeries || !comparePosAvgShortSeries) {
+            try {
+              const tick = Number(compareLastTick) || 0;
+              const precision = pricePrecisionOfTick(tick);
+              const pf = Number.isFinite(tick) && tick > 0
+                ? { type: "price", precision, minMove: tick }
+                : { type: "price", precision: Math.max(0, Math.min(4, precision)), minMove: 0.0001 };
+              comparePosAvgLongSeries = compareChart.addLineSeries({
+                priceScaleId: "right", color: POS_AVG_LONG_COLOR, lineWidth: 2,
+                priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, title: "",
+              });
+              comparePosAvgShortSeries = compareChart.addLineSeries({
+                priceScaleId: "right", color: POS_AVG_SHORT_COLOR, lineWidth: 2,
+                priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: pf, title: "",
+              });
+            } catch {}
+          }
+          try { refreshComparePosAvgLines(); } catch {}
+        } else if (comparePosAvgLongSeries || comparePosAvgShortSeries) {
+          try { compareChart.removeSeries(comparePosAvgLongSeries); } catch {}
+          try { compareChart.removeSeries(comparePosAvgShortSeries); } catch {}
+          comparePosAvgLongSeries = null;
+          comparePosAvgShortSeries = null;
+        }
+      };
+      for (const id of ["mainHighVwapToggle", "mainHighEmaToggle", "mainHighPosAvgToggle"]) {
         document.getElementById(id)?.addEventListener("change", refreshMainOverlayFromControls);
       }
       for (const [id, pane] of [["priceChart", "main"], ["comparePriceChart", "compare"]]) {
@@ -9830,7 +10392,7 @@
       loadSecondaryPrewarmPref();
       loadOrderFlowSettings();
       loadVwapStdevSettings();
-      try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema") }); } catch {}
+      try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema"), posavg: readMainOverlayToggle("posavg") }); } catch {}
       window.addEventListener("resize", () => {
         syncSplitViewButton();
         if (isSplitViewAllowed()) return;
