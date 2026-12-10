@@ -1751,6 +1751,50 @@ def _zero_gamma_level(prices, net_vals, spot_price: float, tolerance_ratio: floa
     }
 
 
+def _max_pain_strike(options):
+    """最大痛点：使期权买方（call + put）到期总内在价值最小、即卖方赔付最少的价格。
+
+    只统计同一到期日的 call/put 持仓量（oi），对每个候选行权价计算
+      sum(oi_call * max(K - strike, 0)) + sum(oi_put * max(strike - K, 0))
+    取总赔付最小的 K 作为最大痛点。数据不足时返回 None。
+    """
+    by_strike = {}
+    for item in options or []:
+        if not isinstance(item, dict):
+            continue
+        strike = float(item.get("strike", float("nan")))
+        oi = float(item.get("oi", 0.0) or 0.0)
+        option_class = str(item.get("option_class", "") or "").upper()
+        if strike <= 0 or oi <= 0 or option_class not in ("CALL", "PUT"):
+            continue
+        bucket = by_strike.setdefault(strike, {"call": 0.0, "put": 0.0})
+        if option_class == "CALL":
+            bucket["call"] += oi
+        else:
+            bucket["put"] += oi
+    if len(by_strike) < 2:
+        return None
+    candidates = sorted(by_strike.keys())
+    best_strike = None
+    best_value = None
+    for settle in candidates:
+        total = 0.0
+        for k, bucket in by_strike.items():
+            total += bucket["call"] * max(settle - k, 0.0)
+            total += bucket["put"] * max(k - settle, 0.0)
+        if best_value is None or total < best_value:
+            best_value = total
+            best_strike = settle
+    if best_strike is None:
+        return None
+    bucket = by_strike[best_strike]
+    return {
+        "strike": round(best_strike, 6),
+        "call_oi": float(bucket["call"]),
+        "put_oi": float(bucket["put"]),
+    }
+
+
 def _wall_near_spot(prices, values, spot_price: float, side: str):
     """Put 墙 / Call 墙：现价附近 ±WALL_WINDOW_RATIO 范围内，分母（put 侧或 call 侧）Gamma 最大的价格点。"""
     if not prices or not values or not spot_price or spot_price <= 0:
@@ -2015,6 +2059,7 @@ def _compute_gamma_levels(per_option: dict, spot_price: float, risk_free_rate: f
     zero_gamma = _zero_gamma_level(prices, profile["net"], spot_price)
     put_wall = _wall_near_spot(prices, profile["put"], spot_price, "put")
     call_wall = _wall_near_spot(prices, profile["call"], spot_price, "call")
+    max_pain = _max_pain_strike(front["options"])
 
     # 现价处的瞬时净 gamma（单位与 GEX 一致，含 s^2 权重时可直接画成金额）
     spot_call = 0.0
@@ -2033,6 +2078,7 @@ def _compute_gamma_levels(per_option: dict, spot_price: float, risk_free_rate: f
         "zero_gamma": zero_gamma,
         "put_wall": put_wall,
         "call_wall": call_wall,
+        "max_pain": max_pain,
         "spot_gamma": {
             "call": spot_call,
             "put": spot_put,

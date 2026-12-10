@@ -62,20 +62,16 @@
         min-width: 0;
         height: 32px;
       }
-      #btnPrevMain, #btnNextMain, #btnAutoMain, #btnSplitView {
+      #btnAutoMain, #btnSplitView {
         white-space: nowrap;
       }
-      #btnPrevMain, #btnNextMain, #btnMore, #btnSettingsClose {
+      #btnMore, #btnSettingsClose {
         width: 34px;
         height: 30px;
         padding: 0;
         display: inline-grid;
         place-items: center;
         flex: 0 0 auto;
-      }
-      #btnPrevMain, #btnNextMain {
-        font-size: 22px;
-        line-height: 1;
       }
       #marketPoolInput {
         min-width: 300px;
@@ -536,11 +532,11 @@
       @media (max-width: 920px),
         (orientation: landscape) and (max-width: 1366px) and (max-height: 900px) and (any-pointer: coarse) {
         html, body { overflow: hidden; }
-        .wrap { padding: 6px 6px 8px; height: 100svh; display: flex; flex-direction: column; box-sizing: border-box; }
-        .topbar { padding: 4px 5px; }
+        .wrap { padding: 0 4px 4px; height: 100svh; display: flex; flex-direction: column; box-sizing: border-box; }
+        .topbar { padding: 4px 5px; margin-top: 0; }
         .topbar-main {
           display: grid;
-          grid-template-columns: 32px minmax(0, 1fr) 32px 62px 32px 32px;
+          grid-template-columns: minmax(0, 1fr) 62px 32px 32px;
           gap: 5px;
           align-items: center;
         }
@@ -552,28 +548,24 @@
           border-radius: 8px;
           font-size: 11px;
         }
-        #btnPrevMain, #btnNextMain, #btnMore {
+        #btnMore {
           width: 32px;
           height: 30px;
           padding: 0;
         }
-        #btnPrevMain { grid-column: 1 / 2; }
         #sym {
           display: inline-flex;
+          grid-column: 1 / 2;
+          width: 100%;
+          min-width: 0;
+        }
+        #intervalQuick {
           grid-column: 2 / 3;
           width: 100%;
           min-width: 0;
         }
-        #btnNextMain {
-          grid-column: 3 / 4;
-        }
-        #intervalQuick {
-          grid-column: 4 / 5;
-          width: 100%;
-          min-width: 0;
-        }
         .live-status {
-          grid-column: 5 / 6;
+          grid-column: 3 / 4;
           width: 32px;
           min-width: 32px;
           height: 30px;
@@ -581,7 +573,7 @@
           gap: 0;
         }
         .live-label { display: none; }
-        #btnMore { grid-column: 6 / 7; }
+        #btnMore { grid-column: 4 / 5; }
         .topbar-adv {
           position: fixed;
           top: auto;
@@ -786,8 +778,6 @@
         outline-offset: 1px;
       }
       .icon-button,
-      #btnPrevMain,
-      #btnNextMain,
       #btnMore,
       #btnFavQuick,
       #btnSplitView {
@@ -1081,7 +1071,7 @@
         position: fixed;
         inset: 0;
         z-index: 60;
-        background: rgba(0,0,0,0.52);
+        background: rgba(0,0,0,0.62);
       }
       .sixdim-modal {
         display: none;
@@ -1090,53 +1080,69 @@
         left: 50%;
         transform: translate(-50%, -50%);
         z-index: 61;
-        width: min(640px, calc(100vw - 32px));
-        max-height: min(760px, calc(100vh - 64px));
+        width: min(680px, calc(100vw - 32px));
+        max-height: min(780px, calc(100vh - 64px));
         overflow: auto;
         box-sizing: border-box;
-        background: #121721;
+        background: #1b2130;
         border: 1px solid rgba(255,255,255,0.14);
         border-radius: 10px;
-        box-shadow: 0 24px 64px rgba(0,0,0,0.52);
+        box-shadow: 0 24px 64px rgba(0,0,0,0.56);
+        color: #e6e9f0;
       }
       .sixdim-modal.show, .sixdim-modal-backdrop.show { display: block; }
       .sixdim-modal-hd {
         position: sticky;
         top: 0;
         z-index: 2;
-        min-height: 46px;
+        min-height: 48px;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 0 16px;
-        background: #121721;
-        border-bottom: 1px solid var(--border);
+        padding: 0 18px;
+        background: #1b2130;
+        border-bottom: 1px solid rgba(255,255,255,0.10);
       }
-      .sixdim-modal-title { font-size: 14px; font-weight: 650; color: rgba(255,255,255,0.9); }
+      .sixdim-modal-title { font-size: 15px; font-weight: 700; color: #f0f2f6; letter-spacing: 0.3px; }
       .sixdim-modal-close {
         width: 26px;
         height: 26px;
         display: inline-grid;
         place-items: center;
         padding: 0;
-        border: 1px solid rgba(42,46,57,0.9);
+        border: 1px solid rgba(255,255,255,0.16);
         border-radius: 4px;
         background: transparent;
-        color: var(--muted);
+        color: #b9c0cd;
         font-size: 18px;
         line-height: 1;
         cursor: pointer;
       }
-      .sixdim-modal-close:hover { color: #d1d4dc; border-color: #4a4f60; background: rgba(255,255,255,0.04); }
-      .sixdim-modal-body { padding: 4px 16px 18px; }
+      .sixdim-modal-close:hover { color: #fff; border-color: rgba(255,255,255,0.32); background: rgba(255,255,255,0.06); }
+      .sixdim-modal-body { padding: 6px 18px 20px; }
+      /* 弹窗内使用更亮的文字与更大的字号，解决深色背景下看不清的问题 */
       .sixdim-modal-body .sixdim-report { padding: 0; border-top: 0; }
-      .sixdim-modal-body .sixdim-title { font-size: 11px; }
-      .sixdim-modal-body .sixdim-total { font-size: 20px; }
-      .sixdim-modal-body .sixdim-sub { font-size: 11px; }
-      .sixdim-modal-body .sixdim-dim-label { font-size: 12px; }
-      .sixdim-modal-body .sixdim-dim-tag { font-size: 11px; }
-      .sixdim-modal-body .sixdim-dim-desc,
-      .sixdim-modal-body .sixdim-dim-src { font-size: 11px; }
+      .sixdim-modal-body .sixdim-title { font-size: 12px; color: #9aa4b5; }
+      .sixdim-modal-body .sixdim-total { font-size: 22px; }
+      .sixdim-modal-body .sixdim-sub { font-size: 12px; color: #a8b1c1; line-height: 1.5; }
+      .sixdim-modal-body .sixdim-dims { gap: 4px; margin: 10px 0 10px; }
+      .sixdim-modal-body .sixdim-dim { padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.08); }
+      .sixdim-modal-body .sixdim-dim-hd { grid-template-columns: 44px minmax(0, 1fr) 58px; gap: 12px; }
+      .sixdim-modal-body .sixdim-dim-label { font-size: 13px; color: #eef1f6; font-weight: 700; }
+      .sixdim-modal-body .sixdim-dim-tag { font-size: 12px; }
+      .sixdim-modal-body .sixdim-bar { height: 6px; margin-top: 7px; background: #2f3646; }
+      .sixdim-modal-body .sixdim-dim-desc {
+        margin-top: 7px;
+        font-size: 12.5px;
+        line-height: 1.6;
+        color: #c3cad6;
+      }
+      .sixdim-modal-body .sixdim-dim-src {
+        margin-top: 6px;
+        font-size: 12px;
+        line-height: 1.6;
+        color: #97a1b2;
+      }
       .watchlist-remove {
         display: inline-grid;
         place-items: center;
@@ -1239,14 +1245,26 @@
         .brand-mark { width: 30px; height: 30px; }
         #sym { min-width: 0; width: auto; flex: 1 1 90%; }
         #intervalQuick { width: 58px; flex-basis: 58px; }
-        #btnFavQuick,
         #btnSplitView,
         .toolbar-divider { display: none; }
-        .live-status { width: 32px; min-width: 32px; padding: 0; }
-        .live-label { display: none; }
+        #btnFavQuick { display: inline-grid; }
+        .live-status { display: none; }
+        .sidebar-header { display: none; }
+        .sidebar-tabs { flex-basis: 30px; height: 30px; }
+        .gex-summary { padding: 10px 8px; }
+        .gex-bias { margin: 10px 0 8px; padding: 8px; }
+        .gex-metric { min-height: 30px; gap: 6px; }
+        .gex-metric-label { font-size: 10px; }
+        .gex-metric-value { font-size: 10px; }
+        .sixdim-report { padding: 2px 8px 10px; }
+        .sixdim-dim-label { font-size: 10px; }
+        .sixdim-dim-tag { font-size: 9px; }
+        .sixdim-dim-desc,
+        .sixdim-dim-src { font-size: 9px; }
+        .sixdim-dim-hd { grid-template-columns: 30px minmax(0, 1fr) 34px; gap: 6px; }
         .workbench {
           grid-template-columns: minmax(0, 1fr);
-          grid-template-rows: minmax(0, 1fr) minmax(140px, 34svh);
+          grid-template-rows: minmax(0, 1fr) minmax(110px, 26svh);
           grid-template-areas:
             "grid"
             "sidebar";
@@ -1260,9 +1278,8 @@
           border-top: 1px solid var(--border);
         }
         .grid { gap: 0; }
-        .panel-hd { min-height: 34px; padding: 4px 7px; }
-        .statusbar { height: 22px; flex-basis: 22px; padding-left: 8px; }
-        .statusbar .status-secondary { display: none; }
+        .panel-hd { min-height: 26px; padding: 2px 7px; }
+        .statusbar { display: none; }
         .topbar-adv {
           top: auto;
           right: 0;
@@ -1293,9 +1310,7 @@
               <span class="brand-sub">期权结构工作台</span>
             </span>
           </div>
-          <button id="btnPrevMain" class="icon-button" type="button" title="上一个主力品种" aria-label="上一个主力品种"><i data-lucide="chevron-left"></i></button>
           <input id="sym" class="mono" type="text" value="" placeholder="品种或精确合约，如 au、au2608" aria-label="品种或精确合约" title="品种或精确合约">
-          <button id="btnNextMain" class="icon-button" type="button" title="下一个主力品种" aria-label="下一个主力品种"><i data-lucide="chevron-right"></i></button>
           <span class="toolbar-divider" aria-hidden="true"></span>
           <select id="intervalQuick" aria-label="图表周期" title="图表周期">
             <option value="2m">2m</option>
@@ -1456,8 +1471,8 @@
                 <label class="settings-checkbox"><input id="vwapShowDv4" type="checkbox"> 显示第 4 组</label>
                 <label class="settings-checkbox"><input id="vwapShowDv5" type="checkbox"> 显示第 5 组</label>
                 <label class="settings-checkbox"><input id="vwapShowPrev" type="checkbox"> 上一交易日 VWAP</label>
-                <label class="settings-checkbox" title="仅影响 15m 及以上周期的主图，默认不展示"><input id="mainHighVwapToggle" type="checkbox"> 15m 及以上显示 VWAP 带</label>
-                <label class="settings-checkbox" title="仅影响 15m 及以上周期的主图，默认不展示"><input id="mainHighEmaToggle" type="checkbox"> 15m 及以上显示 EMA 趋势线</label>
+                <label class="settings-checkbox" title="作用于 2m/5m 及 15m 以上周期的主图，默认不展示"><input id="mainHighVwapToggle" type="checkbox"> 15m 及以上显示 VWAP 带（含 2m/5m）</label>
+                <label class="settings-checkbox" title="作用于 2m/5m 及 15m 以上周期的主图，默认不展示"><input id="mainHighEmaToggle" type="checkbox"> 15m 及以上显示 EMA 趋势线（含 2m/5m）</label>
               </div>
             </div>
           </section>
@@ -1804,10 +1819,9 @@
       const MA_TREND_PERIOD = 250;
       const VWAP_VOLUME_ANCHOR_LOOKBACK = 120;
       // 周期规则：
-      // - 2m/5m：显示 VWAP 标准差带（按交易日 session 重置），不显示 EMA 趋势线
-      // - 15m 及以上（15m/30m/1h/...）：默认不显示 VWAP 标准差带与 EMA 趋势线，
-      //   可在设置面板勾选“显示 VWAP 标准差带 / EMA 趋势线”后恢复
-      // - 其他周期：显示 EMA 趋势线，不显示 VWAP 标准差带
+      // - 2m/5m 与 15m 及以上（15m/30m/1h/...）：默认不显示 VWAP 标准差带，
+      //   统一由设置面板中的“15m 及以上显示 VWAP 带”开关控制
+      // - EMA 趋势线：15m 及以上周期默认不显示，可单独勾选“EMA 趋势线”恢复
       const normInterval = (interval) => String(interval || "").trim().toLowerCase();
       const isMainHighInterval = (interval) => {
         // 15m 及以上（按分钟数判断，兼容 1h/4h/1d 等写法）
@@ -1821,13 +1835,14 @@
       };
       const showVwapStdevOnPricePane = (interval) => {
         const itv = normInterval(interval);
-        if (itv === "2m" || itv === "5m") return true;
-        if (isMainHighInterval(itv)) return readMainOverlayToggle("vwap");
+        // 2m/5m 与 15m 及以上周期一致：默认不显示，统一由“15m 及以上显示 VWAP 带”开关控制
+        if (itv === "2m" || itv === "5m" || isMainHighInterval(itv)) return readMainOverlayToggle("vwap");
         return false;
       };
       const showEmaTrendsOnPricePane = (interval) => {
         const itv = normInterval(interval);
-        if (isMainHighInterval(itv)) return readMainOverlayToggle("ema");
+        // 2m/5m 与 15m 及以上周期一致：默认不显示，由“15m 及以上显示 EMA 趋势线”开关控制
+        if (itv === "2m" || itv === "5m" || isMainHighInterval(itv)) return readMainOverlayToggle("ema");
         return !showVwapStdevOnPricePane(interval);
       };
       let __syncMainActive = false;
@@ -1846,6 +1861,11 @@
       const PRICE_PANE_SCALE_MARGINS = { top: 0.05, bottom: 0.05 };
       const SKEW_OVERLAY_SCALE_MARGINS = { top: 0.02, bottom: 0.88 };
       const OI_OVERLAY_SCALE_MARGINS = { top: 0.80, bottom: 0.02 };
+      // 总持仓变化柱（贴底副图带）：绘制在图高底部的固定比例带内，零轴居中，
+      // 增仓向上、减仓向下，不侵占 K 线主体区域。
+      const OI_CHANGE_BAND_RATIO = 0.30;   // 占图高比例
+      const OI_CHANGE_BAND_TOP = 0.72;     // 带顶（距顶部 72%）
+      const OI_CHANGE_KEY = "oiChange";
       const SCORE_MIN = -100;
       const SCORE_MAX = 100;
       const LOW_LATENCY_SUBCHART_INTERVAL_MS = 60000;
@@ -1859,6 +1879,13 @@
       let skewChart = null;
       let candleSeries = null;
       let priceOiChangeHist = null;
+      // OI 变化柱实时刷新节流：WS 增量更新时打脏标记，按轻量节流重算，
+      // 避免每笔推送都 setData(总持仓差分) 造成指标“慢一拍”。
+      let __oiChangeHistDirty = false;
+      // 主图总持仓变化柱：tick 口径逐 K 线增/减仓（key=bar起始ms → [open, close]）
+      // 优先使用；某 bar 缺失时回退 K 线 ΔOI 差分。
+      let __posTickOiBars = null;
+      let __posTickOiBarsKey = "";
       let priceIvSeries = null;
       let priceIvRawSeries = null;
       let priceOiSeries = null;
@@ -3646,6 +3673,191 @@
           });
         }
         return out;
+      };
+
+      // 取某根 K 线的 OI：有值则用；缺失（如实时推送未带 OI）时回退到上一根的 OI，
+      // 避免 Number(undefined)=NaN 导致该根差分被整根跳过、柱子少一根形成“滞后”观感。
+      const barOiOrPrev = (bars, i) => {
+        const cur = Number(bars[i] && bars[i].openInterest);
+        if (Number.isFinite(cur)) return cur;
+        for (let j = i - 1; j >= 0; j -= 1) {
+          const p = Number(bars[j] && bars[j].openInterest);
+          if (Number.isFinite(p)) return p;
+        }
+        return NaN;
+      };
+
+      // 总持仓变化柱（叠在主图底部）：按多空归属上色。
+      // 零轴之上=增仓，之下=减仓；颜色按多空主导区分：
+      // 增仓蓝=多头增仓、增仓红=空头增仓；减仓蓝=多头减仓、减仓红=空头减仓。
+      // 数据源优先级：tick 口径逐 bar 增/减仓（能区分开平仓）> K 线 ΔOI 差分（覆盖全历史）。
+      const buildOiChangeHistogram = (bars) => {
+        const xs = Array.isArray(bars) ? bars : [];
+        const upByTime = new Map();
+        for (const b of xs) {
+          const t = Number(b && b.time);
+          if (Number.isFinite(t)) upByTime.set(t, Number(b.close) >= Number(b.open));
+        }
+        // tick 口径按 1m bar 起始时间(毫秒)索引；主图可能是任意周期，
+        // 需把 1m 桶按主图 bar 周期向下取整聚合，才能与 bars 的时间对齐。
+        const tickOi = (__posTickOiBars && typeof __posTickOiBars === "object") ? __posTickOiBars : null;
+        // 推断主图 bar 周期（秒）：取相邻 bar 时间差的中位数
+        let barSec = 0;
+        if (xs.length >= 2) {
+          const diffs = [];
+          for (let i = 1; i < xs.length; i += 1) {
+            const a = Number(xs[i].time);
+            const b = Number(xs[i - 1].time);
+            if (Number.isFinite(a) && Number.isFinite(b) && a > b) diffs.push(a - b);
+          }
+          if (diffs.length) {
+            diffs.sort((x, y) => x - y);
+            barSec = diffs[Math.floor(diffs.length / 2)] || 0;
+          }
+        }
+        // 聚合 1m tick → 主图周期：key=主图bar起始秒 → {open, close}
+        let tickAgg = null;
+        if (tickOi && barSec > 0) {
+          tickAgg = new Map();
+          const stepMs = barSec * 1000;
+          for (const k in tickOi) {
+            const arr = tickOi[k];
+            if (!Array.isArray(arr)) continue;
+            const ms = Number(k);
+            if (!Number.isFinite(ms)) continue;
+            const bucketSec = Math.floor(ms / stepMs) * barSec;
+            const cur = tickAgg.get(bucketSec) || [0, 0];
+            cur[0] += Number(arr[0]) || 0;
+            cur[1] += Number(arr[1]) || 0;
+            tickAgg.set(bucketSec, cur);
+          }
+        }
+        const out = [];
+        for (let i = 1; i < xs.length; i += 1) {
+          const bar = xs[i] || {};
+          const time = Number(bar.time);
+          const close = Number(bar.close);
+          const open = Number(bar.open);
+          if (!Number.isFinite(time)) continue;
+          const priceUp = Number.isFinite(close) && Number.isFinite(open) ? close >= open : (upByTime.get(time) ?? true);
+          // 优先取 tick 口径聚合值
+          let dOi = 0;
+          let usedTick = false;
+          if (tickAgg) {
+            const agg = tickAgg.get(time);
+            if (agg) {
+              dOi = (Number(agg[0]) || 0) - (Number(agg[1]) || 0);
+              usedTick = true;
+            }
+          }
+          // 回退：tick 未覆盖该 bar → 用 K 线 ΔOI 差分
+          if (!usedTick) {
+            const oi = barOiOrPrev(xs, i);
+            const prevOi = barOiOrPrev(xs, i - 1);
+            if (!Number.isFinite(oi) || !Number.isFinite(prevOi)) continue;
+            dOi = oi - prevOi;
+          }
+          if (dOi === 0) continue;
+          // tick 口径（精确开/平仓）用饱和亮色；ΔOI 回退用稍暗的实色，仍保持可辨识
+          const blue = usedTick ? "rgba(45,196,255,1)" : "rgba(40,120,180,0.75)";
+          const red = usedTick ? "rgba(255,72,60,1)" : "rgba(200,80,70,0.75)";
+          out.push({
+            time,
+            value: dOi,
+            color: priceUp ? blue : red,
+            // 收盘价：供底部变化柱与左侧持仓分布做价位联动高亮
+            price: close,
+          });
+        }
+        return out;
+      };
+
+      // 在图底固定条带内绘制总持仓变化柱：零轴居中，增仓向上、减仓向下。
+      // posProf 可选：传入持仓分布结果后，对落在"厚堆价位"(峰值价/多空均)附近的柱子做联动高亮，
+      //   增仓柱加亮并在顶部画▲、减仓柱加暗并在底部画▼，凸显"筹码密集区正在加仓/消化"。
+      // 返回是否需要绘制（供调用方判断底衬等）。
+      const drawOiChangeBars = (ctx, chart, bars, width, height, leftAxisWidth, posProf) => {
+        if (!ctx || !chart || !Array.isArray(bars) || bars.length < 2) return;
+        const hist = buildOiChangeHistogram(bars);
+        if (!hist.length) return;
+        // 联动参照价位：仅当分布价格区间与当前 K 线一致时才启用，避免旧区间错位标记
+        let refPrices = null;
+        if (posProf && posProf.keyPrices && Number.isFinite(posProf.step)) {
+          const range = __priceRangeOf(bars);
+          const okRange = !range || !posProf.lo || !posProf.hi
+            ? true
+            : Math.abs(range.lo - posProf.lo) < 1e-9 && Math.abs(range.hi - posProf.hi) < 1e-9;
+          if (okRange) {
+            const kp = posProf.keyPrices;
+            refPrices = [kp.peakPrice, kp.longAvg, kp.shortAvg].filter((p) => Number.isFinite(p));
+            if (!refPrices.length) refPrices = null;
+          }
+        }
+        const tol = posProf && Number.isFinite(posProf.step) ? posProf.step * 0.75 : 0;
+        // 某个价格是否贴近任一厚堆参照价位
+        const nearThick = (price) => {
+          if (!refPrices || !Number.isFinite(price) || !(tol > 0)) return false;
+          return refPrices.some((p) => Math.abs(price - p) <= tol);
+        };
+        const bandTop = Math.round(height * OI_CHANGE_BAND_TOP);
+        const bandH = Math.max(12, Math.round(height * OI_CHANGE_BAND_RATIO));
+        const zeroY = bandTop + bandH / 2;
+        let peak = 0;
+        for (const h of hist) {
+          const a = Math.abs(h.value);
+          if (a > peak) peak = a;
+        }
+        if (!(peak > 0)) return;
+        const ts = chart.timeScale();
+        const spacing = Math.max(1, Number(ts.barSpacing && ts.barSpacing()) || 6);
+        const barW = Math.max(2, Math.min(spacing * 0.9, 12));
+        const halfBand = bandH / 2 - 2;
+        ctx.save();
+        const bandW = Math.max(0, width - (leftAxisWidth || 0));
+        for (const h of hist) {
+          const x = Number(ts.timeToCoordinate(h.time));
+          if (!Number.isFinite(x) || x < -barW || x > width) continue;
+          const frac = Math.min(1, Math.abs(h.value) / peak);
+          const len = Math.max(1, frac * halfBand);
+          const linked = nearThick(h.price);
+          ctx.fillStyle = h.color;
+          if (h.value > 0) ctx.fillRect(x - barW / 2, zeroY - len, barW, len);
+          else ctx.fillRect(x - barW / 2, zeroY, barW, len);
+          if (!linked) continue;
+          // —— 联动高亮：柱子落在厚堆价位附近 ——
+          // 增仓：柱体外描亮边 + 顶部▲；减仓：柱体压暗 + 底部▼
+          if (h.value > 0) {
+            ctx.strokeStyle = "rgba(255,255,255,0.85)";
+            ctx.lineWidth = 1;
+            ctx.strokeRect(x - barW / 2 + 0.5, zeroY - len + 0.5, barW - 1, len - 1);
+            // 顶部▲（尖朝上）
+            const ty = zeroY - len - 1;
+            ctx.beginPath();
+            ctx.moveTo(x, ty - 4); ctx.lineTo(x - 3, ty); ctx.lineTo(x + 3, ty);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(255,255,255,0.9)";
+            ctx.fill();
+          } else {
+            // 减仓柱压暗，突出“厚堆区正在被消化”
+            ctx.fillStyle = "rgba(10,14,22,0.35)";
+            ctx.fillRect(x - barW / 2, zeroY, barW, len);
+            // 底部▼（尖朝下）
+            const ty = zeroY + len + 1;
+            ctx.beginPath();
+            ctx.moveTo(x, ty + 4); ctx.lineTo(x - 3, ty); ctx.lineTo(x + 3, ty);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(255,255,255,0.75)";
+            ctx.fill();
+          }
+        }
+        // 零轴
+        ctx.strokeStyle = "rgba(150,162,180,0.55)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, Math.round(zeroY) + 0.5);
+        ctx.lineTo(bandW, Math.round(zeroY) + 0.5);
+        ctx.stroke();
+        ctx.restore();
       };
 
       const buildIvLineData = (pts) => {
@@ -5843,6 +6055,10 @@
         oiChart = null;
         skewChart = null;
         candleSeries = null;
+        try { if (__oiChangeHistTimer) clearTimeout(__oiChangeHistTimer); } catch {}
+        __oiChangeHistTimer = null;
+        try { if (__oiResyncTimer) clearTimeout(__oiResyncTimer); } catch {}
+        __oiResyncTimer = null;
         priceOiChangeHist = null;
         priceIvSeries = null;
         priceIvRawSeries = null;
@@ -6751,7 +6967,9 @@
         ctx.textBaseline = "middle";
         const textW = Math.ceil(ctx.measureText(label).width);
         const labelX = Math.min(width - 4, lineRight + 6);
-        const labelY = Math.max(8, Math.min(height - 8, py));
+        const labelY = opts.labelY != null
+          ? Math.max(8, Math.min(height - 8, Number(opts.labelY)))
+          : Math.max(8, Math.min(height - 8, py));
         if (labelX + textW + 6 <= width) {
           ctx.fillStyle = opts.bg || "rgba(16,20,28,0.86)";
           ctx.fillRect(labelX - 3, labelY - 8, textW + 6, 16);
@@ -6760,13 +6978,17 @@
         }
         // 左侧说明文字
         if (opts.leftNote) {
+          const noteLeft = opts.noteLeft != null ? Number(opts.noteLeft) : lineLeft;
+          const noteY = opts.noteY != null
+            ? Math.max(8, Math.min(height - 8, Number(opts.noteY)))
+            : labelY;
           ctx.font = `${isPortraitCompact() ? 9 : 11}px ui-sans-serif, system-ui, sans-serif`;
           const noteW = Math.ceil(ctx.measureText(opts.leftNote).width);
           ctx.fillStyle = opts.noteBg || "rgba(16,20,28,0.82)";
-          ctx.fillRect(lineLeft + 4, labelY - 8, noteW + 8, 16);
+          ctx.fillRect(noteLeft + 4, noteY - 8, noteW + 8, 16);
           ctx.fillStyle = opts.noteColor || opts.color || "rgba(236,240,248,0.98)";
           ctx.textAlign = "left";
-          ctx.fillText(opts.leftNote, lineLeft + 8, labelY);
+          ctx.fillText(opts.leftNote, noteLeft + 8, noteY);
         }
         ctx.restore();
         return true;
@@ -6781,6 +7003,7 @@
         const callWall = levelStrike(levels.call_wall);
         const putWall = levelStrike(levels.put_wall);
         const zeroGamma = levelStrike(levels.zero_gamma);
+        const maxPain = levelStrike(levels.max_pain);
         const zeroWeak = !!(levels.zero_gamma && levels.zero_gamma.tier === "weak");
         const fmt = (v) => {
           const n = Number(v);
@@ -6858,34 +7081,11 @@
           }
           ctx.restore();
         };
-        if (Number.isFinite(zeroGamma)) {
-          const zeroY = Number(series.priceToCoordinate(zeroGamma));
-          if (zeroY < 0 || zeroY > height) {
-            drawOffscreenTag(zeroY, zeroGamma, "", {
-              color: "rgba(220,220,220,0.95)",
-              title: zeroWeak ? "零Gamma(弱)" : "零Gamma",
-              titleColor: "rgba(232,232,232,0.98)",
-              priceColor: "rgba(238,238,238,0.98)",
-              valueColor: "rgba(210,210,210,0.95)",
-              bg: "rgba(30,30,34,0.90)",
-            }, zeroY < 0 ? 11 : height - 11);
-          } else {
-            drawGexLevelLine(ctx, series, zeroGamma, tick, width, height, {
-              lineLeft: energyLeft,
-              drawLine: true,
-              color: zeroWeak ? "rgba(200,200,200,0.5)" : "rgba(214,214,214,0.85)",
-              lineColor: zeroWeak ? "rgba(200,200,200,0.35)" : "rgba(214,214,214,0.55)",
-              dash: [6, 5],
-              width: 1,
-              label: zeroWeak ? "零Gamma(弱)" : "零Gamma",
-              bg: "rgba(30,30,34,0.86)",
-              textColor: "rgba(238,238,238,0.98)",
-              leftNote: zeroWeak ? "零Gamma(弱)" : "零Gamma",
-              noteBg: "rgba(30,30,34,0.78)",
-              noteColor: "rgba(236,236,236,0.98)",
-            });
-          }
-        }
+        // 零Gamma：延后到 Call墙/Put墙 之后绘制，保证不被墙体标签覆盖。
+        const zeroGammaY = Number.isFinite(zeroGamma) ? Number(series.priceToCoordinate(zeroGamma)) : NaN;
+        const zeroGammaPriceText = Number.isFinite(zeroGamma) && typeof orderFlowPriceText === "function"
+          ? orderFlowPriceText(zeroGamma, tick)
+          : (Number.isFinite(zeroGamma) ? String(Number(zeroGamma)) : "");
         if (Number.isFinite(callWall)) {
           const wallY = Number(series.priceToCoordinate(callWall));
           if (wallY < 0 || wallY > height) {
@@ -6935,6 +7135,92 @@
               leftNote: `Put墙 ${fmt(spotGamma.put)}`,
               noteBg: "rgba(10,56,42,0.82)",
               noteColor: "rgba(178,255,226,0.98)",
+            });
+          }
+        }
+        if (Number.isFinite(maxPain)) {
+          const painY = Number(series.priceToCoordinate(maxPain));
+          if (painY < 0 || painY > height) {
+            drawOffscreenTag(painY, maxPain, "", {
+              color: "rgba(214,170,255,0.98)",
+              title: "最大痛点",
+              titleColor: "rgba(230,206,255,0.98)",
+              priceColor: "rgba(240,230,255,0.98)",
+              valueColor: "rgba(210,180,255,0.95)",
+              bg: "rgba(40,22,58,0.90)",
+            });
+          } else {
+            const painPriceText = typeof orderFlowPriceText === "function"
+              ? orderFlowPriceText(maxPain, tick)
+              : String(Number(maxPain));
+            drawGexLevelLine(ctx, series, maxPain, tick, width, height, {
+              lineLeft: energyLeft,
+              drawLine: true,
+              color: "rgba(198,140,255,0.85)",
+              lineColor: "rgba(198,140,255,0.55)",
+              dash: [4, 4],
+              width: 1,
+              label: "最大痛点",
+              bg: "rgba(40,22,58,0.88)",
+              textColor: "rgba(240,230,255,0.98)",
+              leftNote: `最大痛点 ${painPriceText}`,
+              noteBg: "rgba(46,26,66,0.82)",
+              noteColor: "rgba(224,206,255,0.98)",
+            });
+          }
+        }
+        if (Number.isFinite(zeroGammaY)) {
+          const zeroAbove = zeroGammaY < 0;
+          const zeroInView = zeroGammaY >= 0 && zeroGammaY <= height;
+          if (!zeroInView) {
+            // 零Gamma 越界时贴边提示；与 Call墙/Put墙 同侧时错开一行，避免被墙体标签覆盖。
+            let zeroTagY = zeroAbove ? 11 : height - 11;
+            const callWallY = Number(series.priceToCoordinate(callWall));
+            const putWallY = Number(series.priceToCoordinate(putWall));
+            if (zeroAbove && Number.isFinite(callWallY) && callWallY < 0) {
+              zeroTagY = Math.min(height - 11, callEdgeY + 18);
+            } else if (!zeroAbove && Number.isFinite(putWallY) && putWallY > height) {
+              zeroTagY = Math.max(11, putEdgeY - 18);
+            }
+            drawOffscreenTag(zeroGammaY, zeroGamma, "", {
+              color: "rgba(220,220,220,0.95)",
+              title: zeroWeak ? "零Gamma(弱)" : "零Gamma",
+              titleColor: "rgba(232,232,232,0.98)",
+              priceColor: "rgba(238,238,238,0.98)",
+              valueColor: "rgba(210,210,210,0.95)",
+              bg: "rgba(30,30,34,0.90)",
+            }, zeroTagY);
+          } else {
+            // 可见区内：与墙标签纵向挤在一起时，把零Gamma 的标签/说明上下错开，避免被覆盖。
+            let zeroLabelY = zeroGammaY;
+            let zeroNoteY = zeroGammaY;
+            const near = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < 18;
+            const callWallY = Number(series.priceToCoordinate(callWall));
+            const putWallY = Number(series.priceToCoordinate(putWall));
+            const hitCall = near(zeroGammaY, callWallY);
+            const hitPut = near(zeroGammaY, putWallY);
+            if (hitCall || hitPut) {
+              const otherY = hitCall ? callWallY : putWallY;
+              const offset = zeroGammaY <= otherY ? -16 : 16;
+              zeroLabelY = zeroGammaY + offset;
+              zeroNoteY = zeroGammaY + offset;
+            }
+            drawGexLevelLine(ctx, series, zeroGamma, tick, width, height, {
+              lineLeft: 0,
+              drawLine: true,
+              color: zeroWeak ? "rgba(200,200,200,0.5)" : "rgba(214,214,214,0.85)",
+              lineColor: zeroWeak ? "rgba(200,200,200,0.35)" : "rgba(214,214,214,0.55)",
+              dash: [6, 5],
+              width: 1,
+              label: zeroWeak ? "零Gamma(弱)" : "零Gamma",
+              labelY: zeroLabelY,
+              bg: "rgba(30,30,34,0.86)",
+              textColor: "rgba(238,238,238,0.98)",
+              leftNote: `${zeroWeak ? "零Gamma(弱)" : "零Gamma"} ${zeroGammaPriceText}`,
+              noteLeft: energyLeft,
+              noteY: zeroNoteY,
+              noteBg: "rgba(30,30,34,0.78)",
+              noteColor: "rgba(236,236,236,0.98)",
             });
           }
         }
@@ -7197,6 +7483,9 @@
         }
         // Keep GEX walls visible while the legacy volume-profile bands remain disabled.
         try { drawGexWalls(ctx, candleSeries, priceGexSnapshot, lastTick, w, h); } catch {}
+        // 总持仓变化柱：单独绘制在图底条带，零轴居中，不侵占 K 线区域
+        // 传入本帧持仓分布结果，与左侧分布做价位联动高亮（厚堆价位附近的增减仓柱加亮/加暗）
+        try { drawOiChangeBars(ctx, priceChart, priceBars, w, h, getRightPriceScaleMinWidth(), __mainPosCache.last); } catch {}
       };
 
       const schedulePriceVpDraw = () => {
@@ -7352,6 +7641,13 @@
           st.etag = nextEtag || st.etag;
           // 仅在拿到非空数据时覆盖；空/失败时保留上一份分布，避免画面“出现又消失”
           const bins = Array.isArray(j.bins) ? j.bins : [];
+          // 逐 K 线 tick 持仓变化（按 bar 起始时间ms → [增仓量, 减仓量]），
+          // 主图总持仓变化柱优先用它，缺失的 bar 回退 K 线 ΔOI 差分
+          if (j.oi_bars && typeof j.oi_bars === "object" && Object.keys(j.oi_bars).length) {
+            __posTickOiBars = j.oi_bars;
+            __posTickOiBarsKey = key;
+            try { schedulePriceVpDraw(); } catch {}
+          }
           if (bins.length) {
             st.bins = bins;
             st.startMs = Number(j.start_ms) || 0;
@@ -7490,6 +7786,9 @@
           // ΔOI>0 价涨=新开多(+)、价跌=新开空(−)；ΔOI<0 价涨=空头平(−)、价跌=多头平(+)
           // 同一价位按方向净额累积，正为多头、负为空头
           let prevOi = null;
+          let prevBarMs = 0;
+          // 换月/合约切换检测：同价格量级下若 OI 跳变幅度异常，视为换月，重置 prevOi 不跨合约求差
+          const SWITCH_OI_RATIO = 0.5;
           const srcBars = Array.isArray(bars) ? bars : [];
           for (let bi = 0; bi < srcBars.length; bi += 1) {
             const b = srcBars[bi];
@@ -7498,16 +7797,40 @@
             const h = Number(b && b.high);
             const l = Number(b && b.low);
             const oi = Number(b && b.openInterest);
+            const vol = Number(b && b.volume);
+            const barMs = Number(b && b.time) * 1000;
             if (!Number.isFinite(o) || !Number.isFinite(c) || !Number.isFinite(h) || !Number.isFinite(l)) continue;
-            const mid = (h + l) / 2;
-            if (mid < lo || mid > hi) continue;
+            // 价格锚点：用典型价 (h+l+c)/3 近似本根成交重心，比单纯中点更贴近真实建仓价
+            const anchor = (h + l + c) / 3;
+            if (anchor < lo || anchor > hi) continue;
             const up = c >= o;
+            // 换月检测：本根与上一根间隔异常拉长（合约交接/数据缺口）或 OI 相对上一根突变超阈值时，
+            // 认为跨合约，丢弃这一根的 ΔOI 且不承接，避免出现一笔巨大的假开仓/平仓
+            // 间隔阈值按 K 线自身周期自适应：超过 2 个周期跨度才算异常，否则 1d 会因 24h>6h 被全部误判
+            const gapMs = prevBarMs > 0 ? barMs - prevBarMs : 0;
+            const barSec = orderFlowBarSeconds(lastInterval);
+            let switched = false;
+            if (Number.isFinite(oi) && Number.isFinite(prevOi) && prevOi > 0) {
+              // 仅在确实有间隔时判断缺口；首根 gapMs=0 不算异常
+              if (gapMs > 0 && gapMs > Math.max(2 * barSec * 1000, 4 * 3600 * 1000)) switched = true;
+              else if (Math.abs(oi - prevOi) / prevOi > SWITCH_OI_RATIO) switched = true;
+            }
+            if (switched) { prevOi = oi; prevBarMs = barMs; continue; }
             const dOi = (Number.isFinite(oi) && Number.isFinite(prevOi)) ? (oi - prevOi) : 0;
             if (Number.isFinite(oi)) prevOi = oi;
+            if (barMs > 0) prevBarMs = barMs;
             if (dOi === 0) continue;
-            const idx = bucketIdxOf(mid);
+            // 置信度过滤：|ΔOI| 相对成交量过高=数据异常/换月，过低=噪声；按比例降权而非直接剔除
+            let conf = 1;
+            if (Number.isFinite(vol) && vol > 0) {
+              const ratio = Math.abs(dOi) / vol;
+              if (ratio > 1) conf = 0;        // 增量超过成交量：不合理，丢弃
+              else if (ratio < 0.01) conf = ratio / 0.01;  // 增量过小：按比例衰减
+            }
+            if (conf <= 0) continue;
+            const idx = bucketIdxOf(anchor);
             // 增仓：价涨=新开多(+)，价跌=新开空(−)；减仓：价涨=空头平(+)；价跌=多头平(−)
-            const signed = (dOi > 0) === up ? Math.abs(dOi) : -Math.abs(dOi);
+            const signed = ((dOi > 0) === up ? Math.abs(dOi) : -Math.abs(dOi)) * conf;
             netV[idx] += signed;
             if (signed > 0) buyV[idx] += signed;
             else sellV[idx] += -signed;
@@ -7551,6 +7874,18 @@
           }
           useTickRecent = true;
         }
+        // —— 轻度平滑：仅对净持仓 netV 做 3 点滑动平均 [0.25,0.5,0.25]，缓解小周期噪声 ——
+        // 只影响存量条的形状与位置，不改变总净额方向；大周期形态几乎无感
+        if (useOi) {
+          const sm = new Float64Array(BUCKETS);
+          for (let i = 0; i < BUCKETS; i += 1) {
+            const a = i > 0 ? netV[i - 1] : netV[i];
+            const b = netV[i];
+            const d = i < BUCKETS - 1 ? netV[i + 1] : netV[i];
+            sm[i] = a * 0.25 + b * 0.5 + d * 0.25;
+          }
+          netV.set(sm);
+        }
         // 均价（多/空成本）与峰值：主分布按净持仓
         let longSum = 0;
         let longW = 0;
@@ -7567,9 +7902,29 @@
         }
         const longAvg = longW > 0 ? longSum / longW : NaN;
         const shortAvg = shortW > 0 ? shortSum / shortW : NaN;
+        // 归一化基准：取非零桶绝对值的 P90 分位数（而非最大值），
+        // 避免单个尖峰把其余小分布全部压扁；阈值内按线性缩放，超出部分封顶到满格
+        const mags = [];
+        for (let i = 0; i < BUCKETS; i += 1) {
+          const m = Math.abs(netV[i]);
+          if (m > 0) mags.push(m);
+        }
+        let normBase = peak;
+        if (mags.length > 3) {
+          mags.sort((a, b) => a - b);
+          const p90 = mags[Math.min(mags.length - 1, Math.floor(mags.length * 0.9))];
+          if (p90 > 0) normBase = p90;
+        }
         const longV = new Float64Array(BUCKETS).map((_, i) => (netV[i] > 0 ? netV[i] : 0));
         const shortV = new Float64Array(BUCKETS).map((_, i) => (netV[i] < 0 ? -netV[i] : 0));
-        return { lo, hi, step, buckets: BUCKETS, longV, shortV, netV, recentDelta, peak, longAvg, shortAvg, buyV, sellV, useTickRecent, openLongV, openShortV, closeBuyV, closeSellV };
+        // 关键价位（供与底部持仓变化柱联动）：厚堆峰值价 + 多空成本均
+        // peakPrice = |netV| 最大那一桶的中心价；找不到时为 NaN
+        let peakPrice = NaN;
+        for (let i = 0; i < BUCKETS; i += 1) {
+          if (Math.abs(netV[i]) === peak) { peakPrice = lo + step * (i + 0.5); break; }
+        }
+        const keyPrices = { peakPrice, longAvg, shortAvg };
+        return { lo, hi, step, buckets: BUCKETS, longV, shortV, netV, recentDelta, peak, normBase, longAvg, shortAvg, buyV, sellV, useTickRecent, openLongV, openShortV, closeBuyV, closeSellV, keyPrices };
       };
 
       // 上一帧成功绘制的持仓分布：当本次无数据时用它兜底，避免条“出现后又消失”
@@ -7673,7 +8028,9 @@
             }
           } else {
             // —— 底层：净持仓分布（存量）——
-            const nv = prof.netV[i] / prof.peak;
+            // 以 P90 分位数为满格基准：超过满格的尖峰封顶，小分布不再被单个巨峰压扁
+            const base = prof.normBase > 0 ? prof.normBase : (prof.peak || 1);
+            const nv = prof.netV[i] / base;
             const frac = Math.min(1, Math.abs(nv));
             if (frac > 0) {
               const netLen = Math.max(1, Math.pow(frac, 0.9) * bandW);
@@ -8035,6 +8392,79 @@
         __compareSkewIvRaf = requestAnimationFrame(drawCompareSkewIvOverlay);
       };
 
+      // 总持仓变化柱的轻量节流刷新：WS 每笔推送都重算 setData 会拖慢且易与 K 线错拍，
+      // 这里合并为最多 ~250ms 一次。
+      let __oiChangeHistTimer = null;
+      const scheduleOiChangeHistRefresh = () => {
+        __oiChangeHistDirty = true;
+        if (__oiChangeHistTimer) return;
+        __oiChangeHistTimer = setTimeout(() => {
+          __oiChangeHistTimer = null;
+          if (!__oiChangeHistDirty) return;
+          __oiChangeHistDirty = false;
+          // 总持仓变化柱改由 canvas 覆盖层绘制，这里只需触发重绘
+          try { schedulePriceVpDraw(); } catch {}
+        }, 250);
+      };
+
+      // WS 增量不含 OI，需周期性从 /api/series 拉最新序列，把 OI 补到最新一根，
+      // 否则 OI 类指标（总持仓变化柱 / 持仓分布）会滞后一根。
+      let __oiResyncTimer = null;
+      const scheduleMainOiResync = () => {
+        if (__oiResyncTimer) return;
+        __oiResyncTimer = setTimeout(() => {
+          __oiResyncTimer = null;
+          resyncMainOIfromSeries();
+        }, 1200);
+      };
+      const resyncMainOIfromSeries = async () => {
+        if (!Array.isArray(priceBars) || !priceBars.length) return;
+        const requested = String(lastRequestedSymbol || lastResolvedSymbol || "").trim();
+        if (!requested) return;
+        const interval = String(lastInterval || "").trim().toLowerCase();
+        const exchange = String(lastExchange || "AUTO").trim().toUpperCase() || "AUTO";
+        const contractMode = String(lastContractMode || "main").trim().toLowerCase() || "main";
+        const limit = Math.min(5000, Math.max(300, priceBars.length));
+        const qs = new URLSearchParams({
+          symbol: requested,
+          interval,
+          limit: String(limit),
+          exchange,
+          contract_mode: contractMode,
+          include_gex: "0",
+        });
+        try {
+          const data = await jget(`/api/series?${qs.toString()}`, 120000);
+          const s = (data && data.series) || {};
+          const tms = Array.isArray(s.t_ms) ? s.t_ms : [];
+          const ois = Array.isArray(s.open_interest) ? s.open_interest : [];
+          if (!tms.length || tms.length !== ois.length) return;
+          const oiByT = new Map();
+          for (let i = 0; i < tms.length; i += 1) {
+            const t = Number(tms[i] / 1000);
+            const ov = Number(ois[i]);
+            if (Number.isFinite(t) && Number.isFinite(ov)) oiByT.set(t, ov);
+          }
+          let changed = false;
+          for (let i = 0; i < priceBars.length; i += 1) {
+            const b = priceBars[i];
+            const ov = oiByT.get(Number(b.time));
+            if (Number.isFinite(ov) && Number(b.openInterest) !== ov) {
+              b.openInterest = ov;
+              if (__barByTime && __barByTime.has(Number(b.time))) {
+                const ref = __barByTime.get(Number(b.time));
+                if (ref) ref.openInterest = ov;
+              }
+              changed = true;
+            }
+          }
+          if (changed) {
+            try { schedulePriceVpDraw(); } catch {}
+            try { loadPosTickProfile(false, "split"); ensurePosTickData("split"); } catch {}
+          }
+        } catch {}
+      };
+
       const applyMainWsBar = (b, opts = {}) => {
         const bulk = !!opts.bulk;
         const t = Number(b.time);
@@ -8080,6 +8510,7 @@
           refreshMainLowerPane(true);
           scheduleLoadPriceVp();
         }
+        scheduleOiChangeHistRefresh();
         return true;
       };
       const applyMainWsSnapshot = (msg) => {
@@ -8131,7 +8562,11 @@
             return;
           }
           if (msg.type !== "kline") return;
+          // 后端 WS 增量在建仓只带 open/high/low/close/volume（不含 OI），
+          // 先用这一根把 K 线本身刷成最新，再从 /api/series 拉最新序列补齐 OI，
+          // 否则持仓分布/总持仓变化柱会因缺 OI 而停在上一根，表现为“晚一根”。
           applyMainWsBar(msg.bar || {});
+          scheduleMainOiResync();
         };
       };
       const openCompareWs = (resolvedSymbol, interval) => {
@@ -8608,6 +9043,8 @@
           __oiByTime.set(t, { time: t, value: v });
         }
         try { if (priceOiSeries) priceOiSeries.setData(oiPts); } catch {}
+        // 总持仓变化柱已改为画在 canvas 覆盖层底部条带（见 drawOiChangeBars），不再用 chart 系列。
+        __oiChangeHistDirty = false;
         refreshMainLowerPane(false);
 
         const charts = [priceChart].filter(Boolean);
@@ -9252,8 +9689,6 @@
         live.checked = !live.checked;
         live.dispatchEvent(new Event("change", { bubbles: true }));
       });
-      document.getElementById("btnPrevMain").addEventListener("click", () => stepMainPool(-1));
-      document.getElementById("btnNextMain").addEventListener("click", () => stepMainPool(1));
       document.getElementById("btnAutoMain").addEventListener("click", () => toggleMainPoolAuto());
       document.getElementById("btnSavePool").addEventListener("click", () => saveMainPoolFromInput());
       document.getElementById("btnAddPoolCurrent").addEventListener("click", () => addCurrentToMainPool());

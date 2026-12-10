@@ -5499,6 +5499,7 @@ def api_tick_profile(
             "window_hours": float(window_hours),
             "metric": str(metric or "volume"),
             "bins": prof.get("bins") or [],
+            "oi_bars": prof.get("oi_bars") or {},
             "tick_count": int(prof.get("tick_count") or 0),
             "start_ms": int(prof.get("start_ms") or 0),
             "end_ms": int(prof.get("end_ms") or 0),

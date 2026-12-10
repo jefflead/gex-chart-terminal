@@ -531,6 +531,7 @@ class TqKlineService:
             if cached is not None and int(cached.get("last_dt") or 0) == last_dt_raw:
                 return cached["result"]
             raw_ref = sub.get("tick_price_buckets")
+            oi_buckets_ref = sub.get("tick_oi_buckets")
             ticks = sub.get("ticks")
             tick_pending = sub.get("tick_pending") is True
             try:
@@ -551,8 +552,16 @@ class TqKlineService:
         if isinstance(raw_ref, dict):
             for pk, cell in list(raw_ref.items()):
                 raw[pk] = list(cell)
+        # 逐 K 线 tick 持仓变化快照（量很小，直接浅拷贝）
+        oi_bars = {}
+        if isinstance(oi_buckets_ref, dict):
+            for tm, ob in list(oi_buckets_ref.items()):
+                try:
+                    oi_bars[int(tm)] = [float(ob[0]), float(ob[1])]
+                except Exception:
+                    continue
         if not raw:
-            return {"bins": [], "tick_count": 0, "diag": diag, "pending": tick_pending}
+            return {"bins": [], "tick_count": 0, "diag": diag, "pending": tick_pending, "oi_bars": oi_bars}
         last_dt = int(diag.get("last_dt") or 0)
         cut_ms = (last_dt - int(window_sec) * 1000) if (window_sec and last_dt > 0) else 0
         rows = []
@@ -578,7 +587,7 @@ class TqKlineService:
                 continue
             rows.append((price, long_qty, short_qty) + extras)
         if not rows:
-            empty = {"bins": [], "tick_count": 0, "diag": diag}
+            empty = {"bins": [], "tick_count": 0, "diag": diag, "oi_bars": oi_bars}
             with self._lock:
                 self._tick_profile_cache[ck] = {"last_dt": last_dt_raw, "result": empty}
             return empty
@@ -630,6 +639,7 @@ class TqKlineService:
             "tick_count": int(len(bins)),
             "start_ms": int((cut_ms if cut_ms > 0 else (diag.get("first_dt") or 0)) or 0),
             "end_ms": int(diag.get("last_dt") or 0),
+            "oi_bars": oi_bars,
         }
         with self._lock:
             # 只保留最近若干个 key，避免订阅频繁切换时缓存无限增长
@@ -729,6 +739,11 @@ class TqKlineService:
             price_buckets = sub.get("tick_price_buckets")
             if not isinstance(price_buckets, dict):
                 price_buckets = {}
+            # 逐 K 线持仓变化（tick 口径）：key=bar 起始时间ms，value=[累计增仓量, 累计减仓量]
+            # 用于“总持仓变化柱”按 bar 统计真实开/平仓，比 K 线 ΔOI 差分更能区分开平对冲。
+            oi_buckets = sub.get("tick_oi_buckets")
+            if not isinstance(oi_buckets, dict):
+                oi_buckets = {}
             # 诊断计数：用于排查“拉了一万笔却条数很少”是 tick 无 OI，还是真的开仓少
             stat = sub.get("tick_diag")
             if not isinstance(stat, dict):
@@ -817,6 +832,15 @@ class TqKlineService:
                                 cell[5] += close_qty  # 主动买平 → 空头平仓
                             else:
                                 cell[6] += close_qty  # 主动卖平 → 多头平仓
+                        # 逐 K 线持仓变化：按 bar 时间桶累计真实开/平仓量（tick 口径）
+                        ob = oi_buckets.get(bucket_ms)
+                        if ob is None:
+                            ob = [0.0, 0.0]
+                            oi_buckets[bucket_ms] = ob
+                        if oi_delta > 0:
+                            ob[0] += open_qty
+                        elif oi_delta < 0:
+                            ob[1] += close_qty
                         if dt_ms > int(cell[2] or 0):
                             cell[2] = dt_ms
                         last_side = side
@@ -830,6 +854,9 @@ class TqKlineService:
             if len(buckets) > 6000:
                 for old_key in sorted(buckets)[:-6000]:
                     buckets.pop(old_key, None)
+            if len(oi_buckets) > 6000:
+                for old_key in sorted(oi_buckets)[:-6000]:
+                    oi_buckets.pop(old_key, None)
             # 价格桶过多时裁剪成交量最小的分位，避免内存无界增长
             if len(price_buckets) > 4000:
                 for old_key in list(price_buckets.keys())[:-4000]:
@@ -844,6 +871,7 @@ class TqKlineService:
                     sub["tick_last_oi"] = last_oi
                     sub["tick_first_datetime"] = first_dt
                     sub["tick_delta_buckets"] = buckets
+                    sub["tick_oi_buckets"] = oi_buckets
                     sub["tick_price_buckets"] = price_buckets
                     sub["tick_diag"] = stat
                     # 推进历史补录游标：已完成分批补录则置 -1，转为增量模式
@@ -1021,6 +1049,7 @@ class TqKlineService:
                         # tick 累计数据在 API 重建时保留，避免持仓分布闪断
                         "tick_price_buckets": sub.get("tick_price_buckets"),
                         "tick_delta_buckets": sub.get("tick_delta_buckets"),
+                        "tick_oi_buckets": sub.get("tick_oi_buckets"),
                         "tick_first_datetime": int((sub or {}).get("tick_first_datetime") or 0),
                         "tick_last_datetime": int((sub or {}).get("tick_last_datetime") or 0),
                         "tick_last_volume": sub.get("tick_last_volume"),
@@ -1066,6 +1095,7 @@ class TqKlineService:
                 # 还原 tick 累计数据（重建前快照），重建后继续在其上累加
                 "tick_price_buckets": meta.get("tick_price_buckets"),
                 "tick_delta_buckets": meta.get("tick_delta_buckets"),
+                "tick_oi_buckets": meta.get("tick_oi_buckets"),
                 "tick_first_datetime": int(meta.get("tick_first_datetime") or 0),
                 "tick_last_datetime": int(meta.get("tick_last_datetime") or 0),
                 "tick_last_volume": meta.get("tick_last_volume"),
