@@ -5309,10 +5309,12 @@ def api_gex_snapshot(
 # ---------------------------------------------------------------------------
 # GEX 按钮分析：持仓分布 + 期权信息 -> 六维大模型判读（OpenAI 兼容）
 # ---------------------------------------------------------------------------
-# 结果缓存：同一 (合约, 周期, 持仓分布摘要, 最新K线时间) 在一个周期内复用，避免频繁点击重复调用模型。
-_GEX_REGIME_ANALYSIS_CACHE: Dict[str, Dict[str, object]] = {}
+# 结果落盘缓存：同一 (合约, 周期, 持仓分布摘要, 最新K线时间, 期权/隐波快照) 在一个周期内复用。
+# 写磁盘而非内存：服务重启后结论仍在，不必重新调用模型；多进程部署也能共享同一份缓存。
+GEX_REGIME_DISK_CACHE_DIR = DATA_DIR / "regime_analysis_cache"
 _GEX_REGIME_ANALYSIS_TTL_SEC = 180.0  # 未知周期时的兜底
-_GEX_REGIME_ANALYSIS_LOCK = threading.RLock()
+_GEX_REGIME_DISK_RETENTION_SEC = 8 * 86400.0  # 磁盘文件最长保留 8 天（覆盖 1w 周期）
+_GEX_REGIME_DISK_MAX_FILES = 2000      # 文件数上限，防止长期盯盘无限堆积
 
 
 def _gex_regime_ttl_sec(interval: str) -> float:
@@ -5327,6 +5329,81 @@ def _gex_regime_ttl_sec(interval: str) -> float:
     if not secs:
         return float(_GEX_REGIME_ANALYSIS_TTL_SEC)
     return float(max(60, int(secs)))
+
+
+def _gex_regime_cache_path(cache_key: str) -> Path:
+    """与项目其它落盘缓存同风格：可读前缀 + 完整 key 的 sha1 摘要，避免超长文件名与冲突。"""
+    digest = hashlib.sha1(cache_key.encode("utf-8")).hexdigest()[:16]
+    head = re.sub(r"[^A-Za-z0-9_.-]+", "_", cache_key[:40])
+    return GEX_REGIME_DISK_CACHE_DIR / f"{head}__{digest}.json"
+
+
+def _gex_regime_prune_disk() -> None:
+    """按 mtime 清理超期文件并限制总数；写入路径的 tmp 后缀不会被 glob('*.json') 命中。"""
+    try:
+        if not GEX_REGIME_DISK_CACHE_DIR.exists():
+            return
+        expire_before = time.time() - _GEX_REGIME_DISK_RETENTION_SEC
+        files = []
+        for fp in GEX_REGIME_DISK_CACHE_DIR.glob("*.json"):
+            try:
+                mt = fp.stat().st_mtime
+                if mt < expire_before:
+                    fp.unlink(missing_ok=True)
+                else:
+                    files.append((mt, fp))
+            except Exception:
+                continue
+        if len(files) > _GEX_REGIME_DISK_MAX_FILES:
+            files.sort(key=lambda x: x[0])
+            for _, fp in files[:len(files) - _GEX_REGIME_DISK_MAX_FILES]:
+                try:
+                    fp.unlink(missing_ok=True)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+
+def _gex_regime_cache_get(cache_key: str, ttl: float) -> Optional[Dict[str, object]]:
+    """读取落盘结论；超过该周期 TTL 视为过期并顺手删除文件。"""
+    fp = _gex_regime_cache_path(cache_key)
+    try:
+        if not fp.exists():
+            return None
+        entry = json.loads(fp.read_text(encoding="utf-8") or "{}")
+        t = float(entry.get("t") or 0.0)
+        result = entry.get("result")
+        if t <= 0 or not isinstance(result, dict):
+            return None
+        if time.time() - t >= float(ttl):
+            try:
+                fp.unlink(missing_ok=True)
+            except Exception:
+                pass
+            return None
+        return dict(result)
+    except Exception:
+        return None
+
+
+def _gex_regime_cache_put(cache_key: str, ttl: float, interval: str, symbol: str,
+                          result: Dict[str, object]) -> None:
+    """原子写入（tmp + replace），t 取实际完成时间，并顺带做一次磁盘清理。"""
+    try:
+        GEX_REGIME_DISK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        fp = _gex_regime_cache_path(cache_key)
+        tmp = fp.with_suffix(fp.suffix + ".tmp")
+        tmp.write_text(json.dumps({
+            "t": time.time(), "ttl": float(ttl), "interval": interval,
+            "symbol": symbol, "result": result,
+        }, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+        tmp.replace(fp)
+        _gex_regime_prune_disk()
+    except Exception:
+        pass
+
+
 _GEX_REGIME_FLIGHT: Dict[str, threading.Event] = {}
 _GEX_REGIME_FLIGHT_LOCK = threading.RLock()
 
@@ -5493,17 +5570,26 @@ async def api_gex_regime_analysis(payload: dict):
                           json.dumps(oi_change[-6:], sort_keys=True, ensure_ascii=False),
                           json.dumps(vol_payload, sort_keys=True, ensure_ascii=False)])
 
-    now = time.time()
     if not force:
-        with _GEX_REGIME_ANALYSIS_LOCK:
-            hit = _GEX_REGIME_ANALYSIS_CACHE.get(cache_key)
-        if hit and (now - float(hit.get("t", 0))) < ttl:
-            out = {k: v for k, v in hit.items() if k != "t"}
+        hit = _gex_regime_cache_get(cache_key, ttl)
+        if hit:
+            out = dict(hit)
             out["cached"] = True
             out["cache_ttl"] = int(ttl)
             return JSONResponse(out)
 
-    try:
+    # 模型调用是同步阻塞的（sixdim_llm.chat 内部用 urllib），直接放在 async 端点里
+    # 会卡死 uvicorn 事件循环，让同期的 K线/GEX/指标请求全部排队（表现为图表加载变慢）。
+    # 因此：① 计算放进 asyncio 独立线程池（不占 Starlette 服务同步端点的 anyio 线程池，
+    # 避免首页/K线等 def 端点跟着排队）；② 同一 cache_key 的并发请求合并，只让首个调模型。
+    with _GEX_REGIME_FLIGHT_LOCK:
+        flight = None if force else _GEX_REGIME_FLIGHT.get(cache_key)
+        is_leader = flight is None
+        if is_leader and not force:
+            flight = threading.Event()
+            _GEX_REGIME_FLIGHT[cache_key] = flight
+
+    def _compute():
         # 六维基本面：复用评分缓存，避免重新联网检索
         sixdim_item = None
         try:
@@ -5568,9 +5654,28 @@ async def api_gex_regime_analysis(payload: dict):
             "quote_time": (gex_payload or {}).get("quote_time", ""),
             "cache_ttl": int(ttl),
         }
-        with _GEX_REGIME_ANALYSIS_LOCK:
-            _GEX_REGIME_ANALYSIS_CACHE[cache_key] = {**result, "t": now}
-        return JSONResponse(result)
+        _gex_regime_cache_put(cache_key, ttl, interval, resolved, result)
+        return result
+
+    try:
+        if is_leader:
+            try:
+                await asyncio.to_thread(_compute)
+            finally:
+                if flight is not None:
+                    flight.set()
+                    with _GEX_REGIME_FLIGHT_LOCK:
+                        _GEX_REGIME_FLIGHT.pop(cache_key, None)
+        else:
+            # 跟随者等待首个请求完成；wait 同样放在线程里，不阻塞事件循环
+            await asyncio.to_thread(flight.wait, 100.0)
+        hit = _gex_regime_cache_get(cache_key, ttl)
+        if not hit:
+            return JSONResponse({"ok": False, "error": "分析暂不可用", "engine": "llm"}, status_code=200)
+        out = dict(hit)
+        out["cached"] = not is_leader
+        out["cache_ttl"] = int(ttl)
+        return JSONResponse(out)
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e), "engine": "llm"}, status_code=200)
 

@@ -11,6 +11,7 @@ __pycache__/
 # 运行时缓存/数据产物
 data/gex_core_cache/
 data/gex_snapshot_cache/
+data/regime_analysis_cache/
 data/seat_net_cache/
 data/seat_net_prewarm_meta.json
 

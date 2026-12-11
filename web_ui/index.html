@@ -682,8 +682,8 @@
         --btn: #1e222d;
         --border: #2a2e39;
         --accent: #2962ff;
-        --positive: #26a69a;
-        --negative: #ef5350;
+        --positive: #26c281;
+        --negative: #f0546a;
         --gex: #f2b84b;
       }
       html, body {
@@ -1406,7 +1406,872 @@
   <script src="/vendor/lightweight-charts.standalone.production.js"></script>
   <script src="/vendor/lucide.min.js"></script>
   <script src="/order_flow.js" onload="document.documentElement.dataset.orderFlowCore = typeof window.OrderFlowIndicator" onerror="document.documentElement.dataset.orderFlowCore = 'error'"></script>
-  <script src="/vwap_stdev.js" onload="document.documentElement.dataset.vwapStdevCore = typeof window.VwapStdevBands" onerror="document.documentElement.dataset.vwapStdevCore = 'error'"></script></head>
+  <script src="/vwap_stdev.js" onload="document.documentElement.dataset.vwapStdevCore = typeof window.VwapStdevBands" onerror="document.documentElement.dataset.vwapStdevCore = 'error'"></script><style>
+
+/* ==========================================================================
+   NEXUS — visual layer (additive polish, 2026-12)
+   Data/appearance source of truth: 上面各段的 var(--*)，此处只精修观感。
+   ========================================================================== */
+:root{
+  --bg:#0a0e15;
+  --panel:#0e1420;
+  --surface:#151c2a;
+  --surface-2:#1a2230;
+  --surface-hover:#1c2433;
+  --fg:#dfe4ee;
+  --fg-strong:#f3f6fb;
+  --muted:#7d8595;
+  --muted-2:#5c6474;
+  --border:#1b2231;
+  --border-strong:#242d3e;
+  --accent:#4d7cfe;
+  --accent-2:#8a6bff;
+  --positive:#22c55e;
+  --negative:#f0435a;
+  --gon:rgba(242,184,75,1);
+  --gex:#f0b74e;
+  --radius:10px;
+  --radius-sm:7px;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --ease:cubic-bezier(.22,.61,.36,1);
+}
+
+/* --- 全局底噪：极淡的顶部光晕，替代原来的纯平黑 */
+html,body{
+  background:
+    radial-gradient(1100px 460px at 18% -10%, rgba(77,124,254,.10), transparent 62%),
+    radial-gradient(900px 420px at 92% -6%, rgba(240,183,78,.055), transparent 60%),
+    var(--bg);
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  text-rendering:optimizeLegibility;
+}
+::selection{background:rgba(77,124,254,.32);color:#fff;}
+*:focus-visible{outline:2px solid rgba(77,124,254,.65);outline-offset:1px;}
+
+/* --- 顶部栏：两段式高度，品牌与工具之间用留白呼吸 */
+.topbar{
+  background:linear-gradient(180deg,#0f1521 0%,#0c1119 100%);
+  border-bottom:1px solid var(--border);
+  box-shadow:0 1px 0 rgba(255,255,255,.025) inset, 0 10px 24px -18px rgba(0,0,0,.9);
+}
+.topbar .title{gap:10px;}
+.brand-mark{
+  width:30px;height:30px;
+  border-radius:8px;
+  border:1px solid rgba(240,183,78,.30);
+  background:
+    linear-gradient(150deg, rgba(240,183,78,.22), rgba(240,183,78,.04) 60%),
+    #121722;
+  color:#ffd98a;
+  font-size:11.5px;font-weight:800;letter-spacing:.5px;
+  box-shadow:0 1px 0 rgba(255,255,255,.06) inset, 0 6px 16px -10px rgba(240,183,78,.5);
+  transition:border-color .18s var(--ease), box-shadow .18s var(--ease), transform .18s var(--ease);
+}
+.brand-mark:hover{border-color:rgba(240,183,78,.6);transform:translateY(-1px);}
+.brand-mark.is-active{
+  border-color:rgba(240,183,78,.9);
+  background:linear-gradient(150deg, rgba(240,183,78,.42), rgba(240,183,78,.12) 62%), #121722;
+  box-shadow:0 0 0 1px rgba(240,183,78,.45), 0 8px 22px -10px rgba(240,183,78,.75);
+}
+.brand-name{
+  font-size:12.5px;font-weight:700;letter-spacing:.4px;color:var(--fg-strong);
+  background:linear-gradient(90deg,#f3f6fb,#c8d2e4);
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+.brand-sub{
+  margin-top:2px;color:var(--muted-2);
+  font-size:9px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase;
+}
+.toolbar-divider{background:linear-gradient(180deg,transparent,var(--border-strong),transparent);height:22px;}
+
+/* --- 表单控件：统一的 32px 基线、内阴影质感、hover 提亮 */
+input,select{
+  height:32px;
+  border:1px solid var(--border-strong);
+  border-radius:var(--radius-sm);
+  background:linear-gradient(180deg,#131a26,#111722);
+  color:var(--fg);
+  font-size:12.5px;
+  box-shadow:0 1px 0 rgba(255,255,255,.03) inset;
+  transition:border-color .16s var(--ease), box-shadow .16s var(--ease), background .16s var(--ease);
+}
+input:hover,select:hover{border-color:#2d3950;}
+input:focus,select:focus{
+  border-color:rgba(77,124,254,.7);
+  box-shadow:0 0 0 3px rgba(77,124,254,.16), 0 1px 0 rgba(255,255,255,.03) inset;
+  outline:none;
+}
+input::placeholder{color:var(--muted-2);}
+select{
+  appearance:none;-webkit-appearance:none;
+  padding-right:24px !important;
+  background-image:linear-gradient(45deg,transparent 50%,#7d8595 50%),linear-gradient(135deg,#7d8595 50%,transparent 50%);
+  background-position:calc(100% - 14px) 14px, calc(100% - 9px) 14px;
+  background-size:5px 5px,5px 5px;
+  background-repeat:no-repeat;
+}
+option{background:#111722;color:var(--fg);}
+
+/* --- 按钮：默认低对比，主操作用 accent 描边发光 */
+button{
+  border:1px solid var(--border-strong);
+  border-radius:var(--radius-sm);
+  background:linear-gradient(180deg,#18202e,#141b26);
+  color:var(--fg);
+  box-shadow:0 1px 0 rgba(255,255,255,.04) inset;
+  transition:background .16s var(--ease), border-color .16s var(--ease), color .16s var(--ease), transform .1s var(--ease);
+}
+button:hover{background:linear-gradient(180deg,#1d2635,#171f2b);border-color:#33405a;color:var(--fg-strong);}
+button:active{transform:translateY(.5px);}
+button.primary{
+  border-color:rgba(77,124,254,.55);
+  background:linear-gradient(180deg,rgba(77,124,254,.28),rgba(77,124,254,.16));
+  color:#eef3ff;
+}
+.icon-button,.tool-button{border-color:transparent;background:transparent;box-shadow:none;}
+.icon-button:hover,.tool-button:hover{background:var(--surface-hover);border-color:var(--border);}
+.icon-button svg,.tool-button svg{stroke-width:1.65;}
+#btnSplitView.is-active{
+  color:#dbe6ff;
+  background:rgba(77,124,254,.20);
+  border-color:rgba(77,124,254,.55);
+  box-shadow:0 0 0 1px rgba(77,124,254,.16) inset, 0 6px 16px -12px rgba(77,124,254,.9);
+}
+#btnFavQuick.is-active{color:#ffd98a;background:rgba(240,183,78,.12);border-color:rgba(240,183,78,.32);}
+
+/* --- 实时状态：胶囊 + 呼吸点 */
+.live-status{
+  height:30px;min-width:70px;padding:0 10px;
+  border:1px solid var(--border-strong);border-radius:999px;
+  background:rgba(255,255,255,.02);
+  gap:7px;
+}
+.live-status.is-on{border-color:rgba(34,197,94,.30);background:rgba(34,197,94,.07);}
+.live-dot{width:7px;height:7px;flex:0 0 7px;}
+.live-status.is-on .live-dot{
+  background:#22c55e;
+  box-shadow:0 0 0 3px rgba(34,197,94,.14), 0 0 10px rgba(34,197,94,.6);
+  animation:nexus-pulse 2.4s var(--ease) infinite;
+}
+@keyframes nexus-pulse{
+  0%,100%{box-shadow:0 0 0 3px rgba(34,197,94,.14),0 0 8px rgba(34,197,94,.45);}
+  50%{box-shadow:0 0 0 4px rgba(34,197,94,.22),0 0 14px rgba(34,197,94,.8);}
+}
+.live-status.is-on .live-label{color:#b7efc9;font-weight:600;}
+
+/* --- 工作台骨架：左侧 icon rail / 右侧信息栏 加深，让主图画布"浮"起来 */
+.workbench{background:var(--bg);}
+.left-rail{
+  background:linear-gradient(180deg,#0e141f,#0b1018);
+  border-right:1px solid var(--border);
+  gap:2px;
+}
+.tool-button{
+  width:34px;height:34px;border-radius:8px;
+  color:var(--muted);
+}
+.tool-button:hover{color:var(--fg);}
+.tool-button.is-active{
+  color:#dbe6ff;
+  background:rgba(77,124,254,.16);
+  box-shadow:0 0 0 1px rgba(77,124,254,.28) inset;
+}
+.rail-divider{background:linear-gradient(90deg,transparent,var(--border-strong),transparent);height:1px;}
+.right-sidebar{background:#0c121b;border-left:1px solid var(--border);}
+
+/* --- 主图面板：去掉硬边框，用 1px 分隔缝 + 内嵌阴影 */
+.grid{background:var(--border);gap:1px;}
+.panel{background:#0b1017;}
+.panel-hd{
+  background:linear-gradient(180deg,#0f1520,#0c121b);
+  border-bottom:1px solid var(--border);
+  min-height:42px;
+  padding:0 12px;
+}
+.panel-hd .name{
+  color:var(--fg-strong);
+  font-size:12.5px;font-weight:650;letter-spacing:.2px;
+}
+.panel-meta{color:var(--muted);font-size:11px;}
+.panel-meta .metric-chip{
+  padding:1px 6px;
+  border:1px solid var(--border-strong);
+  border-radius:5px;
+  background:rgba(255,255,255,.035);
+  color:var(--fg);
+}
+.charts{background:#0b1017;}
+.subchart-wrap{background:#0b1017;}
+
+/* --- 右栏：标题、tab、列表项逐层降噪 */
+.sidebar-header{
+  height:42px;flex-basis:42px;padding:0 14px;
+  background:linear-gradient(180deg,#0f1520,#0c121b);
+  border-bottom:1px solid var(--border);
+  color:var(--fg-strong);
+  font-size:12.5px;font-weight:700;letter-spacing:.3px;
+}
+.sidebar-header .status-live{font-size:10px;color:var(--muted);}
+.sidebar-header .status-live::before{width:5px;height:5px;box-shadow:0 0 6px rgba(34,197,94,.7);}
+.sidebar-collapse-btn{
+  border-radius:6px;border-color:var(--border-strong);color:var(--muted);
+  width:22px;height:22px;
+}
+.sidebar-tabs{height:36px;flex:0 0 36px;background:rgba(255,255,255,.012);}
+.sidebar-tab{
+  font-size:12px;font-weight:600;letter-spacing:.6px;color:var(--muted-2);
+  transition:color .16s var(--ease), background .16s var(--ease);
+}
+.sidebar-tab:hover{color:var(--fg);background:rgba(255,255,255,.025);}
+.sidebar-tab.is-active{color:var(--fg-strong);}
+.sidebar-tab.is-active::after{
+  height:2px;border-radius:2px 2px 0 0;
+  background:linear-gradient(90deg,var(--accent),#8fb0ff);
+  box-shadow:0 0 12px rgba(77,124,254,.55);
+}
+.watchlist-head{
+  height:28px;color:var(--muted-2);
+  font-size:9.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;
+  background:rgba(255,255,255,.012);
+  border-bottom:1px solid rgba(27,34,49,.8);
+}
+.watchlist-group{
+  padding:12px 14px 4px;
+  color:var(--muted-2);font-size:9.5px;font-weight:700;letter-spacing:1.4px;
+}
+.watchlist-row{
+  min-height:36px;padding:0 14px;
+  border-left:2px solid transparent;
+  transition:background .14s var(--ease), border-color .14s var(--ease);
+}
+.watchlist-row:hover{background:rgba(255,255,255,.035);}
+.watchlist-row.is-current{
+  background:linear-gradient(90deg,rgba(77,124,254,.16),rgba(77,124,254,.02) 70%);
+  border-left-color:var(--accent);
+}
+.watchlist-symbol{color:var(--fg);font-size:11.5px;letter-spacing:.2px;}
+.watchlist-row.is-current .watchlist-symbol{color:var(--fg-strong);font-weight:700;}
+.watchlist-type{font-size:9.5px;color:var(--muted-2);}
+.watchlist-score{
+  min-width:38px;padding:2px 5px;border-radius:5px;
+  border:1px solid var(--border-strong);
+  background:rgba(255,255,255,.03);
+  font-size:10px;font-weight:700;
+}
+.watchlist-score.is-bull{border-color:rgba(34,197,94,.34);background:rgba(34,197,94,.13);color:#5ee08f;}
+.watchlist-score.is-bear{border-color:rgba(240,67,90,.34);background:rgba(240,67,90,.13);color:#ff7a8e;}
+.watchlist-score.is-pending{border-style:dashed;color:var(--muted-2);}
+
+/* --- GEX 卡片：从"信息流"改为"结构化卡片" */
+.gex-summary{padding:16px 14px 12px;}
+.gex-symbol{
+  font-size:16px;font-weight:700;letter-spacing:.4px;
+  color:var(--fg-strong);
+  font-family:var(--mono);
+}
+.gex-subtitle{margin-top:5px;color:var(--muted-2);font-size:10px;letter-spacing:.3px;}
+.gex-bias{
+  margin:14px 0 12px;padding:11px 12px 12px;
+  border:1px solid var(--border-strong);border-radius:var(--radius);
+  background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.012));
+  box-shadow:0 1px 0 rgba(255,255,255,.03) inset;
+}
+.gex-bias-head{font-size:10px;letter-spacing:.4px;color:var(--muted);}
+.gex-bias-value{font-weight:700;font-family:var(--mono);letter-spacing:.2px;}
+.gex-meter{
+  height:6px;margin-top:11px;border-radius:999px;
+  background:rgba(255,255,255,.06);
+  box-shadow:0 1px 2px rgba(0,0,0,.5) inset;
+}
+.gex-meter-fill{border-radius:999px;box-shadow:0 0 10px -2px currentColor;}
+.gex-metric{
+  min-height:36px;
+  border-bottom:1px solid rgba(27,34,49,.9);
+  transition:background .14s var(--ease);
+}
+.gex-metric:hover{background:rgba(255,255,255,.022);}
+.gex-metric-label{color:var(--muted);font-size:11px;letter-spacing:.2px;}
+.gex-metric-value{color:var(--fg-strong);font-family:var(--mono);font-size:11.5px;font-weight:600;letter-spacing:.2px;}
+
+/* --- 六维评分：头部做成分数徽章 */
+.sixdim-report{border-top:1px solid var(--border);}
+.sixdim-head{margin:14px 0 10px;}
+.sixdim-title{color:var(--muted-2);font-size:9.5px;letter-spacing:1.4px;font-weight:700;}
+.sixdim-total{
+  font-family:var(--mono);font-size:16px;font-weight:750;letter-spacing:.4px;
+  padding:1px 8px;border-radius:6px;
+  border:1px solid var(--border-strong);
+  background:rgba(255,255,255,.03);
+}
+.sixdim-total.is-bull{border-color:rgba(34,197,94,.32);background:rgba(34,197,94,.10);color:#5ee08f;}
+.sixdim-total.is-bear{border-color:rgba(240,67,90,.32);background:rgba(240,67,90,.10);color:#ff7a8e;}
+.sixdim-sub{font-size:10px;color:var(--muted-2);}
+.sixdim-dim{
+  padding:9px 10px;margin-bottom:4px;
+  border:1px solid transparent;border-radius:8px;
+  transition:background .14s var(--ease), border-color .14s var(--ease);
+}
+.sixdim-dim:hover{background:rgba(255,255,255,.028);border-color:var(--border);}
+.sixdim-dim-hd{grid-template-columns:44px minmax(0,1fr) 46px;}
+.sixdim-dim-label{font-size:11px;letter-spacing:.2px;color:var(--fg);}
+.sixdim-dim-tag{font-size:9.5px;font-family:var(--mono);letter-spacing:.2px;}
+.sixdim-bar{height:5px;border-radius:999px;background:rgba(255,255,255,.07);}
+.sixdim-bar-fill{border-radius:999px;}
+.sixdim-dim-desc{color:var(--muted);font-size:10px;line-height:1.5;}
+.sixdim-dim-src{color:var(--muted-2);font-size:10px;line-height:1.5;}
+.sixdim-refresh{border-radius:5px;border-color:var(--border-strong);}
+
+/* --- 状态栏 */
+.statusbar{
+  height:28px;flex-basis:28px;
+  background:linear-gradient(180deg,#0c121b,#0a0f17);
+  border-top:1px solid var(--border);
+  color:var(--muted-2);font-size:10px;letter-spacing:.3px;
+}
+.statusbar .status-live{color:var(--muted);font-size:10px;}
+.statusbar #statusClock{font-family:var(--mono);color:var(--muted);letter-spacing:.6px;}
+
+/* --- 设置抽屉：玻璃卡片 + 分组标题带竖线 */
+.settings-backdrop{backdrop-filter:blur(2px);background:rgba(4,7,12,.52);}
+.topbar-adv{
+  background:linear-gradient(180deg,#0f1521,#0b1119);
+  border-left:1px solid var(--border);
+  box-shadow:-24px 0 60px -30px rgba(0,0,0,.9);
+  padding:0 18px 20px;
+}
+.settings-drawer-hd{
+  background:transparent;
+  border-bottom:1px solid var(--border);
+  min-height:52px;
+}
+.settings-drawer-title{font-size:13px;font-weight:700;letter-spacing:.4px;color:var(--fg-strong);}
+.settings-section{padding:18px 0 4px;}
+.settings-section + .settings-section{margin-top:12px;}
+.settings-section-title{
+  display:flex;align-items:center;gap:8px;margin-bottom:12px;
+  color:var(--muted-2);font-size:9.5px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;
+}
+.settings-section-title::before{
+  content:"";width:2px;height:10px;border-radius:2px;
+  background:linear-gradient(180deg,var(--accent),transparent);
+}
+.settings-field > span{color:var(--muted);font-size:10.5px;letter-spacing:.2px;}
+.settings-grid{gap:12px;}
+.settings-checkbox{font-size:11.5px;color:var(--muted);}
+.settings-checkbox input[type="checkbox"]{
+  appearance:none;-webkit-appearance:none;
+  width:15px;height:15px;flex:0 0 15px;padding:0;
+  border:1px solid var(--border-strong);border-radius:4px;
+  background:#101724;cursor:pointer;
+  position:relative;transition:all .14s var(--ease);
+}
+.settings-checkbox input[type="checkbox"]:hover{border-color:#3a475e;}
+.settings-checkbox input[type="checkbox"]:checked{
+  border-color:rgba(77,124,254,.8);
+  background:linear-gradient(180deg,#4d7cfe,#3b66e8);
+  box-shadow:0 0 0 3px rgba(77,124,254,.14);
+}
+.settings-checkbox input[type="checkbox"]:checked::after{
+  content:"";position:absolute;left:4.5px;top:1px;width:4px;height:8px;
+  border:solid #fff;border-width:0 1.6px 1.6px 0;transform:rotate(42deg);
+}
+.settings-hint{color:var(--muted-2);font-size:10.5px;}
+
+/* --- 图表内浮层：更克制的玻璃 + 圆角 */
+.order-flow-hud{
+  background:rgba(11,16,23,.82);
+  backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.07);
+  border-radius:10px;
+  box-shadow:0 14px 34px -14px rgba(0,0,0,.9);
+}
+.order-flow-hud-head{background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.06);border-radius:10px 10px 0 0;}
+.order-flow-toast{
+  border-radius:9px;border-color:rgba(255,255,255,.09);
+  background:rgba(11,16,23,.92);backdrop-filter:blur(8px);
+  box-shadow:0 14px 34px -16px rgba(0,0,0,.9);
+  font-size:11.5px;letter-spacing:.2px;
+}
+.posavg-regime{
+  border-radius:9px;
+  background:rgba(11,16,23,.82);
+  backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.06);
+  border-left-width:2px;
+  box-shadow:0 14px 34px -16px rgba(0,0,0,.9);
+}
+.load-hint{
+  border-radius:999px;border-color:var(--border-strong);
+  background:rgba(14,20,32,.94);backdrop-filter:blur(8px);
+  font-size:10.5px;color:var(--muted);padding:5px 10px;
+}
+
+/* --- 图表画布：圆角裁切，隐藏 TradingView 归属水印（版权声明见页脚） */
+.charts, .subchart-wrap{border-radius:0 0 var(--radius) var(--radius);}
+#priceChart, #comparePriceChart, .tv-lightweight-charts{border-radius:0 0 var(--radius) var(--radius);overflow:hidden;}
+a#tv-attr-logo{display:none !important;}
+
+/* --- 自选列表滚动条细化为"轨道隐形" */
+.sidebar-pane{scrollbar-color:#2a3446 transparent;}
+.sidebar-pane::-webkit-scrollbar-thumb{background:#2a3446;}
+.sidebar-pane::-webkit-scrollbar-thumb:hover{background:#374260;}
+.topbar-adv{scrollbar-color:#2a3446 transparent;}
+.topbar-adv::-webkit-scrollbar-thumb{background:#2a3446;}
+
+/* --- 窄屏：保持同样的层次，仅缩小内边距 */
+@media (max-width:920px),(orientation:landscape) and (max-width:1366px) and (max-height:900px) and (any-pointer:coarse){
+  .panel-hd{min-height:34px;padding:0 8px;}
+  .sidebar-header{height:34px;flex-basis:34px;padding:0 10px;}
+  .gex-summary{padding:12px 10px 8px;}
+  .gex-bias{padding:9px;margin:10px 0 8px;}
+  .watchlist-row{min-height:32px;}
+  .statusbar{display:none;}
+}
+@media (prefers-reduced-motion:reduce){
+  .live-status.is-on .live-dot{animation:none;}
+  *{transition-duration:.01ms !important;}
+}
+
+    
+/* ==========================================================================
+   NEXUS v2 — final visual pass (additive, 2026-12)
+   只做观感收口：统一色阶、拉开画布/UI 层次、补齐全组件、修正小字可读性。
+   不改动任何 DOM / JS / 类名，仅覆盖前序样式层的颜色与质感。
+   ========================================================================== */
+:root{
+  /* 三层明度：画布最沉 → 结构面 → 抬升卡片，避免"整屏同一个黑" */
+  --bg:#080c14;
+  --canvas:#0a1018;
+  --chrome:#0f1622;
+  --chrome-2:#111a27;
+  --raised:#151e2c;
+  --raised-hover:#1c2738;
+  --line:#222d3e;
+  --line-soft:#1a2432;
+  --fg:#e3e9f2;
+  --fg-strong:#f6f8fd;
+  --muted:#98a4b6;
+  --muted-2:#738099;
+  --accent:#5b8cff;
+  --positive:#26c281;
+  --negative:#f0546a;
+  --gex:#f0b74e;
+}
+html,body{
+  background:
+    radial-gradient(1200px 480px at 16% -12%, rgba(91,140,255,.11), transparent 62%),
+    radial-gradient(900px 420px at 90% -8%, rgba(240,183,78,.055), transparent 60%),
+    var(--bg);
+  color:var(--fg);
+}
+::selection{background:rgba(91,140,255,.34);color:#fff;}
+*:focus-visible{outline:2px solid rgba(91,140,255,.7);outline-offset:1px;}
+
+/* --- 顶栏：底部一道极细的品牌渐光，给整页一个视觉锚点 --- */
+.topbar{
+  background:linear-gradient(180deg,#111925 0%,#0d141e 100%);
+  border-bottom:1px solid var(--line);
+  box-shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 12px 28px -20px rgba(0,0,0,.95);
+}
+.topbar::after{
+  content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(91,140,255,.5) 16%,rgba(240,183,78,.32) 54%,transparent 90%);
+  pointer-events:none;
+}
+.topbar .title{
+  padding-right:14px;
+  border-right:1px solid var(--line-soft);
+}
+.brand-mark{
+  border-color:rgba(240,183,78,.34);
+  background:linear-gradient(150deg,rgba(240,183,78,.24),rgba(240,183,78,.04) 62%),#121a26;
+  color:#ffdc95;
+}
+.brand-name{background:linear-gradient(90deg,#f8fafd,#c3cfe2);-webkit-background-clip:text;background-clip:text;}
+.brand-sub{color:var(--muted-2);letter-spacing:1.5px;}
+.toolbar-divider{background:linear-gradient(180deg,transparent,var(--line),transparent);}
+
+/* --- 控件 / 按钮：统一 32px 基线、提亮描边、焦点环 --- */
+input,select{
+  border-color:var(--line);
+  background:linear-gradient(180deg,#151e2c,#111926);
+  color:var(--fg);
+  box-shadow:0 1px 0 rgba(255,255,255,.035) inset;
+}
+input:hover,select:hover{border-color:#35435c;}
+input:focus,select:focus{
+  border-color:rgba(91,140,255,.78);
+  box-shadow:0 0 0 3px rgba(91,140,255,.15),0 1px 0 rgba(255,255,255,.035) inset;
+}
+input::placeholder{color:var(--muted-2);}
+option{background:#111926;color:var(--fg);}
+button{
+  border-color:var(--line);
+  background:linear-gradient(180deg,#18212f,#141c28);
+  color:var(--fg);
+  box-shadow:0 1px 0 rgba(255,255,255,.04) inset;
+}
+button:hover{background:linear-gradient(180deg,#1e293a,#18212f);border-color:#364560;color:var(--fg-strong);}
+button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180deg,rgba(91,140,255,.3),rgba(91,140,255,.16));color:#eef3ff;}
+
+/* --- 图标按钮：hover 提亮，激活态补一条 rail 指示线 --- */
+.icon-button,.tool-button{color:var(--muted-2);border-radius:8px;border-color:transparent;background:transparent;box-shadow:none;}
+.icon-button:hover,.tool-button:hover{color:var(--fg-strong);background:rgba(255,255,255,.055);border-color:var(--line-soft);}
+.icon-button svg,.tool-button svg,#btnFavQuick svg,#btnSplitView svg,#btnMore svg{stroke-width:1.7;}
+.tool-button.is-active{
+  position:relative;color:#dce7ff;
+  background:rgba(91,140,255,.16);
+  box-shadow:inset 0 0 0 1px rgba(91,140,255,.3);
+}
+.tool-button.is-active::before{
+  content:"";position:absolute;left:-7px;top:8px;bottom:8px;width:2px;
+  border-radius:2px;background:var(--accent);box-shadow:0 0 8px rgba(91,140,255,.85);
+}
+#btnSplitView.is-active{color:#dce7ff;background:rgba(91,140,255,.2);border-color:rgba(91,140,255,.55);}
+#btnFavQuick.is-active{color:#ffdc95;background:rgba(240,183,78,.12);border-color:rgba(240,183,78,.34);}
+.live-status{border-color:var(--line);background:rgba(255,255,255,.025);}
+.live-status.is-on{border-color:rgba(38,194,129,.32);background:rgba(38,194,129,.075);}
+.live-status.is-on .live-dot{background:#26c281;box-shadow:0 0 0 3px rgba(38,194,129,.15),0 0 10px rgba(38,194,129,.6);}
+.live-status.is-on .live-label{color:#b7efd2;}
+
+/* --- 工作台：画布沉下去，结构面浮起来 --- */
+.workbench{background:var(--bg);}
+.left-rail{background:linear-gradient(180deg,#0e1520,#0b111a);border-right:1px solid var(--line);}
+.rail-divider{background:linear-gradient(90deg,transparent,var(--line),transparent);}
+.right-sidebar{background:#0d141e;border-left:1px solid var(--line);}
+.grid{background:var(--line-soft);gap:1px;}
+.panel{background:var(--canvas);}
+.charts,.subchart-wrap{background:var(--canvas);}
+.panel-hd{
+  background:linear-gradient(180deg,#101824,#0d1420);
+  border-bottom:1px solid var(--line);
+}
+.panel-hd .name{color:var(--fg-strong);font-size:13px;}
+.panel-meta{color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;}
+.panel-meta .metric-chip{
+  border-color:var(--line);border-radius:5px;
+  background:rgba(255,255,255,.04);color:var(--fg);
+  font-variant-numeric:tabular-nums;
+}
+.panel-meta .netgex-pos,.panel-meta .metric-green{color:#4fd6a0;}
+.panel-meta .netgex-neg,.panel-meta .metric-red{color:#ff7b8b;}
+.panel-meta .metric-amber{color:#f5c469;}
+.subchart-title{color:rgba(227,233,242,.86);}
+.bad{background:rgba(240,84,106,.13);border-top-color:rgba(240,84,106,.4);color:#ffd9de;}
+
+/* --- 右栏：标题、tab、列表 --- */
+.sidebar-header{
+  background:linear-gradient(180deg,#101824,#0d1420);
+  border-bottom:1px solid var(--line);
+  color:var(--fg-strong);
+}
+.sidebar-header .status-live{color:var(--muted);}
+.sidebar-header .status-live::before{box-shadow:0 0 6px rgba(38,194,129,.7);}
+.sidebar-collapse-btn{color:var(--muted);border-color:var(--line);}
+.sidebar-tab-collapse{color:var(--muted);}
+.sidebar-tabs{background:rgba(255,255,255,.014);border-bottom:1px solid var(--line);}
+.sidebar-tab{color:var(--muted-2);font-size:12px;}
+.sidebar-tab:hover{color:var(--fg);background:rgba(255,255,255,.03);}
+.sidebar-tab.is-active{color:var(--fg-strong);background:linear-gradient(180deg,transparent,rgba(91,140,255,.055));}
+.sidebar-tab.is-active::after{
+  background:linear-gradient(90deg,var(--accent),#a3bcff);
+  box-shadow:0 0 12px rgba(91,140,255,.6);
+}
+.watchlist-head{
+  color:var(--muted-2);font-size:10px;letter-spacing:1px;
+  background:rgba(255,255,255,.012);border-bottom:1px solid var(--line-soft);
+}
+.watchlist-group{color:var(--muted-2);font-size:10px;letter-spacing:1.2px;}
+.watchlist-row:hover{background:rgba(255,255,255,.04);}
+.watchlist-row.is-current{
+  background:linear-gradient(90deg,rgba(91,140,255,.18),rgba(91,140,255,.02) 72%);
+  border-left-color:var(--accent);
+}
+.watchlist-symbol{color:var(--fg);}
+.watchlist-row.is-current .watchlist-symbol{color:var(--fg-strong);}
+.watchlist-type{color:var(--muted-2);}
+.watchlist-score{border-color:var(--line);background:rgba(255,255,255,.035);font-variant-numeric:tabular-nums;}
+.watchlist-score.is-bull{border-color:rgba(38,194,129,.34);background:rgba(38,194,129,.13);color:#5ee0a2;}
+.watchlist-score.is-bear{border-color:rgba(240,84,106,.34);background:rgba(240,84,106,.13);color:#ff8497;}
+.watchlist-score.is-pending{color:var(--muted-2);}
+.watchlist-remove{color:var(--muted-2);}
+.empty-state{color:var(--muted-2);font-size:11.5px;letter-spacing:.3px;}
+.empty-state::before{
+  content:"";display:block;width:30px;height:30px;margin:0 auto 12px;
+  border:1px solid rgba(91,140,255,.28);border-radius:50%;
+  background:radial-gradient(circle,rgba(91,140,255,.3) 0 2.5px,transparent 3.5px);
+  box-shadow:0 0 0 6px rgba(91,140,255,.04);
+}
+
+/* --- GEX 卡片 --- */
+.gex-symbol{color:var(--fg-strong);}
+.gex-subtitle{color:var(--muted-2);font-size:10.5px;}
+.gex-bias{
+  border-color:var(--line);border-radius:10px;
+  background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.012));
+  box-shadow:0 1px 0 rgba(255,255,255,.035) inset;
+}
+.gex-bias-head{color:var(--muted);}
+.gex-bias-value{color:var(--gex);font-variant-numeric:tabular-nums;}
+.gex-meter{background:rgba(255,255,255,.07);}
+.gex-metric{border-bottom:1px solid var(--line-soft);}
+.gex-metric:hover{background:rgba(255,255,255,.025);}
+.gex-metric-label{color:var(--muted);font-size:11px;}
+.gex-metric-value{color:var(--fg-strong);font-variant-numeric:tabular-nums;}
+.gex-metric.call .gex-metric-value{color:#4fd6a0;}
+.gex-metric.put .gex-metric-value{color:#ff7b8b;}
+.gex-metric.flip .gex-metric-value{color:var(--gex);}
+
+/* --- 六维评分（侧栏 + 弹窗统一到同一色系） --- */
+.sixdim-report{border-top:1px solid var(--line);}
+.sixdim-title{color:var(--muted-2);font-size:10px;letter-spacing:1.2px;}
+.sixdim-total{
+  color:var(--fg-strong);border-color:var(--line);
+  background:rgba(255,255,255,.035);font-variant-numeric:tabular-nums;
+}
+.sixdim-total.is-bull{border-color:rgba(38,194,129,.34);background:rgba(38,194,129,.1);color:#5ee0a2;}
+.sixdim-total.is-bear{border-color:rgba(240,84,106,.34);background:rgba(240,84,106,.1);color:#ff8497;}
+.sixdim-sub{color:var(--muted-2);font-size:10.5px;}
+.sixdim-dim:hover{background:rgba(255,255,255,.03);border-color:var(--line-soft);}
+.sixdim-dim-label{color:var(--fg);}
+.sixdim-dim-tag{font-variant-numeric:tabular-nums;}
+.sixdim-bar{background:rgba(255,255,255,.075);}
+.sixdim-dim-desc{color:var(--muted);font-size:10.5px;}
+.sixdim-dim-src{color:var(--muted-2);font-size:10.5px;}
+.sixdim-refresh{border-color:var(--line);color:var(--muted-2);}
+
+.sixdim-modal-backdrop{background:rgba(3,6,11,.68);backdrop-filter:blur(3px);}
+.sixdim-modal{
+  background:#111926;border:1px solid var(--line);border-radius:14px;
+  box-shadow:0 32px 80px -24px rgba(0,0,0,.9),0 1px 0 rgba(255,255,255,.03) inset;
+  color:var(--fg);
+}
+.sixdim-modal-hd{
+  background:linear-gradient(180deg,#131c2a,#111926);
+  border-bottom:1px solid var(--line);padding:0 20px;min-height:52px;
+}
+.sixdim-modal-title{color:var(--fg-strong);letter-spacing:.4px;}
+.sixdim-modal-close{border-color:var(--line);border-radius:7px;color:var(--muted);}
+.sixdim-modal-close:hover{color:#fff;border-color:#3a4960;background:rgba(255,255,255,.06);}
+.sixdim-modal-body .sixdim-title{color:var(--muted-2);}
+.sixdim-modal-body .sixdim-total{color:var(--fg-strong);}
+.sixdim-modal-body .sixdim-sub{color:var(--muted);}
+.sixdim-modal-body .sixdim-dim{border-bottom-color:var(--line-soft);}
+.sixdim-modal-body .sixdim-dim-label{color:var(--fg-strong);}
+.sixdim-modal-body .sixdim-bar{background:rgba(255,255,255,.09);}
+.sixdim-modal-body .sixdim-dim-desc{color:var(--muted);}
+.sixdim-modal-body .sixdim-dim-src{color:var(--muted-2);}
+
+/* --- 设置抽屉 / 状态栏 / 图表浮层：补齐前序层遗漏的旧蓝灰 --- */
+.settings-backdrop{background:rgba(3,6,11,.55);}
+.topbar-adv{
+  background:linear-gradient(180deg,#101824,#0c131d);
+  border-left:1px solid var(--line);
+  box-shadow:-28px 0 64px -30px rgba(0,0,0,.95);
+}
+.settings-drawer-hd{border-bottom:1px solid var(--line);}
+.settings-drawer-title{color:var(--fg-strong);}
+.settings-section-title{color:var(--muted-2);}
+.settings-field > span{color:var(--muted);font-size:11px;}
+.settings-checkbox{color:var(--muted);}
+.settings-hint{color:var(--muted-2);}
+.settings-checkbox input[type="checkbox"]{border-color:var(--line);background:#101724;}
+.settings-checkbox input[type="checkbox"]:checked{border-color:rgba(91,140,255,.85);background:linear-gradient(180deg,#5b8cff,#3f70ea);box-shadow:0 0 0 3px rgba(91,140,255,.15);}
+#btnSettingsClose{color:var(--muted);border-radius:7px;}
+
+.statusbar{
+  background:linear-gradient(180deg,#0d141e,#0a1018);
+  border-top:1px solid var(--line);color:var(--muted-2);font-size:10.5px;
+}
+.statusbar .status-live,.statusbar .status-secondary{color:var(--muted-2);}
+.statusbar #statusClock{color:var(--muted);}
+
+.order-flow-hud{background:rgba(10,16,24,.86);border-color:rgba(255,255,255,.09);border-radius:11px;}
+.order-flow-hud-head{background:rgba(255,255,255,.045);border-bottom-color:rgba(255,255,255,.06);}
+.order-flow-hud-title{color:var(--fg-strong);}
+.order-flow-hud-brand,.order-flow-hud-label{color:var(--muted-2);}
+.order-flow-hud-value{color:var(--fg);font-variant-numeric:tabular-nums;}
+.order-flow-toast{background:rgba(10,16,24,.93);border-color:rgba(255,255,255,.1);color:var(--fg);}
+.posavg-regime{background:rgba(10,16,24,.86);border-color:rgba(255,255,255,.08);color:var(--fg);}
+.load-hint{color:var(--muted);border-color:var(--line);}
+.sidebar-collapsed-strip{color:var(--muted-2);}
+.sidebar-pane{scrollbar-color:#2c3a52 transparent;}
+.sidebar-pane::-webkit-scrollbar-thumb{background:#2c3a52;}
+.topbar-adv{scrollbar-color:#2c3a52 transparent;}
+.topbar-adv::-webkit-scrollbar-thumb{background:#2c3a52;}
+
+/* --- 窄屏：保持同一层次，仅回收间距 --- */
+@media (max-width:920px),(orientation:landscape) and (max-width:1366px) and (max-height:900px) and (any-pointer:coarse){
+  .topbar .title{padding-right:8px;}
+  .panel-hd{min-height:34px;padding:0 8px;}
+  .sidebar-header{height:34px;flex-basis:34px;padding:0 10px;}
+  .gex-summary{padding:12px 10px 8px;}
+  .gex-bias{padding:9px;margin:10px 0 8px;}
+  .watchlist-row{min-height:32px;}
+  .statusbar{display:none;}
+  .topbar-adv{border-left:0;}
+  .tool-button.is-active::before{display:none;}
+}
+/* ==========================================================================
+   NEXUS v2.1 — 图内面板精修：GX 分析卡片 / 六维分析面板
+   ========================================================================== */
+
+/* --- GX 三线共振状态条：从"贴在图上的文字"改为结构化卡片 --- */
+.posavg-regime{
+  top:12px;left:12px;
+  width:min(348px,calc(100% - 24px));
+  max-width:min(348px,calc(100% - 24px));
+  max-height:none;overflow:hidden;
+  padding:0;
+  border:1px solid rgba(255,255,255,.10);
+  border-left:3px solid #8a97ad;
+  border-radius:12px;
+  background:linear-gradient(180deg,rgba(17,24,35,.96),rgba(11,17,26,.94));
+  backdrop-filter:blur(12px);
+  box-shadow:0 18px 44px -20px rgba(0,0,0,.95),0 1px 0 rgba(255,255,255,.045) inset;
+  color:var(--fg);font-size:12px;line-height:1.55;
+}
+.posavg-regime.tone-long{border-left-color:#26c281;}
+.posavg-regime.tone-short{border-left-color:#f0546a;}
+.posavg-regime.tone-range{border-left-color:var(--gex);}
+.posavg-regime.tone-neutral{border-left-color:#8a97ad;}
+.posavg-regime .pr-head{display:flex;align-items:center;gap:9px;padding:11px 13px 7px;}
+.posavg-regime .pr-dot{
+  width:7px;height:7px;flex:0 0 7px;border-radius:50%;
+  background:currentColor;color:#8a97ad;
+  box-shadow:0 0 0 3px rgba(255,255,255,.06),0 0 10px currentColor;
+}
+.posavg-regime.tone-long .pr-dot{color:#26c281;}
+.posavg-regime.tone-short .pr-dot{color:#f0546a;}
+.posavg-regime.tone-range .pr-dot{color:var(--gex);}
+.posavg-regime .pr-title{font-size:12.5px;font-weight:700;letter-spacing:.3px;color:var(--fg-strong);}
+.posavg-regime .pr-sub{padding:0 13px 9px;color:var(--muted);font-size:11px;line-height:1.55;opacity:1;}
+.posavg-regime .pr-detail{
+  margin:0;padding:9px 13px;border-top:1px solid var(--line-soft);
+  background:rgba(255,255,255,.018);color:var(--fg);
+  font-size:11.5px;line-height:1.65;white-space:pre-wrap;
+}
+.posavg-regime .pr-levels{
+  margin:0;padding:8px 13px;border-top:1px solid var(--line-soft);
+  display:flex;align-items:center;gap:8px;
+  color:var(--gex);font-size:11px;font-variant-numeric:tabular-nums;
+}
+.posavg-regime .pr-levels-label{
+  flex:0 0 auto;padding:1px 6px;border:1px solid rgba(240,183,78,.3);border-radius:4px;
+  background:rgba(240,183,78,.1);color:#ffd98a;font-size:10px;font-weight:700;
+}
+.posavg-regime .pr-meta{
+  margin:0;padding:7px 13px;border-top:1px solid var(--line-soft);
+  color:var(--muted-2);font-size:10px;letter-spacing:.2px;opacity:1;
+}
+.posavg-regime.is-loading .pr-detail{opacity:.6;}
+
+/* --- 六维分析：侧栏行与弹窗行统一为可读的"指标卡" --- */
+.sixdim-head{margin:14px 0 10px;}
+.sixdim-dims{gap:3px;margin:8px 0;}
+.sixdim-dim{padding:8px 8px;margin-bottom:0;border:1px solid transparent;border-radius:8px;}
+.sixdim-dim-hd{grid-template-columns:52px minmax(0,1fr) 64px;gap:8px;}
+.sixdim-dim-label{font-size:11px;white-space:nowrap;}
+.sixdim-dim-tag{font-size:10px;white-space:nowrap;}
+.sixdim-bar{height:5px;}
+.sixdim-dim-desc{margin-top:6px;font-size:10.5px;line-height:1.55;}
+.sixdim-dim-src{margin-top:4px;font-size:10px;line-height:1.5;}
+.sixdim-dim.is-bull .sixdim-bar-fill{background:linear-gradient(90deg,#1a8f62,#4fd6a0);box-shadow:0 0 8px rgba(38,194,129,.35);}
+.sixdim-dim.is-bear .sixdim-bar-fill{background:linear-gradient(90deg,#a83a4c,#ff8497);box-shadow:0 0 8px rgba(240,84,106,.35);}
+
+/* 摘要/说明行独立成提示卡（渲染时带 inline padding，用 !important 收口） */
+.sixdim-dims > .sixdim-dim-desc{
+  padding:10px 12px !important;margin-bottom:4px;
+  border:1px solid rgba(91,140,255,.2);border-radius:9px;
+  background:linear-gradient(90deg,rgba(91,140,255,.1),rgba(91,140,255,.02));
+  color:var(--fg) !important;font-size:11.5px;line-height:1.65;
+}
+.sixdim-modal-title{display:flex;align-items:center;gap:9px;}
+.sixdim-modal-title::before{
+  content:"";width:3px;height:14px;border-radius:2px;
+  background:linear-gradient(180deg,var(--accent),var(--gex));
+}
+.sixdim-modal{width:min(720px,calc(100vw - 32px));}
+.sixdim-modal-body{padding:14px 20px 22px;}
+.sixdim-modal-body .sixdim-head{margin:6px 0 12px;}
+.sixdim-modal-body .sixdim-title{font-size:11px;}
+.sixdim-modal-body .sixdim-total{font-size:20px;padding:3px 12px;border-radius:8px;}
+.sixdim-modal-body .sixdim-sub{font-size:11.5px;line-height:1.6;color:var(--muted);}
+.sixdim-modal-body .sixdim-dims{gap:8px;margin:12px 0 0;}
+.sixdim-modal-body .sixdim-dim{
+  padding:12px 14px;margin:0;
+  border:1px solid var(--line-soft);border-radius:10px;
+  background:linear-gradient(180deg,rgba(255,255,255,.025),rgba(255,255,255,.008));
+}
+.sixdim-modal-body .sixdim-dim:hover{background:rgba(255,255,255,.04);border-color:var(--line);}
+.sixdim-modal-body .sixdim-dim-hd{grid-template-columns:76px minmax(0,1fr) 96px;gap:14px;}
+.sixdim-modal-body .sixdim-dim-label{font-size:12.5px;white-space:nowrap;}
+.sixdim-modal-body .sixdim-dim-tag{font-size:11.5px;white-space:nowrap;text-align:right;font-family:var(--mono);}
+.sixdim-modal-body .sixdim-bar{height:7px;margin-top:0;background:rgba(255,255,255,.09);}
+.sixdim-modal-body .sixdim-dim-desc{margin-top:9px;font-size:12px;line-height:1.7;color:var(--muted);}
+.sixdim-modal-body .sixdim-dim-src{margin-top:6px;font-size:11px;line-height:1.6;color:var(--muted-2);}
+.sixdim-modal-body .sixdim-dims > .sixdim-dim-desc{font-size:12.5px;}
+
+@media (max-width:920px),(orientation:landscape) and (max-width:1366px) and (max-height:900px) and (any-pointer:coarse){
+  .posavg-regime{top:8px;left:8px;width:min(300px,calc(100% - 16px));max-width:min(300px,calc(100% - 16px));}
+  .posavg-regime .pr-detail{max-height:96px;overflow:auto;}
+  .sixdim-dim-hd{grid-template-columns:44px minmax(0,1fr) 52px;gap:6px;}
+  .sixdim-modal-body{padding:12px 14px 18px;}
+  .sixdim-modal-body .sixdim-dim-hd{grid-template-columns:62px minmax(0,1fr) 78px;gap:8px;}
+  .sixdim-modal-body .sixdim-dim{padding:10px;}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition-duration:.01ms !important;animation-duration:.01ms !important;}
+}
+
+/* 移动端：六维分析收敛为紧凑浮层，避免弹窗撑满整屏、内容密度仍按桌面规格 */
+@media (max-width:600px){
+  .sixdim-modal-backdrop{background:rgba(3,6,11,.76);backdrop-filter:blur(4px);}
+  .sixdim-modal{
+    width:calc(100vw - 24px);
+    max-width:400px;
+    max-height:min(76vh,calc(100vh - 88px));
+    border-radius:14px;
+    box-shadow:0 18px 48px rgba(0,0,0,.68);
+    overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;
+  }
+  .sixdim-modal-hd{min-height:42px;padding:0 14px;}
+  .sixdim-modal-title{font-size:13px;gap:8px;}
+  .sixdim-modal-close{width:32px;height:32px;font-size:20px;border-radius:8px;}
+  .sixdim-modal-body{padding:10px 14px 16px;}
+  .sixdim-modal-body .sixdim-head{margin:2px 0 8px;}
+  .sixdim-modal-body .sixdim-title{font-size:10px;}
+  .sixdim-modal-body .sixdim-total{font-size:17px;padding:2px 9px;border-radius:7px;}
+  .sixdim-modal-body .sixdim-sub{font-size:10px;line-height:1.55;}
+  .sixdim-modal-body .sixdim-dims{gap:6px;margin:10px 0 0;}
+  .sixdim-modal-body .sixdim-dim{padding:9px 10px;border-radius:9px;}
+  .sixdim-modal-body .sixdim-dim-hd{grid-template-columns:auto minmax(0,1fr) auto;gap:8px;}
+  .sixdim-modal-body .sixdim-dim-label{font-size:11px;}
+  .sixdim-modal-body .sixdim-dim-tag{font-size:10px;}
+  .sixdim-modal-body .sixdim-bar{height:5px;}
+  .sixdim-modal-body .sixdim-dim-desc{margin-top:6px;font-size:10.5px;line-height:1.55;}
+  .sixdim-modal-body .sixdim-dim-src{margin-top:3px;font-size:9.5px;line-height:1.5;}
+  .sixdim-modal-body .sixdim-dims{gap:6px;}
+  .sixdim-dims > .sixdim-dim-desc{
+    padding:8px 10px !important;margin-bottom:2px;
+    border-radius:8px;font-size:10.5px;line-height:1.55;
+  }
+  .sixdim-modal-body .sixdim-dims > .sixdim-dim-desc{font-size:10.5px;}
+}
+
+/* --- 平板横屏：把双图按钮放回顶栏「收藏」按钮之前，并放开左右分栏 ---
+   紧凑模式（max-width:920px 或 coarse 横屏小尺寸）默认隐藏 #btnSplitView 且强制单列；
+   平板横屏宽度足够，这里单独放开，手机/窄屏仍保持隐藏与单列。 */
+@media (orientation:landscape) and (min-width:921px) and (max-width:1366px) and (max-height:900px) and (any-pointer:coarse){
+  .topbar-main{display:flex;}
+  #btnSplitView{display:inline-grid;}
+  .grid.split-mode{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+  .grid.split-mode .compare-panel{display:flex !important;}
+}
+
+    </style></head>
   <body>
     <div class="wrap">
       <div class="topbar" id="topbar">
@@ -1533,13 +2398,13 @@
                 <span>背离枢轴长度</span>
                 <input id="ofDivLen" type="number" min="3" max="30" step="1" value="8">
               </label>
-              <label class="settings-field">
+              <label class="settings-field" title="已停用：DIVERGENCE / ABSORB 不再绘制延伸指示线">
                 <span>保留水平位</span>
-                <input id="ofLevelsN" type="number" min="0" max="20" step="1" value="5">
+                <input id="ofLevelsN" type="number" min="0" max="20" step="1" value="5" disabled="">
               </label>
-              <label class="settings-field">
+              <label class="settings-field" title="已停用：DIVERGENCE / ABSORB 不再绘制延伸指示线">
                 <span>水平位线宽</span>
-                <input id="ofLineW" type="number" min="1" max="5" step="1" value="2">
+                <input id="ofLineW" type="number" min="1" max="5" step="1" value="2" disabled="">
               </label>
               <label class="settings-field settings-field-wide">
                 <span>仪表盘位置</span>
@@ -1553,7 +2418,7 @@
               </label>
               <div class="order-flow-checks">
                 <label class="settings-checkbox"><input id="ofCandOn" type="checkbox" checked=""> Delta K 线</label>
-                <label class="settings-checkbox"><input id="ofLineGlow" type="checkbox" checked=""> 水平位辉光</label>
+                <label class="settings-checkbox" title="已停用：DIVERGENCE / ABSORB 不再绘制延伸指示线"><input id="ofLineGlow" type="checkbox" checked="" disabled=""> 水平位辉光</label>
                 <label class="settings-checkbox"><input id="ofMarkOn" type="checkbox" checked=""> 事件标签</label>
                 <label class="settings-checkbox"><input id="ofShowHud" type="checkbox"> Order Flow 仪表盘</label>
               </div>
@@ -1696,7 +2561,6 @@
               <div class="gex-metric call"><span class="gex-metric-label">Call Wall</span><span id="sidebarCallWall" class="gex-metric-value">--</span></div>
               <div class="gex-metric put"><span class="gex-metric-label">Put Wall</span><span id="sidebarPutWall" class="gex-metric-value">--</span></div>
               <div class="gex-metric flip"><span class="gex-metric-label">Gamma Flip</span><span id="sidebarGammaFlip" class="gex-metric-value">--</span></div>
-              <div class="gex-metric"><span class="gex-metric-label">Net Flip</span><span id="sidebarNetFlip" class="gex-metric-value">--</span></div>
               <div class="gex-metric"><span class="gex-metric-label">现货价格</span><span id="sidebarSpot" class="gex-metric-value">--</span></div>
               <div class="gex-metric"><span class="gex-metric-label">估算净 GEX</span><span id="sidebarNetGex" class="gex-metric-value">--</span></div>
             </div>
@@ -1889,7 +2753,7 @@
           timeFormatter: (time) => formatChartCrosshairTime(time, interval),
         },
         timeScale: {
-          borderColor: "rgba(255,255,255,0.10)",
+          borderColor: "rgba(120,140,175,0.18)",
           rightOffset: 6,
           tickMarkFormatter: (time, tickMarkType, locale) => formatChartAxisTime(time, interval, tickMarkType, locale),
         },
@@ -2495,11 +3359,11 @@
       // 右侧 Gamma 能量带 + 价格轴 + 边距所需的最小横向占位（像素）
       const gexRightReservePx = (width) => {
         const bandWidth = Math.max(96, Math.min(isPortraitCompact() ? 116 : 168, Math.floor(Number(width) * 0.22)));
-        return bandWidth + getRightPriceScaleMinWidth() + 6;
+        return bandWidth + getRightAxisWidth() + 6;
       };
       const gexSafeRightOffset = (chartElement, visibleBars) => {
         const width = Math.max(320, Number(chartElement && chartElement.clientWidth) || Number(window.innerWidth) || 1280);
-        const plotWidth = Math.max(220, width - getRightPriceScaleMinWidth() - 4);
+        const plotWidth = Math.max(220, width - getRightAxisWidth() - 4);
         // 右侧留白收窄一些，保留叠加信息可读性，但不要再像之前那样把最新 K 线区域压得太空。
         // 留白只需遮住能量带，避免 K 线延伸进右侧 Gamma 能量带与墙线标签区域造成重叠。
         const reservedRatio = Math.min(0.42, Math.max(0.08, gexRightReservePx(width) / plotWidth));
@@ -2946,9 +3810,9 @@
           ...bar,
           // TradingView 风格：绿涨红跌（作为默认 K 线配色）
           // 注意：当 PTT CVD 指标开启 K 线变色（candOn）时，会用 state.candleStyles 覆盖这里的颜色
-          color: up ? "#26a69a" : "#ef5350",
-          borderColor: up ? "#26a69a" : "#ef5350",
-          wickColor: up ? "#26a69a" : "#ef5350",
+          color: up ? "#26c281" : "#f0546a",
+          borderColor: up ? "#26c281" : "#f0546a",
+          wickColor: up ? "#26c281" : "#f0546a",
         };
       };
 
@@ -3060,40 +3924,13 @@
         if (compare) __orderFlowCompareRaf = 0;
         else __orderFlowMainRaf = 0;
         const state = compare ? orderFlowCompareState : orderFlowMainState;
-        const chart = compare ? compareChart : priceChart;
-        const series = compare ? compareSeries : candleSeries;
-        const bars = compare ? comparePriceBars : priceBars;
-        const tick = compare ? compareLastTick : lastTick;
         const visual = ensureOrderFlowVisual(pane);
         if (!visual) return;
         const { ctx, width, height } = visual;
         ctx.clearRect(0, 0, width, height);
         renderOrderFlowHud(visual, state);
-        if (!state || !chart || !series || !bars.length || !state.levels.length) return;
-        const lastTime = Number(bars[bars.length - 1] && bars[bars.length - 1].time);
-        const lastX = chart.timeScale().timeToCoordinate(lastTime);
-        if (lastX == null || !Number.isFinite(Number(lastX))) return;
-        let spacing = 8;
-        try { spacing = Math.max(1, Number(chart.timeScale().barSpacing()) || 8); } catch {}
-        const x2 = Number(lastX) + spacing * 12;
-        ctx.lineCap = "round";
-        ctx.font = "12px ui-sans-serif, system-ui, sans-serif";
-        for (const level of state.levels) {
-          const x0Raw = chart.timeScale().timeToCoordinate(Number(level.time));
-          const yRaw = series.priceToCoordinate(Number(level.price));
-          if (x0Raw == null || yRaw == null) continue;
-          const x0 = Number(x0Raw);
-          const y = Number(yRaw);
-          if (![x0, y].every(Number.isFinite) || y < -10 || y > height + 10) continue;
-          if (state.settings.lineGlow) {
-            ctx.strokeStyle = hexToRgba(level.color, 0.08);
-            ctx.lineWidth = state.settings.lineW + 5;
-            ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x2, y); ctx.stroke();
-          }
-          ctx.strokeStyle = hexToRgba(level.color, 0.42);
-          ctx.lineWidth = state.settings.lineW;
-          ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x2, y); ctx.stroke();
-        }
+        // DIVERGENCE / ABSORB 事件不再绘制向右延伸的水平位指示线（含辉光）；
+        // 信号只以 K 线上的箭头 + 文字标记呈现，覆盖层保持空白。
       };
 
       const scheduleOrderFlowDraw = (pane) => {
@@ -3644,19 +4481,21 @@
       };
       const createBullBearScorePane = (div) => {
         const chart = LightweightCharts.createChart(div, {
-          layout: { background: { color: "#131722" }, textColor: "#9aa0aa" },
-          grid: { vertLines: { color: "#1f2430" }, horzLines: { color: "#252a35" } },
+          layout: { background: { color: "#0a1018" }, textColor: "#98a4b6", fontSize: 11 },
+          grid: { vertLines: { color: "#131c28" }, horzLines: { color: "#182231" } },
           leftPriceScale: { visible: false, borderVisible: false },
           rightPriceScale: {
             visible: true,
-            borderColor: "rgba(255,255,255,0.10)",
+            borderColor: "rgba(120,140,175,0.18)",
             minimumWidth: getRightPriceScaleMinWidth(),
             scaleMargins: { top: 0, bottom: 0 },
           },
           crosshair: {
             mode: LightweightCharts.CrosshairMode.Normal,
-            vertLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
-            horzLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
+            vertLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn,
+              color: "rgba(150,172,210,0.42)", style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: "#25344a" },
+            horzLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn,
+              color: "rgba(150,172,210,0.42)", style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: "#25344a" },
           },
           timeScale: { visible: false, borderVisible: false, timeVisible: true, secondsVisible: false },
           handleScroll: true,
@@ -4204,6 +5043,17 @@
       };
 
       const getRightPriceScaleMinWidth = () => isPortraitCompact() ? 46 : 68;
+      // 绘制层统一用「当前真实价格轴宽度」计算图表区右边界：
+      // minimumWidth 只是下限，轴标签变多时 LWC 会加宽，硬编码 68 会让手绘标签侵入轴区。
+      const getRightAxisWidth = () => {
+        let real = 0;
+        try {
+          if (priceChart && typeof priceChart.priceScale === "function") {
+            real = Number(priceChart.priceScale("right").width()) || 0;
+          }
+        } catch {}
+        return Math.max(getRightPriceScaleMinWidth(), Math.ceil(real));
+      };
       const syncRightPriceScaleWidths = (...charts) => {
         const active = charts.filter(Boolean);
         if (!active.length) return;
@@ -5039,8 +5889,8 @@
             if (hasUsableGex) {
               priceGexSnapshot = r;
               priceGexError = "";
-              // GEX 就绪后自动跑一次分析，用于主图标注关键位（内部去重，轮询不会重复调用）
-              try { runAutoGexAnalysis(); } catch {}
+              // 延后到首屏空闲再自动分析，用于主图标注关键位（内部去重，轮询不会重复调用）
+              try { scheduleAutoGexAnalysisIdle(); } catch {}
             } else if (nextErr) {
               priceGexSnapshot = null;
               priceGexError = nextErr;
@@ -6121,7 +6971,7 @@
         setText("statusSymbol", `合约 ${symbol}`);
         if (!g) {
           setText("sidebarGexTime", priceGexError ? "GEX 快照暂不可用" : "等待 GEX 快照");
-          for (const id of ["sidebarGexBias", "sidebarCallWall", "sidebarPutWall", "sidebarGammaFlip", "sidebarNetFlip", "sidebarSpot", "sidebarNetGex"]) setText(id, "--");
+          for (const id of ["sidebarGexBias", "sidebarCallWall", "sidebarPutWall", "sidebarGammaFlip", "sidebarSpot", "sidebarNetGex"]) setText(id, "--");
           const meter = document.getElementById("sidebarGexMeter");
           if (meter) meter.style.width = "0";
           return;
@@ -6137,8 +6987,7 @@
         const levels = gLevels;
         setText("sidebarCallWall", strikeText(levels && levels.call_wall ? levels.call_wall : g.strongest_call_wall));
         setText("sidebarPutWall", strikeText(levels && levels.put_wall ? levels.put_wall : g.strongest_put_wall));
-        setText("sidebarGammaFlip", strikeText(g.gamma_flip));
-        setText("sidebarNetFlip", strikeText(levels && levels.zero_gamma ? levels.zero_gamma : g.net_gamma_flip));
+        setText("sidebarGammaFlip", strikeText(g.net_gamma_flip));
         setText("sidebarSpot", Number.isFinite(Number(g.spot_price)) ? fmtMetric(g.spot_price, 4) : "--");
         setText("sidebarNetGex", compactGexValue(g.estimated_net_gex));
         const meter = document.getElementById("sidebarGexMeter");
@@ -6205,6 +7054,7 @@
         __autoAnalysisKey = "";
         __autoAnalysisSeq += 1;
         __lastRegimeAnalysis = null;
+        try { cancelAutoGexAnalysisIdle(); } catch {}
         try { if (__autoRegimeReanalysisTimer) clearTimeout(__autoRegimeReanalysisTimer); } catch {}
         __autoRegimeReanalysisTimer = 0;
         try { if (priceChart) priceChart.remove(); } catch {}
@@ -6265,11 +7115,20 @@
       };
       const clearCompareCharts = () => {
         closeCompareWs();
+        // 右图重建/关闭时取消未执行的独立分析调度，并让在途请求失效
+        try { if (__compareGexIdleCanceler) __compareGexIdleCanceler(); } catch {}
+        __compareGexIdleCanceler = null;
+        __compareGexIdleHandle = 0;
+        __compareAutoAnalysisSeq += 1;
+        try { if (__compareRegimeReanalysisTimer) clearTimeout(__compareRegimeReanalysisTimer); } catch {}
+        __compareRegimeReanalysisTimer = 0;
         clearCompareSubchartLowLatencyTimer();
         clearCompareSubchartFollowupTimer();
         clearCompareSubchartNewBarTimer();
         __compareSubchartLowLatencyInFlight = false;
         __compareSubchartLowLatencyLastKey = "";
+        try { clearKeyLevelPriceLines(compareSeries, __compareKeyLevelPriceLines); } catch {}
+        __compareKeyLevelPriceLines = [];
         try { if (compareChart) compareChart.remove(); } catch {}
         try { if (compareSkewChart) compareSkewChart.remove(); } catch {}
         compareChart = null;
@@ -7052,12 +7911,12 @@
 
         ctx.save();
         ctx.beginPath();
-        ctx.rect(0, 0, Math.max(1, width - getRightPriceScaleMinWidth()), height);
+        ctx.rect(0, 0, Math.max(1, width - getRightAxisWidth()), height);
         ctx.clip();
 
         if (state.volumeAnchored && Number.isInteger(state.anchorIndex)) {
           const anchor = validPoint(state.anchorIndex, state.vwap);
-          if (anchor && anchor.x >= 0 && anchor.x <= width - getRightPriceScaleMinWidth()) {
+          if (anchor && anchor.x >= 0 && anchor.x <= width - getRightAxisWidth()) {
             ctx.save();
             ctx.setLineDash([3, 4]);
             ctx.strokeStyle = "rgba(255,176,32,0.58)";
@@ -7092,6 +7951,69 @@
         ctx.restore();
       };
 
+      // 统一的圆角标签底衬：替代硬矩形，弱化图上标注的"贴片感"
+      const drawTagBg = (ctx, x, y, w, h, bg, border) => {
+        ctx.beginPath();
+        if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, 4);
+        else ctx.rect(x, y, w, h);
+        if (bg) { ctx.fillStyle = bg; ctx.fill(); }
+        if (border) { ctx.strokeStyle = border; ctx.lineWidth = 1; ctx.stroke(); }
+      };
+      // 画一条水平线并跳过若干缺口区间：标签位置处让线断开，避免标签压住价格线/墙线。
+      const drawLineWithGaps = (ctx, y, x0, x1, gaps) => {
+        const cuts = (Array.isArray(gaps) ? gaps : [])
+          .filter((g) => Array.isArray(g) && Number.isFinite(g[0]) && Number.isFinite(g[1]))
+          .map((g) => [Math.max(x0, Math.min(x1, g[0])), Math.max(x0, Math.min(x1, g[1]))])
+          .filter((g) => g[1] > g[0])
+          .sort((a, b) => a[0] - b[0]);
+        let cursor = x0;
+        ctx.beginPath();
+        for (const [a, b] of cuts) {
+          if (a > cursor) { ctx.moveTo(cursor + 0.5, y); ctx.lineTo(a - 0.5, y); }
+          cursor = Math.max(cursor, b);
+        }
+        if (cursor < x1) { ctx.moveTo(cursor + 0.5, y); ctx.lineTo(x1 + 0.5, y); }
+        ctx.stroke();
+      };
+      // 标签底衬统一降透明度，弱化"贴片感"，让下层线隐约透出。
+      const softenTagBg = (color, alpha) => {
+        const m = /^rgba\(([^)]+)\)$/.exec(String(color || "").trim());
+        if (!m) return color || `rgba(14,20,30,${alpha})`;
+        const p = m[1].split(",").map((s) => s.trim());
+        return `rgba(${p[0]},${p[1]},${p[2]},${alpha})`;
+      };
+      // 文字深色描边：底衬去掉后仍保证在 K 线/网格上可读，且只占字形、不遮挡下层。
+      // 描边收细到 1.6px，避免粗描边把文字糊成「双层 / 重影」。
+      const drawOutlineText = (ctx, text, x, y, fill) => {
+        ctx.save();
+        ctx.lineWidth = 1.6;
+        ctx.lineJoin = "round";
+        ctx.miterLimit = 2;
+        ctx.strokeStyle = "rgba(6,10,16,0.82)";
+        ctx.strokeText(text, x, y);
+        ctx.restore();
+        ctx.fillStyle = fill;
+        ctx.fillText(text, x, y);
+      };
+      // 视野内「图表区右端」标签的行位占用：GEX 墙 / 零Gamma / 最大痛点 共用，
+      // 每帧由 resetRightLabelRows() 清空，纵向拥挤时自动上下错开，互不覆盖。
+      // 与贴边标签的 edgeRowLists 互相感知，避免右端标签和左端 ↑/↓ 标签落在同一行横向叠字。
+      const rightLabelRows = [];
+      const resetRightLabelRows = () => { rightLabelRows.length = 0; };
+      const pickRightLabelY = (preferredY, height) => {
+        const base = Math.max(10, Math.min(height - 10, Number(preferredY) || 10));
+        const free = (v) => v >= 10 && v <= height - 10
+          && !rightLabelRows.some((u) => Math.abs(u - v) < 17)
+          && !edgeRowLists.top.some((u) => Math.abs(u - v) < 17)
+          && !edgeRowLists.bottom.some((u) => Math.abs(u - v) < 17);
+        let y = base;
+        for (let k = 0; k < 14 && !free(y); k += 1) {
+          y = base + (k % 2 === 0 ? -1 : 1) * 18 * Math.ceil((k + 1) / 2);
+        }
+        if (!free(y)) y = base;
+        rightLabelRows.push(y);
+        return y;
+      };
       const getGammaLevels = (snap) => {
         const g = snap && snap.gex ? snap.gex : snap;
         const levels = g && g.gamma_levels;
@@ -7099,62 +8021,46 @@
       };
       const levelStrike = (level) => Number(level && level.strike);
 
-      // 把某个价格水平（墙 / 零Gamma）投影成一条贯穿主图的横线，并在右侧价格轴区补上标签。
+      // 把某个价格水平（墙 / 零Gamma）投影成一条横线，并在「图表区右端内侧」补上标签。
+      // 轴区（价格栏）完全交给 LWC 原生刻度 / 现价 / 支撑阻力轴标签，手绘线不再进入轴区。
+      // 关键：每个价位只画「一个」标签 —— 无底衬、无边框、细描边文字；
+      // 能量值等补充信息用 labelSuffix 并入同一标签，不再另画左侧 leftNote（消除双层贴片）。
       const drawGexLevelLine = (ctx, series, strike, tick, width, height, opts = {}) => {
         const y = series.priceToCoordinate(strike);
         if (!Number.isFinite(y)) return false;
-        const lineRight = Math.max(20, Number(width) - getRightPriceScaleMinWidth() - 2);
+        const axisW = getRightAxisWidth();
+        const chartRight = Math.max(20, Number(width) - axisW - 2);
+        const lineRight = chartRight;
         const lineLeft = opts.lineLeft != null ? Number(opts.lineLeft) : 0;
         const py = Math.floor(y) + 0.5;
-        const inView = py >= 0 && py <= height;
+        if (py < 0 || py > height) return false;
         ctx.save();
-        if (!inView) {
-          ctx.restore();
-          return false;
-        }
-        // 默认不绘制横线，仅保留右侧标签与左侧说明；opts.drawLine 为真时画一条贯穿主图的横线
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "left";
+        const labelFont = `${isPortraitCompact() ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        const priceText = typeof orderFlowPriceText === "function"
+          ? orderFlowPriceText(strike, tick)
+          : String(Number(strike));
+        const core = opts.label ? `${opts.label} ${priceText}` : priceText;
+        const label = opts.labelSuffix ? `${core} ${opts.labelSuffix}` : core;
+        ctx.font = labelFont;
+        const textW = Math.ceil(ctx.measureText(label).width);
+        const tagW = textW + 6;
+        // 标签右对齐贴「图表区」内侧，完全不进入右侧价格轴
+        const tagLeft = Math.max(2, chartRight - tagW - 8);
+        const labelY = pickRightLabelY(opts.labelY != null ? opts.labelY : py, height);
+        // 默认不绘制横线，仅保留标签；opts.drawLine 为真时画到图表区右端并给标签让位
         if (opts.drawLine) {
           ctx.strokeStyle = opts.lineColor || opts.color || "rgba(214,214,214,0.6)";
           ctx.lineWidth = Number(opts.width) || 1;
           ctx.setLineDash(Array.isArray(opts.dash) ? opts.dash : []);
-          ctx.beginPath();
-          ctx.moveTo(lineLeft + 0.5, py);
-          ctx.lineTo(lineRight + 0.5, py);
-          ctx.stroke();
+          drawLineWithGaps(ctx, py, lineLeft, lineRight, [[tagLeft - 5, tagLeft + tagW + 5]]);
           ctx.setLineDash([]);
         }
-
-        const priceText = typeof orderFlowPriceText === "function"
-          ? orderFlowPriceText(strike, tick)
-          : String(Number(strike));
-        const label = opts.label ? `${opts.label} ${priceText}` : priceText;
-        ctx.font = `${isPortraitCompact() ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-        ctx.textBaseline = "middle";
-        const textW = Math.ceil(ctx.measureText(label).width);
-        const labelX = Math.min(width - 4, lineRight + 6);
-        const labelY = opts.labelY != null
-          ? Math.max(8, Math.min(height - 8, Number(opts.labelY)))
-          : Math.max(8, Math.min(height - 8, py));
-        if (labelX + textW + 6 <= width) {
-          ctx.fillStyle = opts.bg || "rgba(16,20,28,0.86)";
-          ctx.fillRect(labelX - 3, labelY - 8, textW + 6, 16);
-          ctx.fillStyle = opts.textColor || "rgba(236,240,248,0.98)";
-          ctx.fillText(label, labelX, labelY);
-        }
-        // 左侧说明文字
-        if (opts.leftNote) {
-          const noteLeft = opts.noteLeft != null ? Number(opts.noteLeft) : lineLeft;
-          const noteY = opts.noteY != null
-            ? Math.max(8, Math.min(height - 8, Number(opts.noteY)))
-            : labelY;
-          ctx.font = `${isPortraitCompact() ? 9 : 11}px ui-sans-serif, system-ui, sans-serif`;
-          const noteW = Math.ceil(ctx.measureText(opts.leftNote).width);
-          ctx.fillStyle = opts.noteBg || "rgba(16,20,28,0.82)";
-          ctx.fillRect(noteLeft + 4, noteY - 8, noteW + 8, 16);
-          ctx.fillStyle = opts.noteColor || opts.color || "rgba(236,240,248,0.98)";
-          ctx.textAlign = "left";
-          ctx.fillText(opts.leftNote, noteLeft + 8, noteY);
-        }
+        // 单层标签：只有描边文字，没有底衬矩形 / 边框，只有字形本身占面积
+        ctx.font = labelFont;
+        drawOutlineText(ctx, label, tagLeft + 3, labelY,
+          opts.textColor || "rgba(236,240,248,0.98)");
         ctx.restore();
         return true;
       };
@@ -7169,7 +8075,8 @@
         const list = above ? edgeRowLists.top : edgeRowLists.bottom;
         const reservedList = Array.isArray(reserved) ? reserved : [];
         const conflict = (v) => list.some((u) => Math.abs(u - v) < 16)
-          || reservedList.some((u) => Number.isFinite(u) && Math.abs(u - v) < 18);
+          || reservedList.some((u) => Number.isFinite(u) && Math.abs(u - v) < 18)
+          || rightLabelRows.some((u) => Math.abs(u - v) < 16);
         let cand = Number.isFinite(preferredY) ? preferredY : 11;
         for (let k = 0; k < 10 && conflict(cand); k += 1) cand += step * rowH;
         list.push(cand);
@@ -7179,6 +8086,70 @@
       const resetEdgeRows = () => {
         edgeRowLists.top.length = 0;
         edgeRowLists.bottom.length = 0;
+      };
+
+      // 视野外价位的贴边指引（GEX 墙 / 零Gamma / 最大痛点 / LLM 关键位共用）：
+      // 高于视野→↑贴上边界，低于视野→↓贴下边界；pickEdgeRow 统一分配行位避免相互遮挡。
+      // opts 可带 title/amount 文案与颜色；不给 title 时标签只显示「箭头 + 价格」。
+      const drawEdgeTag = (ctx, tick, width, height, y, level, amount, opts = {}, forcedY = null) => {
+        const above = y < 0;
+        const preferY = forcedY != null ? Number(forcedY) : (above ? 11 : height - 11);
+        const energyLeft = Number(opts.energyLeft) || 0;
+        const fieldPriceText = typeof orderFlowPriceText === "function"
+          ? orderFlowPriceText(level, tick)
+          : String(Number(level));
+        const amountText = amount ? ` ${amount}` : "";
+        ctx.save();
+        ctx.textBaseline = "middle";
+        ctx.textAlign = "left";
+        const titleFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
+        const priceFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        const valueFont = `${isPortraitCompact() ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.font = titleFont;
+        const titleW = opts.title ? Math.ceil(ctx.measureText(opts.title).width) : 0;
+        ctx.font = priceFont;
+        const priceW = Math.ceil(ctx.measureText(fieldPriceText).width);
+        ctx.font = valueFont;
+        const amountW = Math.ceil(ctx.measureText(amountText).width);
+        const titleGap = opts.title ? 8 : 0;
+        const totalW = titleW + titleGap + priceW + amountW + 8;
+        // 横向起点：贴能量带左侧。所有贴边标签统一走 pickEdgeRow 纵向错行，
+        // 不再「与左侧标记同行并排」——旧逻辑一旦判定该行被左侧标记占用，
+        // 同侧每个标签都会固定在同一 Y 且不再登记行位，于是全部挤在第一行横向叠字。
+        // reserved（左侧标记占用的行）作为额外避让传入，由 pickEdgeRow 统一分配。
+        let labelX2 = energyLeft + 1;
+        // 越界贴边标签同样不得侵入右侧价格轴
+        const rightLimit = Math.max(20, Number(width) - getRightAxisWidth() - 6);
+        if (labelX2 + totalW > rightLimit) {
+          labelX2 = Math.max(2, rightLimit - totalW);
+        }
+        const reserved = above ? opts.edgeRowsTop : opts.edgeRowsBottom;
+        const edgeY = pickEdgeRow(above,
+          above ? Math.max(11, preferY) : Math.min(height - 11, preferY),
+          reserved);
+        const arrow = above ? "↑" : "↓";
+        const arrowFont = `${isPortraitCompact() ? 11 : 12}px ui-sans-serif, system-ui, sans-serif`;
+        // 与视野内 GEX 标签统一：淡底衬 + 细描边文字，不再是两层厚色块
+        drawTagBg(ctx, labelX2 - 3, edgeY - 9, totalW, 18,
+          softenTagBg(opts.bg, 0.55), "rgba(255,255,255,0.06)");
+        ctx.textAlign = "right";
+        ctx.font = arrowFont;
+        drawOutlineText(ctx, arrow, labelX2 - 3, edgeY, opts.arrowColor || opts.color);
+        ctx.textAlign = "left";
+        let cursor = labelX2 + 2;
+        if (opts.title) {
+          ctx.font = titleFont;
+          drawOutlineText(ctx, opts.title, cursor, edgeY, opts.titleColor || opts.color);
+          cursor += titleW + titleGap;
+        }
+        ctx.font = priceFont;
+        drawOutlineText(ctx, fieldPriceText, cursor, edgeY, opts.priceColor || opts.color);
+        cursor += priceW;
+        if (amountText) {
+          ctx.font = valueFont;
+          drawOutlineText(ctx, amountText, cursor, edgeY, opts.valueColor || opts.color);
+        }
+        ctx.restore();
       };
 
       const drawGexWalls = (ctx, series, gexSnapshot, tick, width, height, opts = {}) => {
@@ -7201,102 +8172,21 @@
         drawGexEnergyBars(ctx, series, levels, width, height);
         const energyBand = getGexEnergyBand(ctx, width, levels);
         const energyLeft = energyBand.left;
-        // 左侧指标标记（多均/空均/峰值）占用的横向右边界，用于让同行的越界标签横向并排而不是换行
-        let leftMarkerRight = opts.leftMarkerRight || 0;
-        // 越界标签按价位原方向贴边：高于视野的贴上边界、低于视野的贴下边界；
-        // 同侧多个标签依次错开；若左侧指标标记已占用同一行，则改为横向并排（见 drawOffscreenTag）。
-        const pickEdgeY = (above, preferredY = null) => {
-          const base = above ? 11 : height - 11;
-          return pickEdgeRow(above, Number.isFinite(preferredY) ? preferredY : base);
-        };
-        // 墙价落在可视区外时，用贴边的“箭头 + 名称 + 价格 + 数值”标签指示它在上方还是下方。
-        const drawOffscreenTag = (y, level, amount, opts = {}, forcedY = null) => {
-          const above = y < 0;
-          // 高于视野→贴上边界，低于视野→贴下边界；不再统一挤到上方。
-          const preferY = forcedY != null ? Number(forcedY) : (above ? 11 : height - 11);
-          const fieldPriceText = typeof orderFlowPriceText === "function"
-            ? orderFlowPriceText(level, tick)
-            : String(Number(level));
-          const amountText = amount ? ` ${amount}` : "";
-          // 先量好文本宽度，标签横向贴到能量带内（不越界），再决定行位：
-          // 下方标签如与左侧指标标记同一行，则水平排在标记右侧，而不是被挤到更高一行，
-          // 保证上下两侧都尽量贴着 K 线图边角。
-          ctx.save();
-          ctx.textBaseline = "middle";
-          ctx.textAlign = "left";
-          const titleFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
-          const priceFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-          const valueFont = `${isPortraitCompact() ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-          ctx.font = titleFont;
-          const titleW = opts.title ? Math.ceil(ctx.measureText(opts.title).width) : 0;
-          ctx.font = priceFont;
-          const priceW = Math.ceil(ctx.measureText(fieldPriceText).width);
-          ctx.font = valueFont;
-          const amountW = Math.ceil(ctx.measureText(amountText).width);
-          const titleGap = opts.title ? 8 : 0;
-          const totalW = titleW + titleGap + priceW + amountW + 8;
-          // 横向起点：默认贴能量带左侧；同一行已被左侧标记占用时整体右移，和标记并排
-          let labelX2 = energyLeft + 1;
-          const preferYInt = Math.round(preferY);
-          let inlineWithMarker = false;
-          let rowUsed = false;
-          const reserved = above ? opts.edgeRowsTop : opts.edgeRowsBottom;
-          if (Array.isArray(reserved)) {
-            rowUsed = reserved.some((u) => Number.isFinite(u) && Math.abs(u - preferYInt) < 9);
-          }
-          // 同一行已被左侧标记占用时，与标记横向并排（不再下移一行），保持贴边
-          if (rowUsed) {
-            labelX2 = Math.max(labelX2, leftMarkerRight + 6);
-            inlineWithMarker = true;
-          }
-          if (labelX2 + totalW > width - 4) {
-            labelX2 = Math.max(2, width - 4 - totalW);
-          }
-          const edgeY = inlineWithMarker
-            ? preferYInt
-            : pickEdgeY(above, above ? Math.max(11, preferY) : Math.min(height - 11, preferY));
-          const arrow = above ? "↑" : "↓";
-          const arrowFont = `${isPortraitCompact() ? 11 : 12}px ui-sans-serif, system-ui, sans-serif`;
-          ctx.fillStyle = opts.bg || "rgba(16,20,28,0.86)";
-          ctx.fillRect(labelX2 - 3, edgeY - 9, totalW, 18);
-          ctx.textAlign = "right";
-          ctx.font = arrowFont;
-          ctx.fillStyle = opts.arrowColor || opts.color;
-          ctx.fillText(arrow, labelX2 - 3, edgeY);
-          ctx.textAlign = "left";
-          let cursor = labelX2 + 2;
-          if (opts.title) {
-            ctx.font = titleFont;
-            ctx.fillStyle = opts.titleColor || opts.color;
-            ctx.fillText(opts.title, cursor, edgeY);
-            cursor += titleW + titleGap;
-          }
-          ctx.font = priceFont;
-          ctx.fillStyle = opts.priceColor || opts.color;
-          ctx.fillText(fieldPriceText, cursor, edgeY);
-          cursor += priceW;
-          if (amountText) {
-            ctx.font = valueFont;
-            ctx.fillStyle = opts.valueColor || opts.color;
-            ctx.fillText(amountText, cursor, edgeY);
-          }
-          // 底衬暗角：与左侧指标标记贴边重叠时，略加一层描边以便区分层次
-          ctx.strokeStyle = "rgba(0,0,0,0.35)";
-          ctx.lineWidth = 1;
-          ctx.strokeRect(labelX2 - 3.5, edgeY - 9.5, totalW + 1, 19);
-          ctx.restore();
-        };
+        // 越界标签统一走顶层 drawEdgeTag，注入本帧能量带位置与左侧标记避让行位；
+        // 所有标签共用 pickEdgeRow 行位分配器，逐行错开，不会互相覆盖。
+        const tag = (y, level, amount, tagOpts = {}, forcedY = null) => drawEdgeTag(
+          ctx, tick, width, height, y, level, amount,
+          { energyLeft,
+            edgeRowsTop: opts.edgeRowsTop, edgeRowsBottom: opts.edgeRowsBottom, ...tagOpts },
+          forcedY);
         // 零Gamma：延后到 Call墙/Put墙 之后绘制，保证不被墙体标签覆盖。
         const zeroGammaY = Number.isFinite(zeroGamma) ? Number(series.priceToCoordinate(zeroGamma)) : NaN;
-        const zeroGammaPriceText = Number.isFinite(zeroGamma) && typeof orderFlowPriceText === "function"
-          ? orderFlowPriceText(zeroGamma, tick)
-          : (Number.isFinite(zeroGamma) ? String(Number(zeroGamma)) : "");
         // 注意：Call墙 / Put墙 / 零Gamma 的越界标签与视野下方一样，都紧贴各自方向的边缘；
-        // 若左侧指标标记已占用该行，drawOffscreenTag 会把标签横向排到标记右侧并排，而不是换到下一行。
+        // 若左侧指标标记已占用该行，drawEdgeTag 会把标签横向排到标记右侧并排，而不是换到下一行。
         if (Number.isFinite(callWall)) {
           const wallY = Number(series.priceToCoordinate(callWall));
           if (wallY < 0 || wallY > height) {
-            drawOffscreenTag(wallY, callWall, fmt(spotGamma.call), {
+            tag(wallY, callWall, fmt(spotGamma.call), {
               color: "rgba(255,92,110,0.98)",
               title: "Call墙",
               titleColor: "rgba(255,92,110,0.98)",
@@ -7311,18 +8201,15 @@
               width: 2,
               glow: "rgba(255,60,90,0.45)",
               label: "Call墙",
-              bg: "rgba(56,14,22,0.90)",
+              labelSuffix: fmt(spotGamma.call),
               textColor: "rgba(255,214,220,0.98)",
-              leftNote: `Call墙 ${fmt(spotGamma.call)}`,
-              noteBg: "rgba(70,16,26,0.82)",
-              noteColor: "rgba(255,196,204,0.98)",
             });
           }
         }
         if (Number.isFinite(putWall)) {
           const wallY = Number(series.priceToCoordinate(putWall));
           if (wallY < 0 || wallY > height) {
-            drawOffscreenTag(wallY, putWall, fmt(spotGamma.put), {
+            tag(wallY, putWall, fmt(spotGamma.put), {
               color: "rgba(38,214,150,0.98)",
               title: "Put墙",
               titleColor: "rgba(38,214,150,0.98)",
@@ -7337,11 +8224,8 @@
               width: 2,
               glow: "rgba(30,200,140,0.42)",
               label: "Put墙",
-              bg: "rgba(10,48,36,0.90)",
+              labelSuffix: fmt(spotGamma.put),
               textColor: "rgba(206,255,238,0.98)",
-              leftNote: `Put墙 ${fmt(spotGamma.put)}`,
-              noteBg: "rgba(10,56,42,0.82)",
-              noteColor: "rgba(178,255,226,0.98)",
             });
           }
         }
@@ -7351,7 +8235,7 @@
             // 最大痛点越界：按原方向贴边；与同侧墙标签重叠时由 pickEdgeY 自动错开一行
             const painAbove = painY < 0;
             const painPreferred = painAbove ? 11 : height - 11;
-            drawOffscreenTag(painY, maxPain, "", {
+            tag(painY, maxPain, "", {
               color: "rgba(214,170,255,0.98)",
               title: "最大痛点",
               titleColor: "rgba(230,206,255,0.98)",
@@ -7360,9 +8244,6 @@
               bg: "rgba(40,22,58,0.90)",
             }, painPreferred);
           } else {
-            const painPriceText = typeof orderFlowPriceText === "function"
-              ? orderFlowPriceText(maxPain, tick)
-              : String(Number(maxPain));
             drawGexLevelLine(ctx, series, maxPain, tick, width, height, {
               lineLeft: energyLeft,
               drawLine: true,
@@ -7371,11 +8252,7 @@
               dash: [4, 4],
               width: 1,
               label: "最大痛点",
-              bg: "rgba(40,22,58,0.88)",
               textColor: "rgba(240,230,255,0.98)",
-              leftNote: `最大痛点 ${painPriceText}`,
-              noteBg: "rgba(46,26,66,0.82)",
-              noteColor: "rgba(224,206,255,0.98)",
             });
           }
         }
@@ -7383,7 +8260,7 @@
           const zeroInView = zeroGammaY >= 0 && zeroGammaY <= height;
           if (!zeroInView) {
             // 零Gamma 越界时按原方向贴边；同一侧已有墙/最大痛点标签时由 pickEdgeY 自动错开一行。
-            drawOffscreenTag(zeroGammaY, zeroGamma, "", {
+            tag(zeroGammaY, zeroGamma, "", {
               color: "rgba(220,220,220,0.95)",
               title: zeroWeak ? "零Gamma(弱)" : "零Gamma",
               titleColor: "rgba(232,232,232,0.98)",
@@ -7392,9 +8269,8 @@
               bg: "rgba(30,30,34,0.90)",
             });
           } else {
-            // 可见区内：与墙标签纵向挤在一起时，把零Gamma 的标签/说明上下错开，避免被覆盖。
+            // 可见区内：与墙标签纵向挤在一起时，把零Gamma 标签上下错开，避免被覆盖。
             let zeroLabelY = zeroGammaY;
-            let zeroNoteY = zeroGammaY;
             const near = (a, b) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < 18;
             const callWallY = Number(series.priceToCoordinate(callWall));
             const putWallY = Number(series.priceToCoordinate(putWall));
@@ -7402,9 +8278,7 @@
             const hitPut = near(zeroGammaY, putWallY);
             if (hitCall || hitPut) {
               const otherY = hitCall ? callWallY : putWallY;
-              const offset = zeroGammaY <= otherY ? -16 : 16;
-              zeroLabelY = zeroGammaY + offset;
-              zeroNoteY = zeroGammaY + offset;
+              zeroLabelY = zeroGammaY + (zeroGammaY <= otherY ? -16 : 16);
             }
             drawGexLevelLine(ctx, series, zeroGamma, tick, width, height, {
               lineLeft: 0,
@@ -7415,25 +8289,56 @@
               width: 1,
               label: zeroWeak ? "零Gamma(弱)" : "零Gamma",
               labelY: zeroLabelY,
-              bg: "rgba(30,30,34,0.86)",
               textColor: "rgba(238,238,238,0.98)",
-              leftNote: `${zeroWeak ? "零Gamma(弱)" : "零Gamma"} ${zeroGammaPriceText}`,
-              noteLeft: energyLeft,
-              noteY: zeroNoteY,
-              noteBg: "rgba(30,30,34,0.78)",
-              noteColor: "rgba(236,236,236,0.98)",
             });
           }
         }
-        return Math.max(0, width - getRightPriceScaleMinWidth() - 4);
+        return Math.max(0, width - getRightAxisWidth() - 4);
       };
 
       // 横向 Gamma 能量条：以现价为纵向锚点，价格越高越靠上，按净 Gamma（call 侧为正、put 侧为负）
       // 向右画红条、向左画绿条，形成参考图里那种贴着右侧的“能量带”。
       const getGexEnergyBand = (ctx, width, levels) => {
         const bandWidth = Math.max(96, Math.min(isPortraitCompact() ? 116 : 168, Math.floor(Number(width) * 0.22)));
-        const anchor = Math.max(bandWidth, Number(width) - getRightPriceScaleMinWidth() - 6);
+        const anchor = Math.max(bandWidth, Number(width) - getRightAxisWidth() - 6);
         return { left: Math.max(0, anchor - bandWidth), right: anchor, axisX: Math.max(1, anchor - bandWidth + 12) };
+      };
+
+      // LLM 给出的支撑/阻力落在可视区外时，与 Call墙/Put墙 一样做贴边指引。
+      // 复用 drawEdgeTag 与同一帧的行位分配器，故与墙标签、左侧均价标记自动避让；
+      // 视野内的价位由 candleSeries 的 priceLine 负责，这里只处理越界部分。
+      // 按约定只显示「箭头 + 价格」，用红/绿颜色区分阻力/支撑，不写「阻力」「支撑」文字。
+      // opts.result 指定该图自己的分析结论：主图默认 __lastRegimeAnalysis，
+      // 右图传 __compareLastRegimeAnalysis（按右图周期独立判读），互不串用。
+      const drawKeyLevelEdgeTags = (ctx, series, tick, width, height, opts = {}) => {
+        const r = opts.result || __lastRegimeAnalysis;
+        if (!r || !r.ok || !series || typeof series.priceToCoordinate !== "function") return;
+        const common = {
+          energyLeft: getGexEnergyBand(ctx, width, null).left,
+          edgeRowsTop: opts.edgeRowsTop,
+          edgeRowsBottom: opts.edgeRowsBottom,
+        };
+        const emit = (arr, colors) => {
+          for (const p of (Array.isArray(arr) ? arr : [])) {
+            const v = Number(p);
+            if (!Number.isFinite(v)) continue;
+            const y = Number(series.priceToCoordinate(v));
+            if (!Number.isFinite(y) || (y >= 0 && y <= height)) continue;
+            drawEdgeTag(ctx, tick, width, height, y, v, "", { ...common, ...colors });
+          }
+        };
+        emit(r.resistances, {
+          color: "rgba(255,92,110,0.98)",
+          arrowColor: "rgba(255,92,110,0.98)",
+          priceColor: "rgba(255,214,220,0.98)",
+          bg: "rgba(56,14,22,0.90)",
+        });
+        emit(r.supports, {
+          color: "rgba(38,214,150,0.98)",
+          arrowColor: "rgba(38,214,150,0.98)",
+          priceColor: "rgba(206,255,238,0.98)",
+          bg: "rgba(10,48,36,0.90)",
+        });
       };
 
       const drawGexEnergyBars = (ctx, series, levels, width, height) => {
@@ -7676,6 +8581,7 @@
         const h = Math.max(10, Math.floor(priceEl.clientHeight || 300));
         // 重置本帧的越界标签行位占用（左侧标记与右侧 GEX 标签共用一份分配器）
         resetEdgeRows();
+        resetRightLabelRows();
         ctx.clearRect(0, 0, w, h);
         // 持仓分布：与右图一致——底层 K 线 ΔOI 累积存量，上层细亮条用 tick 新开仓净额
         try { drawPositionProfile(ctx, candleSeries, priceBars, lastTick, w, h, __posTickStoreOpen.bins, __mainPosCache, "oi", lastInterval); } catch {}
@@ -7689,11 +8595,18 @@
           drawGexWalls(ctx, candleSeries, priceGexSnapshot, lastTick, w, h, {
             edgeRowsTop: drawPositionProfile.offscreenTop,
             edgeRowsBottom: drawPositionProfile.offscreenBottom,
-            leftMarkerRight: drawPositionProfile.offscreenMarkerRight || 0,
+          });
+        } catch {}
+        // 支撑/阻力价格由 LWC priceLine 的轴标签显示在价格栏，overlay 不再重复绘制
+        // LLM 支撑/阻力越界指引：与 GEX 墙同帧绘制、共用行位分配器，自动避让
+        try {
+          drawKeyLevelEdgeTags(ctx, candleSeries, lastTick, w, h, {
+            edgeRowsTop: drawPositionProfile.offscreenTop,
+            edgeRowsBottom: drawPositionProfile.offscreenBottom,
           });
         } catch {}
         // 总持仓变化柱：单独绘制在图底条带，零轴居中，不侵占 K 线区域
-        try { drawOiChangeBars(ctx, priceChart, priceBars, w, h, getRightPriceScaleMinWidth()); } catch {}
+        try { drawOiChangeBars(ctx, priceChart, priceBars, w, h, getRightAxisWidth()); } catch {}
         // 持仓均价线剧烈波动段的含义标注
         if (showPosAvgOnPricePane(lastInterval) && __posAvgAnnotations.length) {
           try { drawPosAvgAnnotations(ctx, priceChart, pricePosAvgLongSeries, __posAvgAnnotations, w, h); } catch {}
@@ -7812,7 +8725,7 @@
             renderRegimeAnalysis(el, __regimeAnalysisCache.result, computePosAvgRegime(pts, bars));
           } else if (el.innerHTML.indexOf("pr-title") < 0) {
             el.className = "posavg-regime is-loading tone-neutral";
-            el.innerHTML = `<span class="pr-title">分析中…</span><br><span class="pr-sub">正在结合持仓分布与期权 GEX 判读</span>`;
+            el.innerHTML = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">分析中…</span></div><div class="pr-sub">正在结合持仓分布与期权 GEX 判读</div>`;
             el.style.display = "block";
           }
           return;
@@ -7827,37 +8740,65 @@
       let __regimeAnalysisCache = null;   // { key, result }
       let __regimeAnalysisSeq = 0;        // 防止旧请求覆盖新请求
       let __regimeLlmActive = false;      // 点击 GX 按钮后启用 LLM 判读，关闭则回到规则判读
-      let __lastRegimeAnalysis = null;    // 最近一次分析结果（含结构化关键位），驱动图表标注
+      let __lastRegimeAnalysis = null;    // 主图最近一次分析结果（含结构化关键位），驱动主图标注
+      let __compareLastRegimeAnalysis = null; // 右图按自身周期独立分析的结果，只驱动右图标注
       let __keyLevelPriceLines = [];      // 主图关键位 priceLine 句柄，重绘前先清理
+      let __compareKeyLevelPriceLines = []; // 右图（双图）关键位 priceLine 句柄
       let __autoAnalysisKey = "";         // 自动分析去重：同一 合约|周期|最新K线|交易时段 只自动跑一次
       let __autoAnalysisSeq = 0;          // 自动分析请求序号，切合约/周期时递增使其失效
       let __autoRegimeReanalysisTimer = 0; // 新K线触发重新解读的去抖定时器
+      let __autoGexIdleHandle = 0;         // 首屏空闲后自动分析的调度句柄（去抖）
+      let __autoGexIdleCanceler = null;    // 切合约/周期时取消未执行的空闲调度
+      let __compareRegimeAnalysisCache = null; // 右图 { key, result }，与主图缓存互不干扰
+      let __compareAutoAnalysisKey = "";   // 右图自动分析去重 key
+      let __compareAutoAnalysisSeq = 0;    // 右图请求序号，切右图周期/合约时使旧结果失效
+      let __compareRegimeReanalysisTimer = 0;
+      let __compareGexIdleHandle = 0;
+      let __compareGexIdleCanceler = null;
+      // 取当前右图可用的独立分析结论：必须与右图当前合约、周期一致，
+      // 避免切换右图周期/合约、新分析尚未返回时短暂沿用上一份价位。
+      const compareRegimeResult = (r) => {
+        const x = r || __compareLastRegimeAnalysis;
+        if (!x || !x.ok) return null;
+        const sym = String(x.symbol || "").trim().toUpperCase();
+        const itv = String(x.interval || "").trim().toLowerCase();
+        const curSym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim().toUpperCase();
+        const curItv = String(compareLastInterval || "").trim().toLowerCase();
+        return (sym && sym === curSym && itv && itv === curItv) ? x : null;
+      };
       // 最新一根 K 线时间（秒）：作为「新出 K 线」的判据，也传给后端纳入缓存 key。
-      const currentLastBarTime = () => {
+      // 不传 bars 时取主图，右图传入 comparePriceBars 即得右图判据。
+      const currentLastBarTime = (barsArg) => {
         try {
-          const b = Array.isArray(priceBars) && priceBars.length ? priceBars[priceBars.length - 1] : null;
+          const list = Array.isArray(barsArg) ? barsArg : (Array.isArray(priceBars) ? priceBars : []);
+          const b = list.length ? list[list.length - 1] : null;
           const t = Number(b && b.time);
           return Number.isFinite(t) ? Math.floor(t) : 0;
         } catch { return 0; }
       };
-      const _regimePayloadKey = () => {
+      const _regimePayloadKey = (barsArg, intervalArg, symArg) => {
         // 自动分析严格由「合约 / 周期 / 最新K线 / 交易时段」驱动。
         // 刻意不放 GEX 报价时间与隐波快照：那些快照盘中会频繁更新，
         // 若纳入去重 key 会绕过按周期缓存、反复调用模型。
-        const sym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+        const sym = String(symArg || lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
         let sess = "";
         try { sess = resolveHistorySessionKey(sym, Date.now() / 1000, false) || ""; } catch {}
-        return [sym, String(lastInterval).trim().toLowerCase(), String(currentLastBarTime()), sess].join("|");
+        return [sym, String(intervalArg || lastInterval).trim().toLowerCase(),
+                String(currentLastBarTime(barsArg)), sess].join("|");
       };
 
-      // 组装给后端的持仓分布摘要：均价线最新值 + 价格相对位置 + 近几根价仓变化
-      const buildRegimeAnalysisPayload = () => {
-        const pts = positionAvgSeriesFor(priceBars, lastInterval);
+      // 组装给后端的持仓分布摘要：均价线最新值 + 价格相对位置 + 近几根价仓变化。
+      // 参数化 bars/interval/symbol：主图不传用默认，双图右图传自己的 comparePriceBars/compareLastInterval，
+      // 这样右图的关键位是按右图周期独立判读出来的，而不是复用主图周期的结论。
+      const buildRegimeAnalysisPayload = (barsArg, intervalArg, symArg) => {
+        const srcBars = Array.isArray(barsArg) ? barsArg : (Array.isArray(priceBars) ? priceBars : []);
+        const srcInterval = String(intervalArg || lastInterval || "1h");
+        const pts = positionAvgSeriesFor(srcBars, srcInterval, symArg || undefined);
         const lastOf = (arr) => (Array.isArray(arr) && arr.length ? arr[arr.length - 1] : null);
         const lp = lastOf(pts && pts.long);
         const sp = lastOf(pts && pts.short);
         const pp = lastOf(pts && pts.peak);
-        const lastBar = Array.isArray(priceBars) && priceBars.length ? priceBars[priceBars.length - 1] : null;
+        const lastBar = srcBars.length ? srcBars[srcBars.length - 1] : null;
         const price = Number(lastBar && lastBar.close);
         const longAvg = Number(lp && lp.value);
         const shortAvg = Number(sp && sp.value);
@@ -7877,10 +8818,10 @@
 
         // 近几根 K 线的价仓关系
         const bars = [];
-        const n = priceBars.length;
+        const n = srcBars.length;
         for (let i = Math.max(1, n - 6); i < n; i += 1) {
-          const cur = priceBars[i];
-          const prev = priceBars[i - 1];
+          const cur = srcBars[i];
+          const prev = srcBars[i - 1];
           const close = Number(cur && cur.close);
           const prevClose = Number(prev && prev.close);
           const oi = Number(cur && cur.openInterest);
@@ -7906,7 +8847,7 @@
         // 与画面同一口径（tick 精确开平仓优先，回退 ΔOI 差分），供模型识别空头回补、多头离场等信号。
         const oiChange = [];
         try {
-          const hist = buildOiChangeHistogram(priceBars) || [];
+          const hist = buildOiChangeHistogram(srcBars) || [];
           for (const h of hist.slice(-6)) {
             if (!h || !Number.isFinite(h.time)) continue;
             let date = "--";
@@ -7978,10 +8919,10 @@
         const title = r ? r.title : (fallbackRegime ? fallbackRegime.title : "分析暂不可用");
         const sub = r ? r.sub : (fallbackRegime ? fallbackRegime.sub : "");
         el.className = `posavg-regime tone-${tone}`;
-        let html = `<span class="pr-title">${escapeHtml(title)}</span>`;
-        if (sub) html += `<br><span class="pr-sub">${escapeHtml(sub)}</span>`;
+        let html = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">${escapeHtml(title)}</span></div>`;
+        if (sub) html += `<div class="pr-sub">${escapeHtml(sub)}</div>`;
         if (r && r.detail) html += `<div class="pr-detail">${escapeHtml(r.detail)}</div>`;
-        if (r && r.keyLevels) html += `<div class="pr-levels">关键位：${escapeHtml(r.keyLevels)}</div>`;
+        if (r && r.keyLevels) html += `<div class="pr-levels"><span class="pr-levels-label">关键位</span>${escapeHtml(r.keyLevels)}</div>`;
         if (r) {
           const itv = String(r.interval || lastInterval || "").trim().toUpperCase();
           const meta = [];
@@ -7996,49 +8937,69 @@
         el.style.display = "block";
       };
 
-      // 把分析结果里的结构化关键位画到主图：阻力=红虚线，支撑=绿虚线，带轴线标签。
-      // 与 gamma flip 的 CP0/G0 线并存，互不影响。
-      const syncKeyLevelPriceLines = (result) => {
-        // 清理旧线
+      // 把分析结果里的结构化关键位画到主图与右图：阻力=红虚线，支撑=绿虚线，仅用颜色区分。
+      // 双图是同一合约、不同周期，价格轴同尺度；两图各自按自己的周期独立判读关键位，
+      // 主图用 __lastRegimeAnalysis，右图用 __compareLastRegimeAnalysis，不共用一份结论。
+      // 轴标签只显示价格数值，不写「阻力/支撑」文字；与 gamma flip 的 CP0/G0 线并存，互不影响。
+      // 轴标签背景用 axisLabelColor 单独指定为暗色半透明，避免默认继承 color 的亮红/亮绿实色块
+      // 大面积盖住刻度与现价标签；文字色用淡红/淡绿保证可读，虚线本身颜色不变。
+      const clearKeyLevelPriceLines = (series, handles) => {
         try {
-          if (candleSeries && typeof candleSeries.removePriceLine === "function") {
-            for (const ln of __keyLevelPriceLines) {
-              try { candleSeries.removePriceLine(ln); } catch {}
-            }
+          if (series && typeof series.removePriceLine === "function") {
+            for (const ln of handles) { try { series.removePriceLine(ln); } catch {} }
           }
         } catch {}
-        __keyLevelPriceLines = [];
-        const r = result || __lastRegimeAnalysis;
-        if (!r || !r.ok || !candleSeries || typeof candleSeries.createPriceLine !== "function") return;
+      };
+      const createKeyLevelPriceLines = (series, r) => {
+        if (!r || !r.ok || !series || typeof series.createPriceLine !== "function") return [];
         const Ls = LightweightCharts.LineStyle;
         const pushes = [];
         try {
           for (const p of (Array.isArray(r.resistances) ? r.resistances : [])) {
             const v = Number(p);
             if (!Number.isFinite(v)) continue;
-            pushes.push(candleSeries.createPriceLine({
+            pushes.push(series.createPriceLine({
               price: v,
               color: "rgba(255,92,110,0.85)",
               lineWidth: 1,
               lineStyle: Ls.Dashed,
               axisLabelVisible: true,
-              title: "阻力",
+              axisLabelColor: "rgba(52,18,26,0.40)",
+              axisLabelTextColor: "rgba(255,196,204,0.96)",
             }));
           }
           for (const p of (Array.isArray(r.supports) ? r.supports : [])) {
             const v = Number(p);
             if (!Number.isFinite(v)) continue;
-            pushes.push(candleSeries.createPriceLine({
+            pushes.push(series.createPriceLine({
               price: v,
               color: "rgba(38,214,150,0.85)",
               lineWidth: 1,
               lineStyle: Ls.Dashed,
               axisLabelVisible: true,
-              title: "支撑",
+              axisLabelColor: "rgba(10,40,30,0.40)",
+              axisLabelTextColor: "rgba(184,255,226,0.96)",
             }));
           }
         } catch {}
-        __keyLevelPriceLines = pushes;
+        return pushes;
+      };
+      // 右图单独同步：只认右图自己的结论，避免主图分析完成时把主图价位画到右图。
+      const syncCompareKeyLevelPriceLines = (result) => {
+        clearKeyLevelPriceLines(compareSeries, __compareKeyLevelPriceLines);
+        __compareKeyLevelPriceLines = [];
+        const r = compareRegimeResult(result);
+        __compareKeyLevelPriceLines = createKeyLevelPriceLines(compareSeries, r);
+        try { scheduleCompareVpDraw(); } catch {}
+      };
+      const syncKeyLevelPriceLines = (result) => {
+        clearKeyLevelPriceLines(candleSeries, __keyLevelPriceLines);
+        __keyLevelPriceLines = [];
+        const r = result || __lastRegimeAnalysis;
+        __keyLevelPriceLines = createKeyLevelPriceLines(candleSeries, r);
+        // 主图重建时顺带按右图自己的结论重画右图关键位（旧 series 已销毁）
+        syncCompareKeyLevelPriceLines();
+        try { schedulePriceVpDraw(); } catch {}
       };
 
       // 请求后端 LLM 分析；force=true 跳过缓存
@@ -8125,6 +9086,32 @@
         }
       };
 
+      // 进入图表的自动分析延后到首屏空闲后再触发：数据就绪回调、buildCharts 都在
+      // 首屏关键路径上，立刻发分析请求会与 K线/GEX/指标请求抢占资源、拖慢图表加载。
+      // 用 requestIdleCallback（带 timeout 兜底）等主线程空闲，不支持时退回延时。
+      const cancelAutoGexAnalysisIdle = () => {
+        if (__autoGexIdleCanceler) { try { __autoGexIdleCanceler(); } catch {} }
+        __autoGexIdleCanceler = null;
+        __autoGexIdleHandle = 0;
+      };
+      const scheduleAutoGexAnalysisIdle = () => {
+        if (__autoGexIdleHandle) return;   // 去抖：只调度一次，重复就绪回调不叠加
+        const fire = () => {
+          __autoGexIdleHandle = 0;
+          __autoGexIdleCanceler = null;
+          try { runAutoGexAnalysis(); } catch {}
+        };
+        if (typeof window.requestIdleCallback === "function") {
+          const id = window.requestIdleCallback(fire, { timeout: 3000 });
+          __autoGexIdleHandle = id;
+          __autoGexIdleCanceler = () => window.cancelIdleCallback(id);
+        } else {
+          const id = setTimeout(fire, 1500);
+          __autoGexIdleHandle = id;
+          __autoGexIdleCanceler = () => clearTimeout(id);
+        }
+      };
+
       // 新出 K 线时重新解读：去抖 + 交易时段守卫 + 实时/页面可见守卫。
       // 复位 __autoAnalysisKey 让 runAutoGexAnalysis 用新的 lastBarTime 生成新 key，
       // 后端 cache_key 也含 lastBarTime，因此会真正重新调用模型而不是命中旧缓存。
@@ -8138,6 +9125,86 @@
           if (!isTradingTimeNow(String(lastResolvedSymbol || lastRequestedSymbol || ""))) return;
           try { __autoAnalysisKey = ""; } catch {}
           try { runAutoGexAnalysis(); } catch {}
+        }, 1500);
+      };
+
+      // ===== 双图右图：按自身周期独立做一次 GX 判读 =====
+      // 与主图完全分开：右图 bars/周期/合约各自成 key，结果只画到右图 series 与右图贴边指引。
+      // 后端落盘缓存已按 interval 分档 TTL，同一「合约+周期+最新K线」只会真正调用一次模型。
+      const runCompareAutoGexAnalysis = async () => {
+        if (!__splitViewOn) return;
+        const sym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim();
+        const itv = String(compareLastInterval || "1h").trim().toLowerCase() || "1h";
+        const bars = Array.isArray(comparePriceBars) ? comparePriceBars : [];
+        if (!sym || bars.length < 2) return;
+        // 非交易时间：首次进入仍给一次初始解读，之后只在交易时段内随新 K 线重跑
+        if (!isTradingTimeNow(sym) && __compareAutoAnalysisKey) return;
+        const payload = buildRegimeAnalysisPayload(bars, itv, sym);
+        if (!payload) return;
+        const key = _regimePayloadKey(bars, itv, sym);
+        if (key === __compareAutoAnalysisKey) return;
+        __compareAutoAnalysisKey = key;
+        const mySeq = ++__compareAutoAnalysisSeq;
+        if (__compareRegimeAnalysisCache && __compareRegimeAnalysisCache.key === key) {
+          __compareLastRegimeAnalysis = __compareRegimeAnalysisCache.result;
+          syncCompareKeyLevelPriceLines(__compareLastRegimeAnalysis);
+          return;
+        }
+        try {
+          const r = await jpost("/api/gex_regime_analysis", 120000, {
+            symbol: sym,
+            exchange: String(lastExchange || "AUTO"),
+            contract_mode: String(lastContractMode || "main"),
+            interval: itv,
+            force: false,
+            lastBarTime: currentLastBarTime(bars),
+            ...payload,
+          });
+          if (mySeq !== __compareAutoAnalysisSeq || !__splitViewOn) return;  // 已切右图周期/合约
+          if (r && r.ok) {
+            __compareRegimeAnalysisCache = { key, result: r };
+            __compareLastRegimeAnalysis = r;
+            syncCompareKeyLevelPriceLines(r);
+          }
+        } catch {
+          // 静默：保留上一次右图画线与去重状态，不干扰主图分析
+        }
+      };
+
+      const cancelCompareAutoGexAnalysisIdle = () => {
+        if (__compareGexIdleCanceler) { try { __compareGexIdleCanceler(); } catch {} }
+        __compareGexIdleCanceler = null;
+        __compareGexIdleHandle = 0;
+      };
+      // 与主图同样延后到首屏空闲，避免与右图 K线/GEX/指标请求抢占资源
+      const scheduleCompareAutoAnalysisIdle = () => {
+        if (__compareGexIdleHandle) return;
+        const fire = () => {
+          __compareGexIdleHandle = 0;
+          __compareGexIdleCanceler = null;
+          try { runCompareAutoGexAnalysis(); } catch {}
+        };
+        if (typeof window.requestIdleCallback === "function") {
+          const id = window.requestIdleCallback(fire, { timeout: 3000 });
+          __compareGexIdleHandle = id;
+          __compareGexIdleCanceler = () => window.cancelIdleCallback(id);
+        } else {
+          const id = setTimeout(fire, 1500);
+          __compareGexIdleHandle = id;
+          __compareGexIdleCanceler = () => clearTimeout(id);
+        }
+      };
+      // 右图新出 K 线时重新解读：去抖 + 交易时段/实时/页面可见守卫
+      const scheduleCompareRegimeReanalysis = () => {
+        try { if (__compareRegimeReanalysisTimer) clearTimeout(__compareRegimeReanalysisTimer); } catch {}
+        __compareRegimeReanalysisTimer = setTimeout(() => {
+          __compareRegimeReanalysisTimer = 0;
+          if (document.hidden || !__splitViewOn) return;
+          const liveOn = !!document.getElementById("live")?.checked;
+          if (!liveOn) return;
+          if (!isTradingTimeNow(String(compareLastResolvedSymbol || compareLastRequestedSymbol || ""))) return;
+          __compareAutoAnalysisKey = "";
+          try { runCompareAutoGexAnalysis(); } catch {}
         }, 1500);
       };
 
@@ -8944,7 +10011,6 @@
         // 最近一次绘制中，视野外指标标记占用的贴边行位置（供 GEX 越界标签避让）
         drawPositionProfile.offscreenTop = [];
         drawPositionProfile.offscreenBottom = [];
-        drawPositionProfile.offscreenMarkerRight = 0;
         if (!SHOW_POSITION_PROFILE) return;
         const viewMode = positionProfileModeForInterval(interval);
         let prof = buildPositionProfile(bars, tickProfile, height, mode, { viewMode });
@@ -8964,8 +10030,6 @@
         const showCostBands = Number.isFinite(avgSpread) && avgSpread > prof.step * 1.5;
         const left = 4;
         const right = left + bandW; // 条的右边界（向左延伸）
-        // 左侧贴边标记（视野外均价/峰值）占用到的最右位置，供右侧 GEX 越界标签同行并排
-        let markerRightAcc = right;
         ctx.save();
         // 左侧背景衬底（更淡，避免压暗 K 线）
         ctx.fillStyle = "rgba(12,16,24,0.18)";
@@ -9127,10 +10191,9 @@
             ctx.textBaseline = "middle";
             ctx.textAlign = "right";
             const tw = Math.ceil(ctx.measureText(text).width);
-            ctx.fillStyle = "rgba(16,20,28,0.82)";
-            ctx.fillRect(right - tw - 6, py - 8, tw + 6, 16);
-            ctx.fillStyle = color;
-            ctx.fillText(text, right - 2, py);
+            drawTagBg(ctx, right - tw - 6, py - 8, tw + 6, 16,
+              "rgba(14,20,30,0.5)", "rgba(255,255,255,0.05)");
+            drawOutlineText(ctx, text, right - 2, py, color);
             ctx.restore();
           }
         };
@@ -9172,17 +10235,12 @@
             ctx.font = priceFont;
             ctx.fillText(priceText, cursor, edgeY);
             ctx.restore();
-            // 记录左侧标记最靠右的位置，供同行 GEX 标签并排
-            markerRightAcc = Math.max(markerRightAcc, labelX + totalW);
           });
         };
-        // 多/空成本均价与峰值价：视野外时贴边横向排布，并登记占用行
-        // markerRightAcc 会记录左侧标记占用的最右横向位置，供 GEX 层同行并排绘制
+        // 多/空成本均价与峰值价：视野外时贴边横向排布，并登记占用行（供 GEX 越界标签避让）
         drawPositionAvgLines(ctx, series, prof, left, right, height, true, offTopY, offBottomY);
         drawPositionProfile.offscreenTop = offTopY.slice();
         drawPositionProfile.offscreenBottom = offBottomY.slice();
-        // 左侧贴边标记占用的横向右边界，供 GEX 层同行并排绘制
-        drawPositionProfile.offscreenMarkerRight = markerRightAcc;
         ctx.restore();
       };
 
@@ -9275,7 +10333,7 @@
         if (!ctx || !chart || !refSeries || !Array.isArray(annotations) || !annotations.length) return;
         const ts = chart.timeScale && chart.timeScale();
         if (!ts || typeof ts.timeToCoordinate !== "function") return;
-        const clipRight = Math.max(1, width - getRightPriceScaleMinWidth());
+        const clipRight = Math.max(1, width - getRightAxisWidth());
         const placed = [];
         ctx.save();
         // 直接画彩色箭头：↑ 净增仓、↓ 净减仓；绿=多均线，红=空均线。
@@ -9355,13 +10413,23 @@
         if (!priceEl) return;
         const w = Math.max(10, Math.floor(priceEl.clientWidth || 960));
         const h = Math.max(10, Math.floor(priceEl.clientHeight || 300));
+        resetEdgeRows();
+        resetRightLabelRows();
         ctx.clearRect(0, 0, w, h);
         // 持仓分布：底层 K 线 ΔOI 累积存量，上层细亮条用 tick 新开仓净额（ΔOI 开仓口径）
         drawPositionProfile(ctx, compareSeries, comparePriceBars, compareLastTick, w, h, __posTickStoreOpen.bins, __comparePosCache, "oi", getCompareInterval());
         // 成交量分布（VAH/VAL/POC）指标已移除，仅保留 GEX 墙
         drawGexWalls(ctx, compareSeries, compareGexSnapshot, compareLastTick, w, h);
+        // LLM 支撑/阻力越界指引：用右图按自身周期独立判读的结论，坐标按右图 series/tick 换算
+        try {
+          drawKeyLevelEdgeTags(ctx, compareSeries, compareLastTick, w, h, {
+            result: compareRegimeResult(),
+            edgeRowsTop: drawPositionProfile.offscreenTop,
+            edgeRowsBottom: drawPositionProfile.offscreenBottom,
+          });
+        } catch {}
         // 总持仓变化柱：与左图一致，绘制在图底条带，零轴居中，不侵占 K 线区域
-        try { drawOiChangeBars(ctx, compareChart, comparePriceBars, w, h, getRightPriceScaleMinWidth()); } catch {}
+        try { drawOiChangeBars(ctx, compareChart, comparePriceBars, w, h, getRightAxisWidth()); } catch {}
       };
       const scheduleCompareVpDraw = () => {
         if (__compareVpRaf) return;
@@ -9737,6 +10805,8 @@
             comparePriceBars.push({ time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue });
             if (comparePriceBars.length > 6000) comparePriceBars = comparePriceBars.slice(-6000);
             scheduleCompareSubchartNewBarRefresh();
+            // 右图新 K 线：按右图周期重新解读（内部有交易时段守卫与去抖）
+            try { scheduleCompareRegimeReanalysis(); } catch {}
           }
           const state = refreshCompareOrderFlow();
           const styled = state && state.settings.candOn
@@ -9789,33 +10859,40 @@
         const ivPriceFormat = { type: "price", precision: 1, minMove: 0.1 };
 
         compareChart = LightweightCharts.createChart(priceDiv, {
-          layout: { background: { color: "#131722" }, textColor: "#9aa0aa" },
-          grid: { vertLines: { color: "#1f2430" }, horzLines: { color: "#252a35" } },
-          rightPriceScale: { autoScale: false, borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_SCALE_MARGINS_WITH_OI },
+          layout: { background: { color: "#0a1018" }, textColor: "#98a4b6", fontSize: 11 },
+          grid: { vertLines: { color: "#131c28" }, horzLines: { color: "#182231" } },
+          rightPriceScale: { autoScale: false, borderColor: "rgba(120,140,175,0.18)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_SCALE_MARGINS_WITH_OI },
           ...makeChartTimeOptions(compareLastInterval),
           crosshair: {
             mode: LightweightCharts.CrosshairMode.Normal,
-            vertLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
-            horzLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
+            vertLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn,
+              color: "rgba(150,172,210,0.42)", style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: "#25344a" },
+            horzLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn,
+              color: "rgba(150,172,210,0.42)", style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: "#25344a" },
           },
         });
         installUserPriceScaleDetector(compareChart, () => {
           __compareUserPriceScaled = true;
+          // 价格轴缩放后刷新右图的越界贴边指引（墙体/关键位共用）
+          scheduleCompareVpDraw();
         });
         compareSeries = compareChart.addCandlestickSeries({
           // TradingView 风格：绿涨红跌
-          upColor: "#26a69a",
-          downColor: "#ef5350",
-          borderUpColor: "#26a69a",
-          borderDownColor: "#ef5350",
-          wickUpColor: "#26a69a",
-          wickDownColor: "#ef5350",
+          upColor: "#26c281",
+          downColor: "#f0546a",
+          borderUpColor: "#26c281",
+          borderDownColor: "#f0546a",
+          wickUpColor: "#26c281",
+          wickDownColor: "#f0546a",
           priceFormat,
         });
         // 主图均线指标（MA250 / EMA21/55/144）已移除
         comparePriceOiChangeHist = null;
         orderFlowCompareState = computeOrderFlowState(comparePriceBars, compareLastResolvedSymbol || compareLastRequestedSymbol, compareLastInterval, compareLastTick);
         compareSeries.setData(orderFlowCandleData(comparePriceBars, orderFlowCompareState));
+        // 右图重建后 series 换新，先用右图自己的结论重画关键位线，再按右图周期触发独立分析
+        try { syncCompareKeyLevelPriceLines(__compareLastRegimeAnalysis); } catch {}
+        try { scheduleCompareAutoAnalysisIdle(); } catch {}
         // 右图持仓分布多/空均价线：与左图一致，沿 K 线逐根延伸的均价曲线
         if (showPosAvgOnPricePane(compareLastInterval)) {
           try {
@@ -9854,7 +10931,7 @@
           try {
             comparePriceIvRawSeries = compareChart.addLineSeries({
               priceScaleId: "iv",
-              color: "rgba(160, 80, 255, 0.28)",
+              color: "rgba(138, 122, 255, 0.28)",
               lineWidth: 1,
               lineStyle: 2,
               priceLineVisible: false,
@@ -9865,7 +10942,7 @@
             });
             comparePriceIvSeries = compareChart.addLineSeries({
               priceScaleId: "iv",
-              color: "rgba(160, 80, 255, 0.95)",
+              color: "rgba(138, 122, 255, 0.95)",
               lineWidth: 2,
               lineType: 2,
               priceLineVisible: false,
@@ -10048,27 +11125,31 @@
         })();
         const ivPriceFormat = { type: "price", precision: 1, minMove: 0.1 };
         priceChart = LightweightCharts.createChart(pDiv, {
-          layout: { background: { color: "#131722" }, textColor: "#9aa0aa" },
-          grid: { vertLines: { color: "#1f2430" }, horzLines: { color: "#252a35" } },
-          rightPriceScale: { autoScale: false, borderColor: "rgba(255,255,255,0.10)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_SCALE_MARGINS_WITH_OI },
+          layout: { background: { color: "#0a1018" }, textColor: "#98a4b6", fontSize: 11 },
+          grid: { vertLines: { color: "#131c28" }, horzLines: { color: "#182231" } },
+          rightPriceScale: { autoScale: false, borderColor: "rgba(120,140,175,0.18)", minimumWidth: getRightPriceScaleMinWidth(), scaleMargins: PRICE_SCALE_MARGINS_WITH_OI },
           ...makeChartTimeOptions(lastInterval),
           crosshair: {
             mode: LightweightCharts.CrosshairMode.Normal,
-            vertLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
-            horzLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn },
+            vertLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn,
+              color: "rgba(150,172,210,0.42)", style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: "#25344a" },
+            horzLine: { visible: __workbenchCrosshairOn, labelVisible: __workbenchCrosshairOn,
+              color: "rgba(150,172,210,0.42)", style: LightweightCharts.LineStyle.Dashed, labelBackgroundColor: "#25344a" },
           },
         });
         installUserPriceScaleDetector(priceChart, () => {
           __mainUserPriceScaled = true;
+          // 价格轴滚轮/拖拽会改变视野范围，重画布以刷新越界贴边指引（墙体/关键位共用）
+          schedulePriceVpDraw();
         });
         candleSeries = priceChart.addCandlestickSeries({
           // TradingView 风格：绿涨红跌
-          upColor: "#26a69a",
-          downColor: "#ef5350",
-          borderUpColor: "#26a69a",
-          borderDownColor: "#ef5350",
-          wickUpColor: "#26a69a",
-          wickDownColor: "#ef5350",
+          upColor: "#26c281",
+          downColor: "#f0546a",
+          borderUpColor: "#26c281",
+          borderDownColor: "#f0546a",
+          wickUpColor: "#26c281",
+          wickDownColor: "#f0546a",
           priceFormat,
         });
         const invisibleVwapScaleOptions = {
@@ -10173,14 +11254,14 @@
         // 图表重建后，用已有分析结果重画关键位线（旧 series 的线已随之销毁）
         try { syncKeyLevelPriceLines(__lastRegimeAnalysis); } catch {}
         // 兜底自动分析：GEX 回调可能早于此或品种无期权，这里确保数据就绪后仍能触发（内部去重）
-        try { runAutoGexAnalysis(); } catch {}
+        try { scheduleAutoGexAnalysisIdle(); } catch {}
 
         if (shouldShowAtmIvOnPricePane(lastInterval)) {
           try {
             // 原始值：半透明细线，作为平滑主线的背景参照
             priceIvRawSeries = priceChart.addLineSeries({
               priceScaleId: "iv",
-              color: "rgba(160, 80, 255, 0.28)",
+              color: "rgba(138, 122, 255, 0.28)",
               lineWidth: 1,
               lineStyle: 2,
               priceLineVisible: false,
@@ -10192,7 +11273,7 @@
             // 平滑主线：EMA，粗且醒目
             priceIvSeries = priceChart.addLineSeries({
               priceScaleId: "iv",
-              color: "rgba(160, 80, 255, 0.95)",
+              color: "rgba(138, 122, 255, 0.95)",
               lineWidth: 2,
               lineType: 2,
               priceLineVisible: false,
