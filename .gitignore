@@ -29,3 +29,14 @@ Thumbs.db
 # IDE / 临时调试产物
 .idea/
 _hier.txt
+_t.js
+_tmp_*.js
+*.bak.*
+
+# WorkBuddy 本地工作区数据
+.workbuddy/
+
+# 本地验证/抓取的数据样本
+data/analysis_result.json
+data/api_series_*.json
+data/gex_*.json
