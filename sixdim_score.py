@@ -558,6 +558,11 @@ def summarize(result: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
     score = result.get("score")
     bias = str(result.get("bias") or "")
     label = f"{score:+d}" if isinstance(score, int) else "--"
+    # 隐波百分位：取自期权情绪维度用到的 OpenVLab 波动率指标，供自选行在评分后展示
+    atmv_pct = None
+    vol_metrics = result.get("vol_metrics")
+    if isinstance(vol_metrics, Mapping):
+        atmv_pct = _num(vol_metrics.get("atmv_percentile"))
     return {
         "ok": True,
         "score": score,
@@ -566,4 +571,5 @@ def summarize(result: Optional[Mapping[str, Any]]) -> Dict[str, Any]:
         "engine": str(result.get("engine") or "rule"),
         "spot": result.get("spot"),
         "spot_source": str(result.get("spot_source") or ""),
+        "atmv_percentile": atmv_pct,
     }

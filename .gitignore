@@ -19,6 +19,7 @@ data/seat_net_prewarm_meta.json
 data/*.sqlite
 data/resolve_symbol_cache.json
 data/sixdim_cache.json
+data/_openvlab_ctamap_snapshot.json
 data/.tmp/
 .screenshots/
 .uploads/

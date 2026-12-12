@@ -266,9 +266,54 @@ OPENVLAB_CTAMAP_URL = str(
     os.environ.get("OPENVLAB_CTAMAP_URL", "https://www.openvlab.cn/api/ctamap-all?add_overseas=true")
 ).strip() or "https://www.openvlab.cn/api/ctamap-all?add_overseas=true"
 OPENVLAB_CTAMAP_TTL_SEC = max(10, int(os.environ.get("OPENVLAB_CTAMAP_TTL_SEC", "45")))
+# 隐波百分位按「天」更新：同一天内所有请求复用同一份 ctamap 数据，
+# 跨天（本地日期变化）才重新拉取一次；进程重启后从磁盘恢复当天快照，不会重复请求。
+IV_DAILY_ONLY = str(os.environ.get("IV_DAILY_ONLY", "1")).strip().lower() not in ("0", "false", "off", "no")
 OPENVLAB_CTAMAP_TIMEOUT_SEC = max(2.0, float(os.environ.get("OPENVLAB_CTAMAP_TIMEOUT_SEC", "6")))
 _OPENVLAB_CTAMAP_LOCK = threading.RLock()
-_OPENVLAB_CTAMAP_CACHE: Dict[str, object] = {"t": 0.0, "items": None, "error": ""}
+_OPENVLAB_CTAMAP_CACHE: Dict[str, object] = {"t": 0.0, "day": "", "items": None, "error": ""}
+OPENVLAB_CTAMAP_SNAPSHOT_FILE = DATA_DIR / "_openvlab_ctamap_snapshot.json"
+
+
+def _today_str() -> str:
+    """本地日期字符串（YYYY-MM-DD），用于「每日一次」判定。"""
+    return datetime.now().strftime("%Y-%m-%d")
+
+
+def _openvlab_ctamap_snapshot_load() -> None:
+    """启动时恢复当天已拉取的 ctamap 快照，避免重启后立刻又请求一次。
+
+    只接受「当天」的快照；跨天或文件损坏则忽略，等首次使用时再拉。
+    """
+    try:
+        if not OPENVLAB_CTAMAP_SNAPSHOT_FILE.exists():
+            return
+        raw = json.loads(OPENVLAB_CTAMAP_SNAPSHOT_FILE.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            return
+        day = str(raw.get("day") or "")
+        items = raw.get("items")
+        if day != _today_str() or not isinstance(items, list) or not items:
+            return
+        with _OPENVLAB_CTAMAP_LOCK:
+            _OPENVLAB_CTAMAP_CACHE["t"] = float(raw.get("t") or 0.0)
+            _OPENVLAB_CTAMAP_CACHE["day"] = day
+            _OPENVLAB_CTAMAP_CACHE["items"] = items
+            _OPENVLAB_CTAMAP_CACHE["error"] = ""
+        logger.info("openvlab ctamap snapshot restored: %d items (%s)", len(items), day)
+    except Exception as exc:
+        logger.info("openvlab ctamap snapshot load failed: %r", exc)
+
+
+def _openvlab_ctamap_snapshot_save(items: list, ts: float) -> None:
+    """把当天 ctamap 快照落盘（每进程每天一次，开销可忽略）。"""
+    try:
+        payload = {"day": _today_str(), "t": float(ts or 0.0), "items": items}
+        tmp = OPENVLAB_CTAMAP_SNAPSHOT_FILE.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(OPENVLAB_CTAMAP_SNAPSHOT_FILE)
+    except Exception as exc:
+        logger.info("openvlab ctamap snapshot save failed: %r", exc)
 OPENVLAB_HISTORY_ATMVOL_URL = str(
     os.environ.get("OPENVLAB_HISTORY_ATMVOL_URL", "https://www.openvlab.cn/api/history-atmvol")
 ).strip() or "https://www.openvlab.cn/api/history-atmvol"
@@ -1583,14 +1628,93 @@ def _safe_fetch_gex_snapshot(
         return payload
 
 
+_OPTION_METRICS_CACHE: Dict[str, object] = {}
+_OPTION_METRICS_CACHE_LOCK = threading.RLock()
+# 六维隐波补齐的「每天一次」闸门（记录已补齐的本地日期）
+_SIXDIM_IV_BACKFILL_DAY = ""
+_SIXDIM_IV_BACKFILL_LOCK = threading.RLock()
+
+
+def _cached_option_metrics(resolved_symbol: str) -> Optional[Dict[str, object]]:
+    """读取 `_match_openvlab_option_metrics` 的短缓存（过期返回 None）。"""
+    key = str(resolved_symbol or "").strip().upper()
+    if not key:
+        return None
+    with _OPTION_METRICS_CACHE_LOCK:
+        hit = _OPTION_METRICS_CACHE.get(key)
+    if not hit:
+        return None
+    expires_at, payload = hit
+    if time.time() > float(expires_at):
+        with _OPTION_METRICS_CACHE_LOCK:
+            _OPTION_METRICS_CACHE.pop(key, None)
+        return None
+    return payload  # type: ignore[return-value]
+
+
+def _ctamap_lookup_item(symbol: str) -> Optional[Dict[str, object]]:
+    """直接用已拉取的 ctamap 列表匹配品种（不触发网络请求，仅内存遍历）。
+
+    匹配优先级与 `_match_openvlab_option_metrics_raw` 一致，但只要求「品种代码相同」：
+    ctamap 只有每个品种的一个代表性月份（如 AP 只给 202703），
+    若强行要求交易所/月份一致，AP701、AP705 这类同品种其他月份就会匹配不到。
+    因此交易所相同只作为加分项，先保证同品种能拿到隐波分位。
+
+    `symbol` 可以是解析后的合约（CZCE.AP701）或裸品种代码（ap）。
+    """
+    sym = _normalize_symbol(symbol)
+    if not sym:
+        return None
+    root = _symbol_root(sym)
+    if not root:
+        return None
+    exchange = str(sym.split(".", 1)[0] or "").strip().upper() if "." in sym else ""
+    exp = _contract_exp_yyyymm(sym)
+    with _OPENVLAB_CTAMAP_LOCK:
+        items = _OPENVLAB_CTAMAP_CACHE.get("items")
+    if not isinstance(items, list) or not items:
+        return None
+    best_item = None
+    best_key = None
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item_root = str(item.get("prodUnd") or "").strip().upper()
+        if item_root != root:
+            continue
+        if _safe_float(item.get("atmv_percentile")) is None:
+            continue
+        item_exchange = str(item.get("exchange") or "").strip().upper()
+        item_exp = str(item.get("exp") or "").strip()
+        score = 0
+        if exchange and item_exchange == exchange:
+            score += 10
+        if exp and item_exp == exp:
+            score += 100
+        elif exp and item_exp and item_exp[:4] == exp[:4]:
+            score += 4
+        sort_key = (score, str(item.get("last_time") or ""))
+        if best_key is None or sort_key > best_key:
+            best_key = sort_key
+            best_item = item
+    return best_item
+
+
 def _fetch_openvlab_ctamap(force_refresh: bool = False) -> Dict[str, object]:
     now = time.time()
     with _OPENVLAB_CTAMAP_LOCK:
         cached_items = _OPENVLAB_CTAMAP_CACHE.get("items")
         cached_error = str(_OPENVLAB_CTAMAP_CACHE.get("error") or "")
         cached_at = float(_OPENVLAB_CTAMAP_CACHE.get("t") or 0.0)
-        if (not force_refresh) and isinstance(cached_items, list) and cached_items and (now - cached_at) <= OPENVLAB_CTAMAP_TTL_SEC:
-            return {"ok": True, "items": cached_items, "error": "", "cached": True, "cached_at": cached_at}
+        cached_day = str(_OPENVLAB_CTAMAP_CACHE.get("day") or "")
+        # 隐波百分位按天更新：同一天内始终复用已拉取的数据，不再按分钟级 TTL 反复请求。
+        # 跨天后 cached_day 与今天不一致，自动穿透去拉新数据（每个进程每天最多一次）。
+        if (not force_refresh) and isinstance(cached_items, list) and cached_items:
+            if IV_DAILY_ONLY:
+                if cached_day == _today_str():
+                    return {"ok": True, "items": cached_items, "error": "", "cached": True, "cached_at": cached_at}
+            elif (now - cached_at) <= OPENVLAB_CTAMAP_TTL_SEC:
+                return {"ok": True, "items": cached_items, "error": "", "cached": True, "cached_at": cached_at}
         if (not force_refresh) and cached_error and (now - cached_at) <= min(15, OPENVLAB_CTAMAP_TTL_SEC):
             return {
                 "ok": False,
@@ -1615,8 +1739,11 @@ def _fetch_openvlab_ctamap(force_refresh: bool = False) -> Dict[str, object]:
             raise RuntimeError("OpenVLab 返回格式异常：缺少 result 列表")
         with _OPENVLAB_CTAMAP_LOCK:
             _OPENVLAB_CTAMAP_CACHE["t"] = now
+            _OPENVLAB_CTAMAP_CACHE["day"] = _today_str()
             _OPENVLAB_CTAMAP_CACHE["items"] = items
             _OPENVLAB_CTAMAP_CACHE["error"] = ""
+        if IV_DAILY_ONLY:
+            _openvlab_ctamap_snapshot_save(items, now)
         return {"ok": True, "items": items, "error": "", "cached": False, "cached_at": now}
     except Exception as exc:
         err = f"OpenVLab 拉取失败：{exc}"
@@ -2008,6 +2135,19 @@ def _fetch_openvlab_skew_history(symbol: str, interval: str, from_sec: int, to_s
 
 
 def _match_openvlab_option_metrics(resolved_symbol: str) -> Dict[str, object]:
+    res = _match_openvlab_option_metrics_raw(resolved_symbol)
+    # 逐品读取自选行隐波分位时会大量调用：按合约缓存，避免每次重新遍历 80+ 条 ctamap
+    try:
+        key = str(resolved_symbol or "").strip().upper()
+        ttl = 60.0 if res.get("ok") else 15.0
+        with _OPTION_METRICS_CACHE_LOCK:
+            _OPTION_METRICS_CACHE[key] = (time.time() + ttl, res)
+    except Exception:
+        pass
+    return res
+
+
+def _match_openvlab_option_metrics_raw(resolved_symbol: str) -> Dict[str, object]:
     sym = _normalize_symbol(resolved_symbol)
     if not sym or "." not in sym:
         return {"ok": False, "metrics": None, "error": "无法识别合约代码", "source": None}
@@ -3011,7 +3151,16 @@ async def lifespan(_: FastAPI):
     _start_gex_background_thread()
     _start_gex_hit_monitor()
     _sixdim_cache_load()
+    # 恢复当天 ctamap 快照：进程重启后不必再向 OpenVLab 请求一次隐波分位
+    if IV_DAILY_ONLY:
+        _openvlab_ctamap_snapshot_load()
     _start_sixdim_auto_thread()
+    # 启动后先补齐隐波分位：老缓存没有 vol_metrics，等第一轮算分太慢，这里一次 ctamap 全补
+    threading.Thread(
+        target=lambda: _sixdim_backfill_vol_metrics(_sixdim_auto_targets()),
+        name="sixdim-iv-backfill",
+        daemon=True,
+    ).start()
     # 启动 ws 推送循环（K 线增量推送），否则前端订阅后收不到实时更新
     await hub.start()
     # 天勤登录 + 建连需十几秒到几十秒，启动即预热，避免首个切换请求干等超时
@@ -4485,6 +4634,23 @@ def compute_sixdim_score(
     result["gex_error"] = str(raw.get("gex_error") or "")
     result["options_underlying"] = str(raw.get("options_underlying") or "")
     result["context_status"] = dict(ctx.get("context_status") or {})
+    # 平值隐波百分位随评分结果一并带出，自选列表用它显示隐波分位（无需额外请求）
+    if isinstance(ctx.get("vol_metrics"), dict):
+        result["vol_metrics"] = dict(ctx["vol_metrics"])
+    else:
+        # 算分时 ctamap 还没拉到（如刚启动）时，回头用已到位的 ctamap 补齐，避免列表出现 "--"
+        try:
+            item = _ctamap_lookup_item(resolved)
+        except Exception:
+            item = None
+        if isinstance(item, dict):
+            result["vol_metrics"] = {
+                "atmv_current": _safe_float(item.get("atmv_current")),
+                "atmv_percentile": _safe_float(item.get("atmv_percentile")),
+                "rv22": _safe_float(item.get("rv22")),
+                "skew_current": _safe_float(item.get("skew_current")),
+                "skew_percentile": _safe_float(item.get("skew_percentile")),
+            }
     # 报告更新时间：本次评分实际算完的时刻，前端在副标题后展示
     result["updated_at"] = datetime.fromtimestamp(now).strftime("%Y-%m-%d %H:%M")
     if engine == "rule" and use_llm:
@@ -4504,7 +4670,21 @@ def compute_sixdim_score(
 
 
 def _sixdim_summary_only(result: Dict[str, object]) -> Dict[str, object]:
-    return {"symbol": result.get("symbol"), "ok": bool(result.get("ok")), "error": result.get("error"), **sixdim_score.summarize(result)}
+    """列表摘要。隐波百分位缺失时用已拉取的 ctamap 回退补一次（纯内存，不发请求）。"""
+    summary = {
+        "symbol": result.get("symbol"),
+        "ok": bool(result.get("ok")),
+        "error": result.get("error"),
+        **sixdim_score.summarize(result),
+    }
+    if summary.get("atmv_percentile") is None:
+        try:
+            item = _ctamap_lookup_item(_sixdim_target_resolved(str(result.get("resolved_symbol") or result.get("symbol") or "")))
+        except Exception:
+            item = None
+        if isinstance(item, dict):
+            summary["atmv_percentile"] = _safe_float(item.get("atmv_percentile"))
+    return summary
 
 
 def _sixdim_cached_gex_only(resolved: str):
@@ -4563,7 +4743,23 @@ def _sixdim_compute_cached_gex(sym: str, exchange: str, contract_mode: str, use_
     result["engine"] = "rule"
     result["llm"] = {}
     result["resolved_symbol"] = resolved
+    vol_metrics = ctx.get("vol_metrics")
     result["partial"] = True
+    if isinstance(vol_metrics, dict):
+        result["vol_metrics"] = dict(vol_metrics)
+    else:
+        try:
+            item = _ctamap_lookup_item(resolved)
+        except Exception:
+            item = None
+        if isinstance(item, dict):
+            result["vol_metrics"] = {
+                "atmv_current": _safe_float(item.get("atmv_current")),
+                "atmv_percentile": _safe_float(item.get("atmv_percentile")),
+                "rv22": _safe_float(item.get("rv22")),
+                "skew_current": _safe_float(item.get("skew_current")),
+                "skew_percentile": _safe_float(item.get("skew_percentile")),
+            }
     return result
 
 
@@ -4704,6 +4900,20 @@ def _sixdim_collect_context(sym: str, resolved: str, series: Dict[str, object], 
                 "skew_current": vm.get("skew_current"),
                 "skew_percentile": vm.get("skew_percentile"),
             }
+    if not ctx.get("vol_metrics"):
+        # 后台批量算分时 ctamap 可能还没拉到：用已到位的 ctamap 直接补，不占等待时间
+        try:
+            ctamap_item = _ctamap_lookup_item(resolved)
+        except Exception:
+            ctamap_item = None
+        if isinstance(ctamap_item, dict):
+            ctx["vol_metrics"] = {
+                "atmv_current": _safe_float(ctamap_item.get("atmv_current")),
+                "atmv_percentile": _safe_float(ctamap_item.get("atmv_percentile")),
+                "rv22": _safe_float(ctamap_item.get("rv22")),
+                "skew_current": _safe_float(ctamap_item.get("skew_current")),
+                "skew_percentile": _safe_float(ctamap_item.get("skew_percentile")),
+            }
     if em_opt_fut is not None:
         # GEX 期权链缺失时，用东方财富同品种期货持仓/成交作资金参与度兜底。
         # 该兜底只是辅助参考，最多等 2 秒，超时直接跳过，绝不拖慢主评分。
@@ -4780,6 +4990,7 @@ def api_sixdim_score(
         return JSONResponse({"ok": True, "items": items})
     # 批量请求：只返回缓存，未命中的交给后台线程补算，避免长时间阻塞
     pending = 0
+    missing_iv: List[str] = []
     use_detail = int(detail) != 0
     for sym in symbols:
         result = _sixdim_cache_get(sym, exchange, contract_mode, use_llm)
@@ -4791,7 +5002,30 @@ def api_sixdim_score(
             # 未命中即入队（已在队列中的不会重复添加），前端轮询即可逐步拿到分数
             _sixdim_auto_enqueue(sym)
             continue
+        if not isinstance(result.get("vol_metrics"), dict):
+            missing_iv.append(sym)
         items.append(result if int(detail) != 0 else _sixdim_summary_only(result))
+    if missing_iv:
+        # 一次性从 ctamap 补齐隐波分位（不发额外网络请求），并写回缓存供后续命���
+        try:
+            _sixdim_backfill_vol_metrics(missing_iv)
+        except Exception as exc:
+            logger.info("sixdim vol_metrics backfill failed: %s", exc)
+    # 摘要里的 atmv_percentile 统一在返回前补一次：不依赖缓存里是否已有 vol_metrics，
+    # 也不会拿“全字段 None”的空对象去覆盖真实值。
+    for item in items:
+        if use_detail or not isinstance(item, dict):
+            continue
+        if item.get("atmv_percentile") is not None:
+            continue
+        try:
+            ctamap_item = _ctamap_lookup_item(_sixdim_target_resolved(str(item.get("symbol") or "")))
+        except Exception:
+            ctamap_item = None
+        if isinstance(ctamap_item, dict):
+            iv = _safe_float(ctamap_item.get("atmv_percentile"))
+            if iv is not None:
+                item["atmv_percentile"] = iv
     return JSONResponse({"ok": True, "items": items, "pending": pending})
 
 
@@ -4858,6 +5092,106 @@ def _sixdim_with_updated_at(payload: Optional[Dict[str, object]], cached: Option
     return body
 
 
+def _sixdim_cache_update_payload(sym: str, vol_metrics: Dict[str, object]) -> bool:
+    """把隐波指标补进已有评分缓存条目（不改变分数，只补展示字段）。返回是否有更新。
+
+    自选里既有裸品种代码（ap）也有具体合约（CZCE.AP701），两者对应不同的缓存键，
+    所以同时按「裸代码」和「解析后的合约」两种后缀去匹配。
+    """
+    if not isinstance(vol_metrics, dict) or not vol_metrics:
+        return False
+    vol_metrics = {v_k: v_v for v_k, v_v in vol_metrics.items() if v_v is not None}
+    if not vol_metrics:
+        return False
+    raw = str(sym or "").strip()
+    if not raw:
+        return False
+    suffixes = set()
+    norm = _normalize_pool_symbol(raw)
+    if norm:
+        suffixes.add(norm.lower())
+    normalized = _normalize_symbol(raw)
+    if normalized:
+        suffixes.add(normalized.lower())
+    if not suffixes:
+        return False
+    changed = False
+    with _SIXDIM_CACHE_LOCK:
+        for key, cached in list(_SIXDIM_CACHE.items()):
+            if not any(key.lower().endswith(f"|{sfx}") for sfx in suffixes):
+                continue
+            payload = cached.get("payload") if isinstance(cached, dict) else None
+            if not isinstance(payload, dict) or not payload.get("ok"):
+                continue
+            if payload.get("vol_metrics") == vol_metrics:
+                continue
+            # 复制一份再替换：评分本体（分数/维度）不动，只补隐波字段
+            # 注意必须重新赋值给 cached，entry 是中间可变对象，不能只替换 payload 变量
+            cached["payload"] = {**payload, "vol_metrics": vol_metrics}
+            changed = True
+    return changed
+
+
+def _sixdim_target_resolved(sym: str) -> str:
+    """批量补隐波用：自选/主力池里常是具体合约（CZCE.AP701），直接用它匹配。"""
+    raw = str(sym or "").strip()
+    if not raw:
+        return ""
+    normalized = _normalize_symbol(raw)
+    if "." in normalized:
+        return normalized
+    try:
+        return _resolve_chart_symbol(_normalize_pool_symbol(raw) or raw, exchange="AUTO", contract_mode="main") or ""
+    except Exception:
+        return ""
+
+
+def _sixdim_backfill_vol_metrics(symbols: List[str]) -> int:
+    """批量补齐隐波百分位：一次 ctamap 内存匹配 + 回写缓存 + 落盘。
+
+    旧缓存条目（在带 vol_metrics 之前算的）和启动预热时 ctamap 还没拉到的品种，
+    都能在不触发重算、不额外请求接口的前提下补齐，列表打开即可看到隐波分位。
+    返回补写成功的品种数。
+    """
+    global _SIXDIM_IV_BACKFILL_DAY
+    if not symbols:
+        return 0
+    if IV_DAILY_ONLY:
+        # 每天只补一次：同一天内多次调用（前端轮询、批量接口、定时任务）只做第一次，
+        # 之后直接返回，避免反复遍历 + 反复落盘。跨天后自动放行。
+        today = _today_str()
+        with _SIXDIM_IV_BACKFILL_LOCK:
+            if _SIXDIM_IV_BACKFILL_DAY == today:
+                return 0
+            _SIXDIM_IV_BACKFILL_DAY = today
+    # 触发一次 ctamap（当天已有快照时命中缓存，不发请求）
+    fetched = _fetch_openvlab_ctamap(force_refresh=False)
+    if not fetched.get("ok"):
+        return 0
+    updated = 0
+    for raw in symbols:
+        sym = str(raw or "").strip()
+        if not sym:
+            continue
+        resolved = _sixdim_target_resolved(sym)
+        item = _ctamap_lookup_item(resolved or sym)
+        if not item:
+            continue
+        vol_metrics = {
+            "atmv_current": _safe_float(item.get("atmv_current")),
+            "atmv_percentile": _safe_float(item.get("atmv_percentile")),
+            "rv22": _safe_float(item.get("rv22")),
+            "skew_current": _safe_float(item.get("skew_current")),
+            "skew_percentile": _safe_float(item.get("skew_percentile")),
+        }
+        if _sixdim_cache_update_payload(sym, vol_metrics):
+            updated += 1
+    if updated:
+        _sixdim_cache_save()
+        logger.info("sixdim vol_metrics backfilled: %d symbols", updated)
+    return updated
+
+
 def _sixdim_auto_enqueue(sym: str) -> None:
     """把品种加入后台补算队列并唤醒线程（当天已算过的不重复入队）。"""
     s = _normalize_pool_symbol(sym)
@@ -4910,11 +5244,12 @@ def _sixdim_cache_fresh_for_daily(sym: str) -> bool:
     today = datetime.now().date()
     with _SIXDIM_CACHE_LOCK:
         for mode in ("llm", "rule"):
-            cached = _SIXDIM_CACHE.get(f"AUTO|main|{mode}|{norm}")
-            if not cached or not (cached.get("payload") or {}).get("ok"):
-                continue
-            if datetime.fromtimestamp(float(cached.get("t") or 0.0)).date() == today:
-                return True
+            for key in (f"AUTO|main|{mode}|{norm}", f"{mode}|{norm}"):
+                cached = _SIXDIM_CACHE.get(key)
+                if not cached or not (cached.get("payload") or {}).get("ok"):
+                    continue
+                if datetime.fromtimestamp(float(cached.get("t") or 0.0)).date() == today:
+                    return True
     return False
 
 
@@ -5119,6 +5454,8 @@ def _run_sixdim_auto_loop() -> None:
             if todo:
                 logger.info("sixdim auto: daily round %d symbols", len(todo))
                 _sixdim_auto_round(todo, prewarm=True)
+            # 跨天后的第一次每日轮次：隐波分位也跟着刷新一次（当天内不再重复拉取）
+            _sixdim_backfill_vol_metrics(_sixdim_auto_targets())
         except Exception as exc:
             logger.info("sixdim auto round error: %r", exc)
             _SIXDIM_AUTO_STOP.wait(timeout=60)
@@ -5755,6 +6092,16 @@ def api_atmvol_history(
             default_span = max(3 * 24 * 3600, _interval_to_resolution_minutes(interval) * 60 * 400)
             from_ts = max(0, to_ts - default_span)
         result = _fetch_openvlab_atmvol_history(resolved_symbol, interval, from_ts, to_ts)
+        # 顺带带出当前隐波历史分位：前端自选列表的「隐波」列直接用这个值，
+        # 与右上角 chip 同源，不必等六维评分算完。
+        atmv_percentile = None
+        try:
+            matched = _match_openvlab_option_metrics(resolved_symbol)
+            metrics = matched.get("metrics") if isinstance(matched, dict) else None
+            if isinstance(metrics, dict):
+                atmv_percentile = _safe_float(metrics.get("atmv_percentile"))
+        except Exception:
+            atmv_percentile = None
         status = 200 if result.get("ok") else 502
         return JSONResponse(
             {
@@ -5764,6 +6111,7 @@ def api_atmvol_history(
                 "resolution": result.get("resolution"),
                 "source_resolution": result.get("source_resolution"),
                 "points": result.get("points") or [],
+                "atmv_percentile": atmv_percentile,
                 "error": str(result.get("error") or ""),
             },
             status_code=status,

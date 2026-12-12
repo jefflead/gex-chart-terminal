@@ -1021,12 +1021,14 @@
       .watchlist-head,
       .watchlist-row {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 42px 70px;
+        grid-template-columns: minmax(0, 1fr) 50px 46px;
         align-items: center;
         column-gap: 8px;
       }
       .watchlist-row[data-mode="favorite"] {
-        grid-template-columns: minmax(0, 1fr) 42px 70px 18px;
+        /* 删除按钮用绝对定位浮在行右侧，不占网格列，保证表头与自选行数值列严格对齐 */
+        position: relative;
+        grid-template-columns: minmax(0, 1fr) 50px 46px;
       }
       .watchlist-head {
         height: 30px;
@@ -1080,6 +1082,24 @@
       .watchlist-score.is-bull { color: #16c784; background: rgba(22,199,132,0.14); }
       .watchlist-score.is-bear { color: #ea3943; background: rgba(234,57,67,0.14); }
       .watchlist-score.is-pending { min-width: 46px; font-weight: 500; opacity: 0.72; }
+      /* 隐波百分位列：与评分列同为等宽数字，弱化底色只靠颜色区分高低位 */
+      .watchlist-iv {
+        justify-self: end;
+        min-width: 34px;
+        padding: 1px 4px;
+        border-radius: 4px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 10px;
+        font-weight: 650;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        color: var(--muted);
+        background: rgba(255,255,255,0.06);
+      }
+      .watchlist-iv.is-high { color: #ea3943; background: rgba(234,57,67,0.14); }
+      .watchlist-iv.is-mid { color: #e0a83a; background: rgba(224,168,58,0.14); }
+      .watchlist-iv.is-low { color: #16c784; background: rgba(22,199,132,0.14); }
+      .watchlist-iv.is-pending { font-weight: 500; opacity: 0.72; }
       .sixdim-report { padding: 4px 12px 16px; border-top: 1px solid rgba(42,46,57,0.72); }
       .sixdim-head {
         display: flex;
@@ -1212,6 +1232,10 @@
         color: #97a1b2;
       }
       .watchlist-remove {
+        position: absolute;
+        right: 2px;
+        top: 50%;
+        transform: translateY(-50%);
         display: inline-grid;
         place-items: center;
         width: 18px;
@@ -1354,6 +1378,10 @@
         .gex-metric-label { font-size: 10px; }
         .gex-metric-value { font-size: 10px; }
         .sixdim-report { padding: 2px 8px 10px; }
+        /* 窄屏：隐波列压缩，给合约名留出空间 */
+        .watchlist-head,
+        .watchlist-row { grid-template-columns: minmax(0, 1fr) 50px 40px; column-gap: 6px; }
+        .watchlist-row[data-mode="favorite"] { grid-template-columns: minmax(0, 1fr) 50px 40px; }
         .sixdim-dim-label { font-size: 10px; }
         .sixdim-dim-tag { font-size: 9px; }
         .sixdim-dim-desc,
@@ -1631,11 +1659,23 @@ button.primary{
   box-shadow:0 0 12px rgba(77,124,254,.55);
 }
 .watchlist-head{
-  height:28px;color:var(--muted-2);
+  height:28px;
+  /* 表头各列名与下方数值列保持同一套对齐规则（数值列右对齐），避免表头错位 */
+  grid-template-columns:minmax(0,1fr) 50px 46px;
+  column-gap:8px;
+  /* 与 .watchlist-row 相同的左右内边距与左边框占位，否则数值列会整体偏移 16px */
+  padding:0 14px;
+  box-sizing:border-box;
+  border-left:2px solid transparent;
+  color:var(--muted-2);
   font-size:9.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;
   background:rgba(255,255,255,.012);
   border-bottom:1px solid rgba(27,34,49,.8);
 }
+/* 评分 / 隐波 两列数值右对齐，并与行内数值盒的内边距对齐（评分盒 5px、隐波盒 4px） */
+.watchlist-head > span:nth-child(n+2){text-align:right;}
+.watchlist-head > span:nth-child(2){padding-right:5px;}
+.watchlist-head > span:nth-child(3){padding-right:4px;}
 .watchlist-group{
   padding:12px 14px 4px;
   color:var(--muted-2);font-size:9.5px;font-weight:700;letter-spacing:1.4px;
@@ -1662,6 +1702,16 @@ button.primary{
 .watchlist-score.is-bull{border-color:rgba(34,197,94,.34);background:rgba(34,197,94,.13);color:#5ee08f;}
 .watchlist-score.is-bear{border-color:rgba(240,67,90,.34);background:rgba(240,67,90,.13);color:#ff7a8e;}
 .watchlist-score.is-pending{border-style:dashed;color:var(--muted-2);}
+.watchlist-iv{
+  min-width:34px;padding:1px 4px;border-radius:4px;
+  border:1px solid var(--border-strong);
+  background:rgba(255,255,255,.03);
+  font-size:9.5px;font-weight:650;text-align:center;
+  font-variant-numeric:tabular-nums;color:var(--muted);
+}
+.watchlist-iv.is-high{border-color:rgba(240,67,90,.34);background:rgba(240,67,90,.13);color:#ff7a8e;}
+.watchlist-iv.is-mid{border-color:rgba(224,168,58,.34);background:rgba(224,168,58,.13);color:#f0c264;}
+.watchlist-iv.is-low{border-color:rgba(34,197,94,.34);background:rgba(34,197,94,.13);color:#5ee08f;}
 
 /* --- GEX 卡片：从"信息流"改为"结构化卡片" */
 .gex-summary{padding:16px 14px 12px;}
@@ -2122,7 +2172,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
   top:12px;left:12px;
   width:min(348px,calc(100% - 24px));
   max-width:min(348px,calc(100% - 24px));
-  max-height:none;overflow:hidden;
+  /* 长文本判读可能超过图表高度：卡片限制在图表可视区内并自身滚动，避免底部内容被裁掉 */
+  max-height:calc(100% - 24px);
+  overflow:hidden auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  scrollbar-color:rgba(255,255,255,.22) transparent;
+  -webkit-overflow-scrolling:touch;
   padding:0;
   border:1px solid rgba(255,255,255,.10);
   border-left:3px solid #8a97ad;
@@ -2136,7 +2192,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 .posavg-regime.tone-short{border-left-color:#f0546a;}
 .posavg-regime.tone-range{border-left-color:var(--gex);}
 .posavg-regime.tone-neutral{border-left-color:#8a97ad;}
-.posavg-regime .pr-head{display:flex;align-items:center;gap:9px;padding:11px 13px 7px;}
+.posavg-regime .pr-head{
+  display:flex;align-items:center;gap:9px;padding:11px 13px 7px;
+  /* 滚动时标题保持可见，正文从标题下方穿过 */
+  position:sticky;top:0;z-index:2;
+  background:linear-gradient(180deg,#111823,#0f1520);
+  box-shadow:0 1px 0 var(--line-soft);
+}
 .posavg-regime .pr-dot{
   width:7px;height:7px;flex:0 0 7px;border-radius:50%;
   background:currentColor;color:#8a97ad;
@@ -2166,6 +2228,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
   color:var(--muted-2);font-size:10px;letter-spacing:.2px;opacity:1;
 }
 .posavg-regime.is-loading .pr-detail{opacity:.6;}
+.posavg-regime::-webkit-scrollbar{width:6px;}
+.posavg-regime::-webkit-scrollbar-track{background:transparent;}
+.posavg-regime::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:99px;}
+.posavg-regime::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.36);}
 
 /* --- 六维分析：侧栏行与弹窗行统一为可读的"指标卡" --- */
 .sixdim-head{margin:14px 0 10px;}
@@ -2269,6 +2335,14 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
   #btnSplitView{display:inline-grid;}
   .grid.split-mode{grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
   .grid.split-mode .compare-panel{display:flex !important;}
+}
+
+/* 紧凑模式：表头与自选/主力行必须用同一套列宽，否则「评分」「隐波」会错位。
+   前序样式层里宽屏 .watchlist-head 权重相同且写在后面，这里用同等权重追加在最后来覆盖。 */
+@media (max-width:920px),(orientation:landscape) and (max-width:1366px) and (max-height:900px) and (any-pointer:coarse){
+  .watchlist-head,
+  .watchlist-row,
+  .watchlist-row[data-mode="favorite"]{grid-template-columns:minmax(0,1fr) 50px 40px;column-gap:6px;}
 }
 
     </style></head>
@@ -2546,7 +2620,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             <button id="sidebarTabCollapse" class="sidebar-tab-collapse" type="button" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true"><span aria-hidden="true">▾</span></button>
           </div>
           <div id="sidebarWatchlist" class="sidebar-pane is-active" role="tabpanel">
-            <div class="watchlist-head"><span>合约</span><span title="六维评分">评分</span><span>分组</span></div>
+            <div class="watchlist-head"><span>合约</span><span title="六维评分">评分</span><span title="平值隐波历史百分位（atmv_percentile，每日更新一次）">隐波</span></div>
             <div id="workbenchWatchlist"></div>
           </div>
           <div id="sidebarGex" class="sidebar-pane" role="tabpanel">
@@ -2940,6 +3014,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let priceGexRefreshScheduled = false;
       let priceIvSkewSnapshot = null;
       let __atmMetrics = null; // 当前品种平值隐波指标（/api/atm_metrics）
+      // 各品种已拉到的平值隐波历史分位（切换过即留存），自选行优先用它，避免等六维评分才算出来
+      let __ivPctStore = {};
       let priceIvSkewError = "";
       let priceOrderBook = null; // {last_price,bid_price1,ask_price1,bid_volume1,ask_volume1}
       let priceOrderBookMaxVol = 0;
@@ -5937,7 +6013,18 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           .then((data) => {
             if (reqSeq !== __gexRequestSeq) return;
             __atmMetrics = (data && data.ok && data.metrics) ? data.metrics : null;
+            // 记到品种快照里：自选行以后就靠它直接显示隐波分位
+            const ivPctNow = __atmMetrics ? Number(__atmMetrics.atmv_percentile) : NaN;
+            if (Number.isFinite(ivPctNow)) {
+              const k = sixDimScoreKey(requested || lastResolvedSymbol || "");
+              if (k) {
+                __ivPctStore = __ivPctStore || {};
+                __ivPctStore[k] = ivPctNow;
+              }
+            }
             updatePanelMeta();
+            // 隐波分位会随切换品种变化：刷新一次自选列表，让当前品种行同步
+            renderWorkbenchWatchlist();
           })
           .catch(() => {
             if (reqSeq !== __gexRequestSeq) return;
@@ -6202,6 +6289,15 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const r = await jget(`/api/atmvol_history?${qs.toString()}`, 20000);
         if (!(r && r.ok && Array.isArray(r.points))) {
           throw new Error(String((r && r.error) || "历史隐波加载失败"));
+        }
+        // 接口顺带返回当前隐波分位：记到品种快照，自选列表的「隐波」列直接用它
+        const ivPctNow = Number(r.atmv_percentile);
+        if (Number.isFinite(ivPctNow)) {
+          const k = sixDimScoreKey(requested || lastResolvedSymbol || "");
+          if (k) {
+            __ivPctStore = __ivPctStore || {};
+            __ivPctStore[k] = ivPctNow;
+          }
         }
         return alignOpenvlabHistoryToBars(requested, r.points, r && r.resolution, interval, bars);
       };
@@ -6577,24 +6673,53 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const hit = __sixDimScores[sixDimScoreKey(symbol)];
         return hit && hit.ok && Number.isFinite(Number(hit.score)) ? Number(hit.score) : null;
       };
+      // 隐波百分位取值：列表排序与行渲染共用同一套优先级，避免排序依据与显示值不一致。
+      // 顺序：六维摘要连带返回 → __ivPctStore 快照 → 当前品种的 __atmMetrics。
+      const ivPercentValue = (symbol) => {
+        const hit = __sixDimScores[sixDimScoreKey(symbol)];
+        let pct = NaN;
+        if (hit && hit.ok) {
+          pct = Number(hit.atmv_percentile != null ? hit.atmv_percentile : hit.atm_iv_percentile);
+        }
+        if (!Number.isFinite(pct)) {
+          const store = __ivPctStore || (__ivPctStore = {});
+          const v = Number(store[sixDimScoreKey(symbol)]);
+          if (Number.isFinite(v)) pct = v;
+        }
+        if (!Number.isFinite(pct) && __atmMetrics) {
+          const cur = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
+          if (cur && normalizeMainPoolSymbol(cur).toUpperCase() === normalizeMainPoolSymbol(symbol).toUpperCase()) {
+            pct = Number(__atmMetrics.atmv_percentile);
+          }
+        }
+        return Number.isFinite(pct) ? pct : null;
+      };
       const renderWorkbenchWatchlist = () => {
         const root = document.getElementById("workbenchWatchlist");
         if (!root) return;
         root.innerHTML = "";
         const current = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
-        const appendGroup = (title, items, type, mode) => {
+        const appendGroup = (title, items, mode) => {
           let xs = Array.isArray(items) ? items.filter(Boolean) : [];
           if (!xs.length) return;
-          if (mode === "pool") {
-            xs = xs.slice().sort((a, b) => {
-              const va = sixDimSortValue(a);
-              const vb = sixDimSortValue(b);
-              if (va == null && vb == null) return 0;
-              if (va == null) return 1;
-              if (vb == null) return -1;
-              return Math.abs(vb) - Math.abs(va);
-            });
-          }
+          // 两个分组统一按隐波百分位从大到小排序（高波动在前），取不到隐波的排到最后，
+          // 隐波相同的退回按六维评分绝对值从大到小，保证顺序稳定可预期。
+          xs = xs.slice().sort((a, b) => {
+            const va = ivPercentValue(a);
+            const vb = ivPercentValue(b);
+            if (va == null && vb == null) {
+              const sa = sixDimSortValue(a);
+              const sb = sixDimSortValue(b);
+              if (sa == null && sb == null) return 0;
+              if (sa == null) return 1;
+              if (sb == null) return -1;
+              return Math.abs(sb) - Math.abs(sa);
+            }
+            if (va == null) return 1;
+            if (vb == null) return -1;
+            if (vb !== va) return vb - va;
+            return 0;
+          });
           const heading = document.createElement("div");
           heading.className = "watchlist-group";
           heading.textContent = title;
@@ -6614,9 +6739,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             row.classList.toggle("is-current", !!isCurrent);
             row.dataset.symbol = symbol;
             row.dataset.mode = mode;
-            row.innerHTML = '<span class="watchlist-symbol"></span><span class="watchlist-score"></span><span class="watchlist-type"></span>';
+            row.innerHTML = '<span class="watchlist-symbol"></span><span class="watchlist-score"></span><span class="watchlist-iv"></span>';
             row.querySelector(".watchlist-symbol").textContent = symbol;
-            row.querySelector(".watchlist-type").textContent = type;
             const scoreEl = row.querySelector(".watchlist-score");
             const hit = __sixDimScores[sixDimScoreKey(symbol)];
             if (hit && hit.ok && Number.isFinite(Number(hit.score))) {
@@ -6629,6 +6753,21 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
               scoreEl.textContent = "计算中";
               scoreEl.classList.add("is-pending");
               scoreEl.title = "六维评分计算中，稍后自动刷新";
+            }
+            // 隐波百分位：与列表排序共用 ivPercentValue（六维摘要 → __ivPctStore → __atmMetrics），
+            // 保证「按隐波排序」的依据和这一列显示的数字完全一致。
+            const ivEl = row.querySelector(".watchlist-iv");
+            const ivPct = ivPercentValue(symbol);
+            if (ivPct != null) {
+              ivEl.textContent = `${ivPct.toFixed(0)}%`;
+              ivEl.title = `平值隐波历史百分位 ${ivPct.toFixed(2)}%`;
+              if (ivPct >= 80) ivEl.classList.add("is-high");
+              else if (ivPct >= 60) ivEl.classList.add("is-mid");
+              else if (ivPct <= 20) ivEl.classList.add("is-low");
+            } else {
+              ivEl.textContent = "--";
+              ivEl.classList.add("is-pending");
+              ivEl.title = "隐波分位待计算";
             }
             if (mode === "favorite") {
               const del = document.createElement("button");
@@ -6644,8 +6783,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             root.appendChild(row);
           }
         };
-        appendGroup("收藏合约", __favorites, "自选", "favorite");
-        appendGroup("主力池", __mainPool, "主力", "pool");
+        appendGroup("收藏合约", __favorites, "favorite");
+        appendGroup("主力池", __mainPool, "pool");
         if (!root.children.length) root.innerHTML = '<div class="empty-state">暂无收藏或主力品种</div>';
       };
       const SIXDIM_DIM_LABELS = {
@@ -8318,7 +8457,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       // opts.result 指定该图自己的分析结论：主图默认 __lastRegimeAnalysis，
       // 右图传 __compareLastRegimeAnalysis（按右图周期独立判读），互不串用。
       const drawKeyLevelEdgeTags = (ctx, series, tick, width, height, opts = {}) => {
-        const r = opts.result || __lastRegimeAnalysis;
+        // 显式传 result 时以它为准，包括 null：调用方已按「合约+周期」校验过，
+        // null 表示当前品种暂无可用结论，不能用 || 回退到 __lastRegimeAnalysis 又把旧品种价位画出来。
+        const r = Object.prototype.hasOwnProperty.call(opts, "result") ? opts.result : __lastRegimeAnalysis;
         if (!r || !r.ok || !series || typeof series.priceToCoordinate !== "function") return;
         const common = {
           energyLeft: getGexEnergyBand(ctx, width, null).left,
@@ -8608,6 +8749,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         // LLM 支撑/阻力越界指引：与 GEX 墙同帧绘制、共用行位分配器，自动避让
         try {
           drawKeyLevelEdgeTags(ctx, candleSeries, lastTick, w, h, {
+            result: mainRegimeResult(),
             edgeRowsTop: drawPositionProfile.offscreenTop,
             edgeRowsBottom: drawPositionProfile.offscreenBottom,
           });
@@ -8772,6 +8914,18 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const itv = String(x.interval || "").trim().toLowerCase();
         const curSym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim().toUpperCase();
         const curItv = String(compareLastInterval || "").trim().toLowerCase();
+        return (sym && sym === curSym && itv && itv === curItv) ? x : null;
+      };
+      // 主图同款守卫：结论必须与主图当前「合约 + 周期」一致才可用。
+      // 切品种/周期后，新分析尚未返回时 __lastRegimeAnalysis 可能还挂着上一品种的 ok 结论，
+      // 若不经此校验就画线，会把旧品种的支撑压力位画到新品种的图上（右图已由 compareRegimeResult 拦住）。
+      const mainRegimeResult = (r) => {
+        const x = r || __lastRegimeAnalysis;
+        if (!x || !x.ok) return null;
+        const sym = String(x.symbol || "").trim().toUpperCase();
+        const itv = String(x.interval || "").trim().toLowerCase();
+        const curSym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+        const curItv = String(lastInterval || "").trim().toLowerCase();
         return (sym && sym === curSym && itv && itv === curItv) ? x : null;
       };
       // 最新一根 K 线时间（秒）：作为「新出 K 线」的判据，也传给后端纳入缓存 key。
@@ -9142,7 +9296,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const syncKeyLevelPriceLines = (result) => {
         clearKeyLevelPriceLines(candleSeries, __keyLevelPriceLines);
         __keyLevelPriceLines = [];
-        const r = result || __lastRegimeAnalysis;
+        // 先按「当前合约 + 当前周期」过滤再画线：切品种时 buildCharts 会把上一品种的
+        // __lastRegimeAnalysis 直接传进来，不过滤就会把旧支撑压力位画到新图上。
+        const r = mainRegimeResult(result);
         __keyLevelPriceLines = createKeyLevelPriceLines(candleSeries, r);
         // 主图重建时顺带按右图自己的结论重画右图关键位（旧 series 已销毁）
         syncCompareKeyLevelPriceLines();
