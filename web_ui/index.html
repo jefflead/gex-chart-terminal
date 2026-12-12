@@ -1317,21 +1317,6 @@
       .posavg-regime.tone-short { border-left-color: rgba(255, 92, 110, 0.95); }
       .posavg-regime.tone-range { border-left-color: rgba(255, 196, 84, 0.9); }
       .posavg-regime.tone-neutral { border-left-color: rgba(160, 170, 190, 0.9); }
-      .statusbar {
-        order: 2;
-        height: 26px;
-        flex: 0 0 26px;
-        padding: 0 10px 0 57px;
-        display: flex;
-        align-items: center;
-        gap: 14px;
-        border-top: 1px solid var(--border);
-        background: #131722;
-        color: var(--muted);
-        box-sizing: border-box;
-        font-size: 10px;
-      }
-      .status-spacer { flex: 1 1 auto; }
       .status-live { display: inline-flex; align-items: center; gap: 6px; }
       .status-live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--positive); }
       .status-live.is-off::before { background: var(--muted); }
@@ -1339,7 +1324,7 @@
         position: fixed;
         top: 48px;
         right: 0;
-        bottom: 26px;
+        bottom: 0;
         width: min(430px, calc(100vw - 48px));
         max-height: none;
         padding: 0 16px 18px;
@@ -1350,7 +1335,7 @@
         box-shadow: -12px 0 30px rgba(0,0,0,0.34);
       }
       .settings-drawer-hd { background: #171b24; }
-      .settings-backdrop { top: 48px; bottom: 26px; background: rgba(0,0,0,0.42); }
+      .settings-backdrop { top: 48px; bottom: 0; background: rgba(0,0,0,0.42); }
 
       @media (max-width: 1180px) {
         .workbench { grid-template-columns: 44px minmax(0, 1fr) 250px; }
@@ -1415,7 +1400,6 @@
         .workbench.sidebar-collapsed .right-sidebar.sm-collapsed .sidebar-tabs { display: grid; border-bottom: 0; }
         .grid { gap: 0; }
         .panel-hd { min-height: 26px; padding: 2px 7px; }
-        .statusbar { display: none; }
         .topbar-adv {
           top: auto;
           right: 0;
@@ -1772,16 +1756,6 @@ button.primary{
 .sixdim-dim-src{color:var(--muted-2);font-size:10px;line-height:1.5;}
 .sixdim-refresh{border-radius:5px;border-color:var(--border-strong);}
 
-/* --- 状态栏 */
-.statusbar{
-  height:28px;flex-basis:28px;
-  background:linear-gradient(180deg,#0c121b,#0a0f17);
-  border-top:1px solid var(--border);
-  color:var(--muted-2);font-size:10px;letter-spacing:.3px;
-}
-.statusbar .status-live{color:var(--muted);font-size:10px;}
-.statusbar #statusClock{font-family:var(--mono);color:var(--muted);letter-spacing:.6px;}
-
 /* --- 设置抽屉：玻璃卡片 + 分组标题带竖线 */
 .settings-backdrop{backdrop-filter:blur(2px);background:rgba(4,7,12,.52);}
 .topbar-adv{
@@ -1876,7 +1850,6 @@ a#tv-attr-logo{display:none !important;}
   .gex-summary{padding:12px 10px 8px;}
   .gex-bias{padding:9px;margin:10px 0 8px;}
   .watchlist-row{min-height:32px;}
-  .statusbar{display:none;}
 }
 @media (prefers-reduced-motion:reduce){
   .live-status.is-on .live-dot{animation:none;}
@@ -2130,13 +2103,6 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 .settings-checkbox input[type="checkbox"]:checked{border-color:rgba(91,140,255,.85);background:linear-gradient(180deg,#5b8cff,#3f70ea);box-shadow:0 0 0 3px rgba(91,140,255,.15);}
 #btnSettingsClose{color:var(--muted);border-radius:7px;}
 
-.statusbar{
-  background:linear-gradient(180deg,#0d141e,#0a1018);
-  border-top:1px solid var(--line);color:var(--muted-2);font-size:10.5px;
-}
-.statusbar .status-live,.statusbar .status-secondary{color:var(--muted-2);}
-.statusbar #statusClock{color:var(--muted);}
-
 .order-flow-hud{background:rgba(10,16,24,.86);border-color:rgba(255,255,255,.09);border-radius:11px;}
 .order-flow-hud-head{background:rgba(255,255,255,.045);border-bottom-color:rgba(255,255,255,.06);}
 .order-flow-hud-title{color:var(--fg-strong);}
@@ -2159,7 +2125,6 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
   .gex-summary{padding:12px 10px 8px;}
   .gex-bias{padding:9px;margin:10px 0 8px;}
   .watchlist-row{min-height:32px;}
-  .statusbar{display:none;}
   .topbar-adv{border-left:0;}
   .tool-button.is-active::before{display:none;}
 }
@@ -2208,6 +2173,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 .posavg-regime.tone-short .pr-dot{color:#f0546a;}
 .posavg-regime.tone-range .pr-dot{color:var(--gex);}
 .posavg-regime .pr-title{font-size:12.5px;font-weight:700;letter-spacing:.3px;color:var(--fg-strong);}
+.posavg-regime .pr-refresh{
+  margin-left:auto;flex:0 0 auto;padding:2px 7px;border:1px solid rgba(255,255,255,.16);border-radius:5px;
+  background:rgba(255,255,255,.06);color:var(--muted);font-size:10px;line-height:1.5;cursor:pointer;
+  transition:background .15s,color .15s,border-color .15s;
+}
+.posavg-regime .pr-refresh:hover:not(:disabled){background:rgba(91,140,255,.16);border-color:rgba(91,140,255,.45);color:var(--fg-strong);}
+.posavg-regime .pr-refresh:disabled{opacity:.55;cursor:default;}
 .posavg-regime .pr-sub{padding:0 13px 9px;color:var(--muted);font-size:11px;line-height:1.55;opacity:1;}
 .posavg-regime .pr-detail{
   margin:0;padding:9px 13px;border-top:1px solid var(--line-soft);
@@ -2654,13 +2626,6 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         </aside>
       </div>
 
-      <div class="statusbar" role="status">
-        <span id="statusConnection" class="status-live">行情连接</span>
-        <span id="statusSymbol" class="status-secondary">合约 --</span>
-        <span class="status-secondary">GEX Flow Weighted</span>
-        <span class="status-spacer"></span>
-        <span id="statusClock">北京时间 --:--:--</span>
-      </div>
       <div id="sixdimModalBackdrop" class="sixdim-modal-backdrop" aria-hidden="true"></div>
       <div id="sixdimModal" class="sixdim-modal" role="dialog" aria-modal="true" aria-labelledby="sixdimModalTitle" aria-hidden="true">
         <div class="sixdim-modal-hd">
@@ -3433,11 +3398,16 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const count = Math.floor(width / (candleWidth * (1 + rightSpaceRatio)));
         return Math.max(compact ? 40 : 52, Math.min(180, count));
       };
-      // 右侧 Gamma 能量带 + 价格轴 + 边距所需的最小横向占位（像素）
-      const gexRightReservePx = (width) => {
-        const bandWidth = Math.max(96, Math.min(isPortraitCompact() ? 116 : 168, Math.floor(Number(width) * 0.22)));
-        return bandWidth + getRightAxisWidth() + 6;
+      // 右侧 GEX 能量带/墙线标签的统一宽度：手机版整体收窄，桌面版保持不变。
+      // 能量带绘制与图表右侧留白共用这一份计算，避免两处宽度不一致导致标签压到 K 线。
+      const getGexBandWidth = (width) => {
+        const w = Math.max(1, Number(width) || 0);
+        return isPortraitCompact()
+          ? Math.max(72, Math.min(88, Math.floor(w * 0.18)))
+          : Math.max(96, Math.min(168, Math.floor(w * 0.22)));
       };
+      // 右侧 Gamma 能量带 + 价格轴 + 边距所需的最小横向占位（像素）
+      const gexRightReservePx = (width) => getGexBandWidth(width) + getRightAxisWidth() + 6;
       const gexSafeRightOffset = (chartElement, visibleBars) => {
         const width = Math.max(320, Number(chartElement && chartElement.clientWidth) || Number(window.innerWidth) || 1280);
         const plotWidth = Math.max(220, width - getRightAxisWidth() - 4);
@@ -3467,7 +3437,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           // 兼容旧保存视图：以前保存过的品种如果刚好贴在最后一根 K 线，恢复时自动补右侧留白。
           if (Number.isFinite(lastIndex) && to >= lastIndex - 1 && to <= lastIndex + 1) {
             const visibleBars = Math.max(20, Math.floor(to - from + 1));
-            const defaultOffset = Math.max(6, Math.ceil(visibleBars * (isPortraitCompact() ? 0.30 : 0.26)) + 2);
+            const defaultOffset = Math.max(6, Math.ceil(visibleBars * (isPortraitCompact() ? 0.22 : 0.26)) + 2);
             rightOffset = Math.max(rightOffset, defaultOffset);
             to = Math.max(from + 1, lastIndex + rightOffset);
           }
@@ -7109,7 +7079,6 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         };
         const symbol = String(lastResolvedSymbol || lastRequestedSymbol || "--").trim() || "--";
         setText("sidebarGexSymbol", symbol);
-        setText("statusSymbol", `合约 ${symbol}`);
         if (!g) {
           setText("sidebarGexTime", priceGexError ? "GEX 快照暂不可用" : "等待 GEX 快照");
           for (const id of ["sidebarGexBias", "sidebarCallWall", "sidebarPutWall", "sidebarGammaFlip", "sidebarSpot", "sidebarNetGex"]) setText(id, "--");
@@ -7993,7 +7962,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         } catch {}
       };
 
-      const getGexReservedWidth = (width) => Math.max(88, Math.floor(width * (isPortraitCompact() ? 0.29 : 0.22))) + 8;
+      const getGexReservedWidth = (width) => getGexBandWidth(width) + getRightAxisWidth() + 6;
 
       const drawVwapStdevBands = (ctx, chart, series, bars, state, width, height) => {
         if (!ctx || !chart || !series || !state || !Array.isArray(bars) || !bars.length) return;
@@ -8183,7 +8152,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         ctx.save();
         ctx.textBaseline = "middle";
         ctx.textAlign = "left";
-        const labelFont = `${isPortraitCompact() ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        const compact = isPortraitCompact();
+        const labelFont = `${compact ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
         const priceText = typeof orderFlowPriceText === "function"
           ? orderFlowPriceText(strike, tick)
           : String(Number(strike));
@@ -8191,21 +8161,25 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const label = opts.labelSuffix ? `${core} ${opts.labelSuffix}` : core;
         ctx.font = labelFont;
         const textW = Math.ceil(ctx.measureText(label).width);
-        const tagW = textW + 6;
+        // 手机版标签内边距/右侧留白一起收紧，压缩右侧整体占位。
+        const tagPad = compact ? 3 : 6;
+        const rightPad = compact ? 5 : 8;
+        const tagW = textW + tagPad;
         // 标签右对齐贴「图表区」内侧，完全不进入右侧价格轴
-        const tagLeft = Math.max(2, chartRight - tagW - 8);
+        const tagLeft = Math.max(2, chartRight - tagW - rightPad);
         const labelY = pickRightLabelY(opts.labelY != null ? opts.labelY : py, height);
         // 默认不绘制横线，仅保留标签；opts.drawLine 为真时画到图表区右端并给标签让位
         if (opts.drawLine) {
           ctx.strokeStyle = opts.lineColor || opts.color || "rgba(214,214,214,0.6)";
           ctx.lineWidth = Number(opts.width) || 1;
           ctx.setLineDash(Array.isArray(opts.dash) ? opts.dash : []);
-          drawLineWithGaps(ctx, py, lineLeft, lineRight, [[tagLeft - 5, tagLeft + tagW + 5]]);
+          const gapPad = compact ? 3 : 5;
+          drawLineWithGaps(ctx, py, lineLeft, lineRight, [[tagLeft - gapPad, tagLeft + tagW + gapPad]]);
           ctx.setLineDash([]);
         }
         // 单层标签：只有描边文字，没有底衬矩形 / 边框，只有字形本身占面积
         ctx.font = labelFont;
-        drawOutlineText(ctx, label, tagLeft + 3, labelY,
+        drawOutlineText(ctx, label, tagLeft + (compact ? 1.5 : 3), labelY,
           opts.textColor || "rgba(236,240,248,0.98)");
         ctx.restore();
         return true;
@@ -8245,20 +8219,21 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           ? orderFlowPriceText(level, tick)
           : String(Number(level));
         const amountText = amount ? ` ${amount}` : "";
+        const compact = isPortraitCompact();
         ctx.save();
         ctx.textBaseline = "middle";
         ctx.textAlign = "left";
-        const titleFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
-        const priceFont = `bold ${isPortraitCompact() ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-        const valueFont = `${isPortraitCompact() ? 10 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        const titleFont = `bold ${compact ? 9 : 11}px ui-sans-serif, system-ui, sans-serif`;
+        const priceFont = `bold ${compact ? 9 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        const valueFont = `${compact ? 9 : 11}px ui-monospace, SFMono-Regular, Menlo, monospace`;
         ctx.font = titleFont;
         const titleW = opts.title ? Math.ceil(ctx.measureText(opts.title).width) : 0;
         ctx.font = priceFont;
         const priceW = Math.ceil(ctx.measureText(fieldPriceText).width);
         ctx.font = valueFont;
         const amountW = Math.ceil(ctx.measureText(amountText).width);
-        const titleGap = opts.title ? 8 : 0;
-        const totalW = titleW + titleGap + priceW + amountW + 8;
+        const titleGap = opts.title ? (compact ? 5 : 8) : 0;
+        const totalW = titleW + titleGap + priceW + amountW + (compact ? 5 : 8);
         // 横向起点：贴能量带左侧。所有贴边标签统一走 pickEdgeRow 纵向错行，
         // 不再「与左侧标记同行并排」——旧逻辑一旦判定该行被左侧标记占用，
         // 同侧每个标签都会固定在同一 Y 且不再登记行位，于是全部挤在第一行横向叠字。
@@ -8274,9 +8249,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           above ? Math.max(11, preferY) : Math.min(height - 11, preferY),
           reserved);
         const arrow = above ? "↑" : "↓";
-        const arrowFont = `${isPortraitCompact() ? 11 : 12}px ui-sans-serif, system-ui, sans-serif`;
+        const arrowFont = `${compact ? 10 : 12}px ui-sans-serif, system-ui, sans-serif`;
         // 与视野内 GEX 标签统一：淡底衬 + 细描边文字，不再是两层厚色块
-        drawTagBg(ctx, labelX2 - 3, edgeY - 9, totalW, 18,
+        const tagH = compact ? 16 : 18;
+        drawTagBg(ctx, labelX2 - 3, edgeY - tagH / 2, totalW, tagH,
           softenTagBg(opts.bg, 0.55), "rgba(255,255,255,0.06)");
         ctx.textAlign = "right";
         ctx.font = arrowFont;
@@ -8301,20 +8277,14 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const drawGexWalls = (ctx, series, gexSnapshot, tick, width, height, opts = {}) => {
         const levels = getGammaLevels(gexSnapshot);
         if (!levels) return 0;
-        const spotGamma = levels.spot_gamma || {};
         const callWall = levelStrike(levels.call_wall);
         const putWall = levelStrike(levels.put_wall);
         const zeroGamma = levelStrike(levels.zero_gamma);
         const maxPain = levelStrike(levels.max_pain);
         const zeroWeak = !!(levels.zero_gamma && levels.zero_gamma.tier === "weak");
-        const fmt = (v) => {
-          const n = Number(v);
-          if (!Number.isFinite(n)) return "";
-          const abs = Math.abs(n);
-          if (abs >= 1e8) return `${(n / 1e8).toFixed(2)}亿`;
-          if (abs >= 1e4) return `${(n / 1e4).toFixed(1)}万`;
-          return n.toFixed(0);
-        };
+        // 手机版用短标签，和收窄后的能量带/留白保持同一视觉宽度；桌面版文案不变。
+        const compact = isPortraitCompact();
+        const gexLabel = (full, short) => (compact ? short : full);
         drawGexEnergyBars(ctx, series, levels, width, height);
         const energyBand = getGexEnergyBand(ctx, width, levels);
         const energyLeft = energyBand.left;
@@ -8329,49 +8299,53 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const zeroGammaY = Number.isFinite(zeroGamma) ? Number(series.priceToCoordinate(zeroGamma)) : NaN;
         // 注意：Call墙 / Put墙 / 零Gamma 的越界标签与视野下方一样，都紧贴各自方向的边缘；
         // 若左侧指标标记已占用该行，drawEdgeTag 会把标签横向排到标记右侧并排，而不是换到下一行。
+        // Call墙 / Put墙 统一采用零Gamma展示样式：灰白细虚线贯穿 + 低调灰白标签，不展示金额；
+        // 三条水平位仅靠标签文字区分（桌面「Call墙 / Put墙 / 零Gamma」，手机「C墙 / P墙 / 零Γ」）。
         if (Number.isFinite(callWall)) {
           const wallY = Number(series.priceToCoordinate(callWall));
           if (wallY < 0 || wallY > height) {
-            tag(wallY, callWall, fmt(spotGamma.call), {
-              color: "rgba(255,92,110,0.98)",
-              title: "Call墙",
-              titleColor: "rgba(255,92,110,0.98)",
-              priceColor: "rgba(255,214,220,0.98)",
-              valueColor: "rgba(255,150,160,0.95)",
-              bg: "rgba(56,14,22,0.90)",
+            tag(wallY, callWall, "", {
+              color: "rgba(220,220,220,0.95)",
+              title: gexLabel("Call墙", "C墙"),
+              titleColor: "rgba(232,232,232,0.98)",
+              priceColor: "rgba(238,238,238,0.98)",
+              valueColor: "rgba(210,210,210,0.95)",
+              bg: "rgba(30,30,34,0.90)",
             });
           } else {
             drawGexLevelLine(ctx, series, callWall, tick, width, height, {
-              lineLeft: energyLeft,
-              color: "rgba(255,92,110,0.95)",
-              width: 2,
-              glow: "rgba(255,60,90,0.45)",
-              label: "Call墙",
-              labelSuffix: fmt(spotGamma.call),
-              textColor: "rgba(255,214,220,0.98)",
+              lineLeft: 0,
+              drawLine: true,
+              color: "rgba(214,214,214,0.85)",
+              lineColor: "rgba(214,214,214,0.55)",
+              dash: [6, 5],
+              width: 1,
+              label: gexLabel("Call墙", "C墙"),
+              textColor: "rgba(238,238,238,0.98)",
             });
           }
         }
         if (Number.isFinite(putWall)) {
           const wallY = Number(series.priceToCoordinate(putWall));
           if (wallY < 0 || wallY > height) {
-            tag(wallY, putWall, fmt(spotGamma.put), {
-              color: "rgba(38,214,150,0.98)",
-              title: "Put墙",
-              titleColor: "rgba(38,214,150,0.98)",
-              priceColor: "rgba(206,255,238,0.98)",
-              valueColor: "rgba(140,240,200,0.95)",
-              bg: "rgba(10,48,36,0.90)",
+            tag(wallY, putWall, "", {
+              color: "rgba(220,220,220,0.95)",
+              title: gexLabel("Put墙", "P墙"),
+              titleColor: "rgba(232,232,232,0.98)",
+              priceColor: "rgba(238,238,238,0.98)",
+              valueColor: "rgba(210,210,210,0.95)",
+              bg: "rgba(30,30,34,0.90)",
             });
           } else {
             drawGexLevelLine(ctx, series, putWall, tick, width, height, {
-              lineLeft: energyLeft,
-              color: "rgba(38,214,150,0.95)",
-              width: 2,
-              glow: "rgba(30,200,140,0.42)",
-              label: "Put墙",
-              labelSuffix: fmt(spotGamma.put),
-              textColor: "rgba(206,255,238,0.98)",
+              lineLeft: 0,
+              drawLine: true,
+              color: "rgba(214,214,214,0.85)",
+              lineColor: "rgba(214,214,214,0.55)",
+              dash: [6, 5],
+              width: 1,
+              label: gexLabel("Put墙", "P墙"),
+              textColor: "rgba(238,238,238,0.98)",
             });
           }
         }
@@ -8383,7 +8357,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             const painPreferred = painAbove ? 11 : height - 11;
             tag(painY, maxPain, "", {
               color: "rgba(214,170,255,0.98)",
-              title: "最大痛点",
+              title: gexLabel("最大痛点", "痛点"),
               titleColor: "rgba(230,206,255,0.98)",
               priceColor: "rgba(240,230,255,0.98)",
               valueColor: "rgba(210,180,255,0.95)",
@@ -8397,7 +8371,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
               lineColor: "rgba(198,140,255,0.55)",
               dash: [4, 4],
               width: 1,
-              label: "最大痛点",
+              label: gexLabel("最大痛点", "痛点"),
               textColor: "rgba(240,230,255,0.98)",
             });
           }
@@ -8408,7 +8382,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             // 零Gamma 越界时按原方向贴边；同一侧已有墙/最大痛点标签时由 pickEdgeY 自动错开一行。
             tag(zeroGammaY, zeroGamma, "", {
               color: "rgba(220,220,220,0.95)",
-              title: zeroWeak ? "零Gamma(弱)" : "零Gamma",
+              title: gexLabel(zeroWeak ? "零Gamma(弱)" : "零Gamma", zeroWeak ? "零Γ弱" : "零Γ"),
               titleColor: "rgba(232,232,232,0.98)",
               priceColor: "rgba(238,238,238,0.98)",
               valueColor: "rgba(210,210,210,0.95)",
@@ -8433,7 +8407,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
               lineColor: zeroWeak ? "rgba(200,200,200,0.35)" : "rgba(214,214,214,0.55)",
               dash: [6, 5],
               width: 1,
-              label: zeroWeak ? "零Gamma(弱)" : "零Gamma",
+              label: gexLabel(zeroWeak ? "零Gamma(弱)" : "零Gamma", zeroWeak ? "零Γ弱" : "零Γ"),
               labelY: zeroLabelY,
               textColor: "rgba(238,238,238,0.98)",
             });
@@ -8445,9 +8419,11 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       // 横向 Gamma 能量条：以现价为纵向锚点，价格越高越靠上，按净 Gamma（call 侧为正、put 侧为负）
       // 向右画红条、向左画绿条，形成参考图里那种贴着右侧的“能量带”。
       const getGexEnergyBand = (ctx, width, levels) => {
-        const bandWidth = Math.max(96, Math.min(isPortraitCompact() ? 116 : 168, Math.floor(Number(width) * 0.22)));
+        const bandWidth = getGexBandWidth(width);
+        const compact = isPortraitCompact();
         const anchor = Math.max(bandWidth, Number(width) - getRightAxisWidth() - 6);
-        return { left: Math.max(0, anchor - bandWidth), right: anchor, axisX: Math.max(1, anchor - bandWidth + 12) };
+        const axisInset = compact ? 9 : 12;
+        return { left: Math.max(0, anchor - bandWidth), right: anchor, axisX: Math.max(1, anchor - bandWidth + axisInset) };
       };
 
       // LLM 给出的支撑/阻力落在可视区外时，与 Call墙/Put墙 一样做贴边指引。
@@ -8795,12 +8771,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const lastOf = (arr) => (Array.isArray(arr) && arr.length ? arr[arr.length - 1] : null);
         const lp = lastOf(pts && pts.long);
         const sp = lastOf(pts && pts.short);
-        const pp = lastOf(pts && pts.peak);
         const lastBar = Array.isArray(bars) && bars.length ? bars[bars.length - 1] : null;
         const price = Number(lastBar && lastBar.close);
         const longAvg = Number(lp && lp.value);
         const shortAvg = Number(sp && sp.value);
-        const peak = Number(pp && pp.value);
+        // 峰值与 LLM 摘要统一为左侧持仓分布口径（总绝对量最厚桶），不再用净额峰值 pts.peak
+        const peak = llmPeakValue(bars, lastInterval);
         if (!Number.isFinite(price) || !Number.isFinite(longAvg) || !Number.isFinite(shortAvg)) return null;
         const hasPeak = Number.isFinite(peak);
         // 两线间距（占均价的比例），用于判断粘合/分歧
@@ -8874,7 +8850,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             renderRegimeAnalysis(el, __regimeAnalysisCache.result, computePosAvgRegime(pts, bars));
           } else if (el.innerHTML.indexOf("pr-title") < 0) {
             el.className = "posavg-regime is-loading tone-neutral";
-            el.innerHTML = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">分析中…</span></div><div class="pr-sub">正在结合持仓分布与期权 GEX 判读</div>`;
+            el.innerHTML = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">分析中…</span>${regimeRefreshBtnHtml(true)}</div><div class="pr-sub">正在结合持仓分布与期权 GEX 判读</div>`;
             el.style.display = "block";
           }
           return;
@@ -9096,12 +9072,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const lastOf = (arr) => (Array.isArray(arr) && arr.length ? arr[arr.length - 1] : null);
         const lp = lastOf(pts && pts.long);
         const sp = lastOf(pts && pts.short);
-        const pp = lastOf(pts && pts.peak);
         const lastBar = srcBars.length ? srcBars[srcBars.length - 1] : null;
         const price = Number(lastBar && lastBar.close);
         const longAvg = Number(lp && lp.value);
         const shortAvg = Number(sp && sp.value);
-        const peak = Number(pp && pp.value);
+        // 峰值改读左侧持仓分布口径（总量 buyV+sellV 最厚桶），优先取图上黄线真值，
+        // 保证 LLM 看到的峰值与图上标注一致；不再用 buildPosAvgFromPerBar 的净额峰值 pts.peak。
+        const peak = llmPeakValue(srcBars, srcInterval);
         if (!Number.isFinite(price)) return null;
 
         let regime = "价格与均价关系不明确";
@@ -9211,6 +9188,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         };
       };
 
+      // 手动刷新按钮：结果重渲染时保留入口，点击后强制重算并重画支撑/阻力线
+      const REGIME_REFRESH_ACTION = "refresh-regime-analysis";
+      const regimeRefreshBtnHtml = (busy) => `<button type="button" class="pr-refresh" data-action="${REGIME_REFRESH_ACTION}" title="重新分析并更新图表支撑/阻力位" aria-label="重新分析并更新图表支撑/阻力位"${busy ? " disabled" : ""}>${busy ? "刷新中…" : "↻ 刷新分析"}</button>`;
+
       // 渲染分析结果（LLM 结果或规则降级结果）到状态条
       const renderRegimeAnalysis = (el, result, fallbackRegime) => {
         const r = result && result.ok ? result : null;
@@ -9218,7 +9199,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const title = r ? r.title : (fallbackRegime ? fallbackRegime.title : "分析暂不可用");
         const sub = r ? r.sub : (fallbackRegime ? fallbackRegime.sub : "");
         el.className = `posavg-regime tone-${tone}`;
-        let html = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">${escapeHtml(title)}</span></div>`;
+        let html = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">${escapeHtml(title)}</span>${regimeRefreshBtnHtml(false)}</div>`;
         if (sub) html += `<div class="pr-sub">${escapeHtml(sub)}</div>`;
         if (r && r.detail) html += `<div class="pr-detail">${escapeHtml(r.detail)}</div>`;
         if (r && r.keyLevels) html += `<div class="pr-levels"><span class="pr-levels-label">关键位</span>${escapeHtml(r.keyLevels)}</div>`;
@@ -9335,7 +9316,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
         const seq = ++__regimeAnalysisSeq;
         el.className = "posavg-regime is-loading tone-neutral";
-        el.innerHTML = `<span class="pr-title">分析中…</span><br><span class="pr-sub">正在结合持仓分布与期权 GEX 判读</span>`;
+        el.innerHTML = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">分析中…</span>${regimeRefreshBtnHtml(true)}</div><div class="pr-sub">正在结合持仓分布与期权 GEX 判读</div>`;
         el.style.display = "block";
         try {
           const r = await jpost("/api/gex_regime_analysis", 120000, {
@@ -9596,6 +9577,40 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           }
         } catch {
           // 静默：保留上一次右图画线与去重状态，不干扰主图分析
+        }
+      };
+
+      // 手动刷新：右图按自身周期强制重算一次，返回后立刻重画右图支撑/阻力线。
+      const requestCompareGexRegimeAnalysisForce = async () => {
+        if (!__splitViewOn) return;
+        const sym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim();
+        const itv = String(compareLastInterval || "5m").trim().toLowerCase() || "5m";
+        const bars = Array.isArray(comparePriceBars) ? comparePriceBars : [];
+        if (!sym || bars.length < 2) return;
+        const payload = buildRegimeAnalysisPayload(bars, itv, sym);
+        if (!payload) return;
+        const key = _regimePayloadKey(bars, itv, sym);
+        const mySeq = ++__compareAutoAnalysisSeq;
+        __compareAutoAnalysisKey = key;
+        try {
+          const r = await jpost("/api/gex_regime_analysis", 120000, {
+            symbol: sym,
+            exchange: String(lastExchange || "AUTO"),
+            contract_mode: String(lastContractMode || "main"),
+            interval: itv,
+            force: true,
+            lastBarTime: currentLastBarTime(bars),
+            ...payload,
+          });
+          if (mySeq !== __compareAutoAnalysisSeq || !__splitViewOn) return;
+          if (r && r.ok) {
+            __compareRegimeAnalysisCache = { key, result: r };
+            __compareLastRegimeAnalysis = r;
+            syncCompareKeyLevelPriceLines(r);
+            try { saveRegimeAnalysisToStore(r, key); } catch {}
+          }
+        } catch {
+          // 静默：右图刷新失败时保留原有关键位，不影响主图刷新结果
         }
       };
 
@@ -9878,9 +9893,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         return "costbands";                    // 2h 及以上 / 1d
       };
 
-      // K 线 ΔOI → 按价格分桶的净持仓累积（持仓分布底层存量口径）。
-      // 抽出为公共函数，供分布图（buildPositionProfile）与主图多空均价曲线（buildPositionAvgSeries）复用，
-      // 保证两者的“多/空均价”计算口径完全一致。
+      // K 线 ΔOI → 按价格分桶的净持仓累积（持仓分布底层存量口径，仅 buildPositionProfile 使用）。
+      // 主图多空均价曲线已改为不分桶直接加权（buildPosAvgFromPerBar），不再复用本函数；
+      // 本函数产出的分桶 netV/buyV/sellV 只服务于左侧持仓分布的柱形与厚堆峰值。
       // 返回 netV / buyV / sellV / yangV / yinV（每桶累积量）；换月与异常 ΔOI 的过滤逻辑见内注释。
       const accumulateOiBuckets = (bars, interval, lo, hi, step, BUCKETS, bucketIdxOf) => {
         const netV = new Float64Array(BUCKETS);
@@ -9935,8 +9950,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           // 方案A：按 K 线涨跌分块累计原始 |ΔOI·conf|，阳线块 / 阴线块各自独立
           if (up) yangV[idx] += Math.abs(dOi) * conf;
           else yinV[idx] += Math.abs(dOi) * conf;
-          // 增仓：价涨=新开多(+)，价跌=新开空(−)；减仓：价涨=空头平(+)；价跌=多头平(−)
-          const signed = ((dOi > 0) === up ? Math.abs(dOi) : -Math.abs(dOi)) * conf;
+          // 净持仓流量口径（与主图均价线一致）：价涨记多(+)、价跌记空(−)，不区分增减仓。
+          // 旧写法 ((dOi>0)===up) 与下方注释矛盾：减仓时被反向记账，导致峰值严重偏移。
+          const signed = (up ? Math.abs(dOi) : -Math.abs(dOi)) * conf;
           netV[idx] += signed;
           if (signed > 0) buyV[idx] += signed;
           else sellV[idx] += -signed;
@@ -9944,13 +9960,25 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         return { netV, buyV, sellV, yangV, yinV };
       };
 
-      // 由净持仓桶计算多/空均价（按净持仓加权，价位取桶中心价）与峰值价。
-      // 多头均价 = Σ(桶中心价 × 正净持仓) / Σ(正净持仓)；空头均价对称。
-      // ===== 持仓均价线：perBar 增量记录 + 窗口统一分桶 =====
+      // 厚堆峰值价（左侧黄线口径）：按每桶总绝对量 buyV+sellV 取最厚桶的中心价，全零返回 NaN。
+      // 净额会把同价位的多空相互抵消，总量才符合「堆单最厚」的语义；左侧分布图与 LLM 摘要共用此口径。
+      const grossPeakOfBuckets = (buyV, sellV, lo, step, B) => {
+        let peakPrice = NaN;
+        let grossPeak = -1;
+        for (let i = 0; i < B; i += 1) {
+          const gross = Number(buyV && buyV[i]) + Number(sellV && sellV[i]);
+          if (gross > grossPeak) { grossPeak = gross; peakPrice = lo + step * (i + 0.5); }
+        }
+        return grossPeak > 0 ? peakPrice : NaN;
+      };
+
+      // ===== 持仓均价线：perBar 增量记录 + 直接加权输出 =====
       // 只把"逐根 ΔOI"按原样累积成 perBar（与时间强绑定、与坐标系无关），
-      // 输出时再用当前可见窗口的 lo/hi 重新分桶，保证与左侧持仓分布同口径；
-      // 优点：平移缩放不重复累积 ΔOI，且均价不会随价格整体漂移。
-      const POS_AVG_ANCHOR_BUCKETS = 40;   // 均价线桶数（稍密于原 32 桶，提升均价精度）
+      // 输出时按每根的真实成交重心价 anchor 直接加权求多/空均价，不再分桶、不再平滑：
+      // 均价不再随桶数/窗口高度漂移。
+      // pts.peak 是历史遗留的独立峰值（净额口径），现已无消费者：图上黄线、LLM 摘要、规则判读
+      // 统一改用左侧持仓分布的总量峰值（llmPeakValue / grossPeakOfBuckets）。
+      const POS_AVG_ANCHOR_BUCKETS = 40;   // 保留：grossPeakForBars 兜底计算时的桶数
       const POS_AVG_ANCHOR_RESET_RATIO = 0.5; // OI 相对上根跳变超 50% → 视为换月，丢弃该根 ΔOI
       // key → { perBar:[{time,dOi,conf,up,anchor}], prevOi, prevTime, procTo, barSec }
       const __posAvgAnchorStore = new Map();
@@ -9964,9 +9992,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           map.delete(first.value);
         }
       };
-      // 均价线增量累积：把"逐根 ΔOI"存成与坐标系无关的原始记录，输出时再按窗口统一分桶。
-      // 关键点：均价必须始终等于"用当前窗口 lo/hi 分桶后的结果"（与左侧持仓分布同口径），
-      // 否则均价线会跟着价格整体漂移（= 贴着 K 线走），失去"成本线"含义。
+      // 均价线增量累积：把"逐根 ΔOI"存成与坐标系无关的原始记录，输出时按真实重心价直接加权。
+      // 关键点：均价只取决于数据本身，不受桶数、窗口高度、平滑影响；左侧持仓分布虚线复用同一末值。
       // perBar: [{ time, dOi, conf, up, anchor }]，dOi 可为 0（仅用于输出点时推进）
       const mergePerBar = (dst, inc, limit = 8000) => {
         const arr = Array.isArray(dst) ? dst : [];
@@ -10002,7 +10029,46 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         if (!Number.isFinite(lo) || !Number.isFinite(hi) || hi <= lo) return null;
         return { lo, hi };
       };
-      // 用当前窗口重新分桶，逐根输出累积多/空均价（口径与原实现逐字一致，可稳定重算）
+      // 按左侧持仓分布口径计算峰值价（总量 buyV+sellV 最厚桶的中心价）。
+      // 与 buildPositionProfile 共用 accumulateOiBuckets + grossPeakOfBuckets，保证 LLM 摘要与图上黄线同源。
+      // 仅在左侧分布缓存不可用（如未绘制、周期不匹配）时兜底调用。
+      const grossPeakForBars = (bars, interval) => {
+        const range = priceRangeOfBars(bars);
+        if (!range) return NaN;
+        const { lo, hi } = range;
+        const B = POS_AVG_ANCHOR_BUCKETS;
+        const step = (hi - lo) / B;
+        if (!(step > 0)) return NaN;
+        const idxOf = (price) => {
+          let idx = Math.floor((price - lo) / step);
+          if (idx < 0) idx = 0;
+          else if (idx >= B) idx = B - 1;
+          return idx;
+        };
+        const acc = accumulateOiBuckets(bars, interval, lo, hi, step, B, idxOf);
+        return grossPeakOfBuckets(acc.buyV, acc.sellV, lo, step, B);
+      };
+      // 喂给 LLM 的峰值：优先复用左侧持仓分布图当前画的黄线真值（图上看到什么就喂什么），
+      // 仅当缓存未绘制或价格区间与 srcBars 不匹配时，才用 grossPeakForBars 按同口径现算兜底。
+      const llmPeakValue = (bars, interval) => {
+        const range = priceRangeOfBars(bars);
+        if (!range) return NaN;
+        try {
+          for (const slot of [__mainPosCache, __comparePosCache]) {
+            const prof = slot && slot.last;
+            if (!prof) continue;
+            if (Math.abs(Number(prof.lo) - range.lo) > 1e-9 || Math.abs(Number(prof.hi) - range.hi) > 1e-9) continue;
+            const p = Number(prof.keyPrices && prof.keyPrices.peakPrice);
+            if (Number.isFinite(p)) return p;
+          }
+        } catch {}
+        return grossPeakForBars(bars, interval);
+      };
+      // 逐根输出累积多/空均价：直接用每根 K 线的成交重心价 anchor 加权，不再归桶、不再做三点平滑。
+      // 旧实现把 ΔOI 归到桶里、再用桶中心价加权，均价会随桶数/窗口高度漂移（矮窗口 16 桶偏差可达 60+ 点，
+      // 叠加平滑可到 128 点）；现在每根按真实重心价入账，均价只取决于数据本身，左右两图共用同一结果。
+      // 仍在此累积 netV 并输出 pts.peak（净额峰值），但已无消费者，保留仅为兼容历史调用。
+      // 真正的峰值统一走 grossPeakOfBuckets（总量口径），供图上黄线与 LLM 摘要使用。
       const buildPosAvgFromPerBar = (perBar, lo, hi, interval) => {
         const B = POS_AVG_ANCHOR_BUCKETS;
         const step = (hi - lo) / B;
@@ -10012,28 +10078,36 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const long = [];
         const short = [];
         const peakArr = [];
+        let longSum = 0;
+        let longW = 0;
+        let shortSum = 0;
+        let shortW = 0;
         for (const r of perBar) {
           const anchor = Number(r && r.anchor);
           const dOi = Number(r && r.dOi);
           const conf = Number(r && r.conf);
           if (Number.isFinite(anchor) && Number.isFinite(dOi) && dOi !== 0 && Number.isFinite(conf) && conf > 0
               && anchor >= lo && anchor <= hi) {
+            // 净持仓流量口径：价涨记多、价跌记空（与 accumulateOiBuckets 的注释语义一致）
+            const signed = (r.up ? Math.abs(dOi) : -Math.abs(dOi)) * conf;
+            if (signed > 0) { longSum += anchor * signed; longW += signed; }
+            else if (signed < 0) { shortSum += anchor * -signed; shortW += -signed; }
+            // 峰值单独按分桶取最大桶中心价，不参与多空均价（供自动支撑阻力分析使用）
             let idx = Math.floor((anchor - lo) / step);
             if (idx < 0) idx = 0;
             else if (idx >= B) idx = B - 1;
-            netV[idx] += (r.up ? Math.abs(dOi) : -Math.abs(dOi)) * conf;
+            netV[idx] += signed;
           }
-          const { longAvg, shortAvg } = computeLongShortAvg(netV, lo, step, B);
+          const time = Number(r && r.time);
+          if (!Number.isFinite(time)) continue;
+          if (longW > 0) long.push({ time, value: longSum / longW, dOi: Number(r.dOi) || 0, up: !!r.up });
+          if (shortW > 0) short.push({ time, value: shortSum / shortW, dOi: Number(r.dOi) || 0, up: !!r.up });
           let peakPrice = NaN;
           let peakAbs = -1;
           for (let i = 0; i < B; i += 1) {
             const mag = Math.abs(netV[i]);
             if (mag > peakAbs) { peakAbs = mag; peakPrice = lo + step * (i + 0.5); }
           }
-          const time = Number(r && r.time);
-          if (!Number.isFinite(time)) continue;
-          if (Number.isFinite(longAvg)) long.push({ time, value: longAvg, dOi: Number(r.dOi) || 0, up: !!r.up });
-          if (Number.isFinite(shortAvg)) short.push({ time, value: shortAvg, dOi: Number(r.dOi) || 0, up: !!r.up });
           if (peakAbs > 0 && Number.isFinite(peakPrice)) peakArr.push({ time, value: peakPrice });
         }
         return { long, short, peak: peakArr };
@@ -10395,11 +10469,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const longV = new Float64Array(BUCKETS).map((_, i) => (netV[i] > 0 ? netV[i] : 0));
         const shortV = new Float64Array(BUCKETS).map((_, i) => (netV[i] < 0 ? -netV[i] : 0));
         // 关键价位：厚堆峰值价 + 多空成本均（供分布图自身标注）
-        // peakPrice = |netV| 最大那一桶的中心价；找不到时为 NaN
-        let peakPrice = NaN;
-        for (let i = 0; i < BUCKETS; i += 1) {
-          if (Math.abs(netV[i]) === peak) { peakPrice = lo + step * (i + 0.5); break; }
-        }
+        // 峰值按"总绝对量"(buyV+sellV) 取最厚桶，而非净额 |netV|：
+        // 净额会把同价位的多空相互抵消，真正堆单密集处反而可能被抹平；总量才符合"厚堆"语义。
+        // 复用 grossPeakOfBuckets，与喂给 LLM 的峰值摘要同源；找不到（全零）时为 NaN。
+        const peakPrice = grossPeakOfBuckets(buyV, sellV, lo, step, BUCKETS);
         const keyPrices = { peakPrice, longAvg, shortAvg };
         return { lo, hi, step, buckets: BUCKETS, longV, shortV, netV, recentDelta, peak, normBase, longAvg, shortAvg, buyV, sellV, useTickRecent, openLongV, openShortV, closeBuyV, closeSellV, keyPrices, viewMode, yangV, yinV, yangPeak, yinPeak, yangBase, yinBase };
       };
@@ -10665,14 +10738,15 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             ctx.restore();
           });
         };
-        // 多/空成本均价与峰值价：视野外时贴边横向排布，并登记占用行（供 GEX 越界标签避让）
+        // 持仓峰值价：视野外时贴边横向排布，并登记占用行（供 GEX 越界标签避让）
         drawPositionAvgLines(ctx, series, prof, left, right, height, true, offTopY, offBottomY);
         drawPositionProfile.offscreenTop = offTopY.slice();
         drawPositionProfile.offscreenBottom = offBottomY.slice();
         ctx.restore();
       };
 
-      // 多/空成本均价虚线（通用）：xLeft~xRight 横向范围
+      // 持仓峰值价虚线（通用）：xLeft~xRight 横向范围
+      // 多均/空均虚线已移除——主图均价曲线已覆盖该信息，此处只保留左侧独有的峰值价。
       // edgeTop / edgeBottom 用于回传视野外标记占用的贴边行位（供 GEX 越界标签避让）。
       const drawPositionAvgLines = (ctx, series, prof, xLeft, xRight, height, label, edgeTop, edgeBottom) => {
         if (!prof) return;
@@ -10695,7 +10769,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           ctx.lineTo(xRight, py);
           ctx.stroke();
           ctx.setLineDash([]);
-          // 末端标签：带价格，便于区分两条均价线
+          // 末端标签：带价格（当前仅峰值线使用）
           if (label && (xRight - xLeft) > 46) {
             const text = `${tag} ${Number(avg).toFixed(2)}`;
             ctx.font = `bold ${isPortraitCompact() ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
@@ -10730,8 +10804,6 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             ctx.restore();
           });
         };
-        drawOne(prof.longAvg, "rgba(38,214,150,0.9)", "多均");
-        drawOne(prof.shortAvg, "rgba(255,92,110,0.9)", "空均");
         // 持仓峰值价同样可能在视野外，参与贴边避让
         if (prof.keyPrices && Number.isFinite(prof.keyPrices.peakPrice)) {
           drawOne(prof.keyPrices.peakPrice, "rgba(255,196,84,0.9)", "峰值");
@@ -12310,11 +12382,6 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         btn.setAttribute("aria-pressed", on ? "true" : "false");
         btn.setAttribute("aria-label", on ? "关闭实时更新" : "开启实时更新");
         btn.title = on ? "实时更新已开启" : "实时更新已关闭";
-        const status = document.getElementById("statusConnection");
-        if (status) {
-          status.classList.toggle("is-off", !on);
-          status.textContent = on ? "行情连接" : "实时已暂停";
-        }
       };
 
       let __workbenchCrosshairOn = true;
@@ -12363,25 +12430,6 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           } catch {}
         }
       };
-      // Intl.DateTimeFormat 构造开销大（约 0.1~0.5ms），但实例不可变可复用。
-      // 原先每秒 updateWorkbenchClock 都新建一次，纯属白开销。
-      const WORKBENCH_CLOCK_FMT = new Intl.DateTimeFormat("zh-CN", {
-        timeZone: "Asia/Shanghai",
-        hour: "2-digit",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: false,
-      });
-      const updateWorkbenchClock = () => {
-        const el = document.getElementById("statusClock");
-        if (!el) return;
-        try {
-          const value = WORKBENCH_CLOCK_FMT.format(new Date());
-          el.textContent = `北京时间 ${value}`;
-        } catch {
-          el.textContent = "北京时间";
-        }
-      };
       const selectWorkbenchSidebarTab = (name) => {
         const selected = name === "gex" ? "gex" : "watchlist";
         document.querySelectorAll("[data-sidebar-tab]").forEach((btn) => {
@@ -12410,6 +12458,69 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         posAvgRegimeBtn.setAttribute("aria-pressed", __posAvgRegimeVisible ? "true" : "false");
       };
       syncPosAvgRegimeBtn();
+
+      // 分析卡片里的「刷新分析」：强制跳过后端缓存重算，结果返回后自动重画支撑/阻力线。
+      // 用事件委托，因为 buildCharts / renderRegimeAnalysis 会反复重建卡片 DOM。
+      let __manualRegimeRefreshing = false;
+      const setRegimeRefreshButtonsBusy = (busy) => {
+        document.querySelectorAll(`[data-action="${REGIME_REFRESH_ACTION}"]`).forEach((b) => {
+          b.disabled = busy;
+          b.textContent = busy ? "刷新中…" : "↻ 刷新分析";
+        });
+      };
+      const refreshRegimeAnalysisManually = async () => {
+        if (__manualRegimeRefreshing) return;
+        if (!Array.isArray(priceBars) || priceBars.length < 2) {
+          showErr("图表数据尚未就绪，请稍后再试");
+          return;
+        }
+        __manualRegimeRefreshing = true;
+        setRegimeRefreshButtonsBusy(true);
+        try {
+          // 卡片可能处于关闭状态；从顶栏 GX 图标点开后仍允许直接刷新。
+          if (!__posAvgRegimeVisible) { __posAvgRegimeVisible = true; syncPosAvgRegimeBtn(); }
+          __regimeLlmActive = true;
+          updatePosAvgRegime(positionAvgSeriesFor(priceBars, lastInterval), priceBars);
+          const el = document.getElementById("posAvgRegime");
+          const fallback = computePosAvgRegime(positionAvgSeriesFor(priceBars, lastInterval), priceBars);
+          await requestGexRegimeAnalysis(el, fallback, true);
+
+          // 手动刷新出来的结论就是当前 K 线的最新版本：同步去重 key 与本地留存，
+          // 防止随后的一次自动分析又把旧结论覆盖回来。
+          const key = _regimePayloadKey();
+          __autoAnalysisKey = key;
+          const r = __lastRegimeAnalysis;
+          if (r && r.ok) {
+            try { saveRegimeAnalysisToStore(r, key); } catch {}
+          }
+
+          // 双图模式下右图按自己的周期独立更新；同合约同周期时直接复用主图结果，避免重复调模型。
+          if (__splitViewOn) {
+            const cSym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim().toUpperCase();
+            const cItv = String(compareLastInterval || "5m").trim().toLowerCase() || "5m";
+            const mSym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+            if (cSym && cItv && r && r.ok && cItv === String(lastInterval).trim().toLowerCase() && cSym === mSym) {
+              __compareLastRegimeAnalysis = r;
+              __compareRegimeAnalysisCache = { key: _regimePayloadKey(comparePriceBars, cItv, cSym), result: r };
+              __compareAutoAnalysisKey = __compareRegimeAnalysisCache.key;
+              try { syncCompareKeyLevelPriceLines(r); } catch {}
+              try { saveRegimeAnalysisToStore(r, __compareRegimeAnalysisCache.key); } catch {}
+            } else {
+              await requestCompareGexRegimeAnalysisForce();
+            }
+          }
+        } finally {
+          __manualRegimeRefreshing = false;
+          setRegimeRefreshButtonsBusy(false);
+        }
+      };
+      document.addEventListener("click", (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest(`[data-action="${REGIME_REFRESH_ACTION}"]`) : null;
+        if (!btn) return;
+        e.preventDefault();
+        refreshRegimeAnalysisManually();
+      });
+
       const togglePosAvgRegime = () => {
         __posAvgRegimeVisible = !__posAvgRegimeVisible;
         syncPosAvgRegimeBtn();
@@ -12736,8 +12847,6 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         scheduleResumeRecovery(__hiddenAt ? (Date.now() - __hiddenAt) : 0);
         startActiveGexAutoRefresh();
       });
-      updateWorkbenchClock();
-      setInterval(updateWorkbenchClock, 1000);
       selectWorkbenchSidebarTab("watchlist");
       renderWorkbenchWatchlist();
       renderWorkbenchGex();
