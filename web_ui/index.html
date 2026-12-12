@@ -2516,11 +2516,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
               <div class="panel-meta mono" id="comparePanelMeta"></div>
               <select id="compareInterval" title="右图周期">
                 <option value="2m">2m</option>
-                <option value="5m">5m</option>
+                <option value="5m" selected="">5m</option>
                 <option value="15m">15m</option>
                 <option value="30m">30m</option>
-                <option value="1h" selected="">1h</option>
-                <option value="4h">4h</option>
+                <option value="1h">1h</option>
                 <option value="1d">1d</option>
               </select>
             </div>
@@ -3090,6 +3089,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let __loading = false;
       let __pending = false;
       let __pendingRequested = "";
+      let __pendingRequestedAt = 0;   // 最近一次排队请求的时刻（切品种/周期），用于识别过期排队
+      let __lastCompletedKey = "";    // 最近一次真正加载完成的 品种|周期（晚到的排队请求与之一致则丢弃）
       let __pendingResetMainView = false;
       let __pendingResetCompareView = false;
       let __resetMainViewOnNextLoad = false;
@@ -3201,7 +3202,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let compareSeatNetMode = false;
       let compareLastResolvedSymbol = "";
       let compareLastRequestedSymbol = "";
-      let compareLastInterval = "1h";
+      let compareLastInterval = "5m";
       let compareLastTick = 0;
       let __compareBarByTime = new Map();
       let __compareCvdByTime = new Map();
@@ -5084,7 +5085,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         el.addEventListener("dblclick", () => onUserScale(), { passive: true });
       };
       const isSplitViewAllowed = () => !isPortraitCompact();
-      const getCompareInterval = () => String(document.getElementById("compareInterval")?.value || compareLastInterval || "1h").trim().toLowerCase() || "1h";
+      const getCompareInterval = () => String(document.getElementById("compareInterval")?.value || compareLastInterval || "5m").trim().toLowerCase() || "5m";
       const syncMainIntervalControls = (value) => {
         const v = String(value || "").trim().toLowerCase();
         if (!v) return;
@@ -5112,9 +5113,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const grid = document.querySelector(".grid");
         try { if (grid) grid.classList.toggle("split-mode", __splitViewOn); } catch {}
         if (__splitViewOn && resetIntervals) {
-          syncMainIntervalControls("5m");
+          // 双屏默认周期：左图（主图）1h，右图（对比图）5m
+          syncMainIntervalControls("1h");
           const compareIntervalEl = document.getElementById("compareInterval");
-          try { if (compareIntervalEl) compareIntervalEl.value = "1h"; } catch {}
+          try { if (compareIntervalEl) compareIntervalEl.value = "5m"; } catch {}
         }
         if (!__splitViewOn) {
           closeCompareView();
@@ -7053,7 +7055,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         __keyLevelPriceLines = [];
         __autoAnalysisKey = "";
         __autoAnalysisSeq += 1;
-        __lastRegimeAnalysis = null;
+        // 注意：不要清空 __lastRegimeAnalysis。
+        // 它只跟随「合约 / 周期 / 最新K线」变化，与图表实例无关；清空后 buildCharts 末尾
+        // 的 syncKeyLevelPriceLines(__lastRegimeAnalysis) 就画不出线，必须等空闲回调里
+        // runAutoGexAnalysis 命中缓存后才会重新画，表现为「关键位线慢一拍才出来」。
+        // 保留它，周期相同的重建可立即重画；周期不同时由 buildCharts 按
+        // result.interval/symbol 校验后兜底进入自动分析，不会画错周期的价位。
         try { cancelAutoGexAnalysisIdle(); } catch {}
         try { if (__autoRegimeReanalysisTimer) clearTimeout(__autoRegimeReanalysisTimer); } catch {}
         __autoRegimeReanalysisTimer = 0;
@@ -8746,6 +8753,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let __compareKeyLevelPriceLines = []; // 右图（双图）关键位 priceLine 句柄
       let __autoAnalysisKey = "";         // 自动分析去重：同一 合约|周期|最新K线|交易时段 只自动跑一次
       let __autoAnalysisSeq = 0;          // 自动分析请求序号，切合约/周期时递增使其失效
+      let __autoAnalysisInflight = false; // 自动分析请求在途（避免恢复旧结论打断进行中的请求）
       let __autoRegimeReanalysisTimer = 0; // 新K线触发重新解读的去抖定时器
       let __autoGexIdleHandle = 0;         // 首屏空闲后自动分析的调度句柄（去抖）
       let __autoGexIdleCanceler = null;    // 切合约/周期时取消未执行的空闲调度
@@ -8785,6 +8793,143 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         try { sess = resolveHistorySessionKey(sym, Date.now() / 1000, false) || ""; } catch {}
         return [sym, String(intervalArg || lastInterval).trim().toLowerCase(),
                 String(currentLastBarTime(barsArg)), sess].join("|");
+      };
+
+      // ===== 分析结论本地留存 =====
+      // 需求：切走品种/周期再回来，只要仍在（周期 TTL 与交易时段）有效范围内就直接复用；
+      // 非交易时间保留收盘那一份，没有才补算一份并存下。这样刷新页面、关开双屏都不必重新调模型。
+      // 存储按「合约|周期」索引，键与 key 解析互相独立，避免把「策略」和「结论」绑死。
+      const REGIME_STORE_KEY = "gex.regimeAnalysis.store.v1";
+      const REGIME_STORE_MAX_ENTRIES = 60;
+      const REGIME_STORE_FALLBACK_TTL = 6 * 3600;   // 无法判定周期时的兜底有效期
+      let __regimeStoreCache = null;
+      const readRegimeStore = () => {
+        if (__regimeStoreCache && typeof __regimeStoreCache === "object") return __regimeStoreCache;
+        try {
+          const raw = localStorage.getItem(REGIME_STORE_KEY);
+          const obj = raw ? JSON.parse(raw) : null;
+          __regimeStoreCache = (obj && typeof obj === "object") ? obj : {};
+        } catch { __regimeStoreCache = {}; }
+        return __regimeStoreCache;
+      };
+      const writeRegimeStore = (store) => {
+        try {
+          const keys = Object.keys(store || {});
+          if (keys.length > REGIME_STORE_MAX_ENTRIES) {
+            keys.sort((a, b) => Number((store[b] || {}).savedAt || 0) - Number((store[a] || {}).savedAt || 0));
+            const kept = {};
+            for (const k of keys.slice(0, REGIME_STORE_MAX_ENTRIES)) kept[k] = store[k];
+            store = kept;
+          }
+          __regimeStoreCache = store;
+          localStorage.setItem(REGIME_STORE_KEY, JSON.stringify(store));
+        } catch {}
+      };
+      const regimeStoreIndexKey = (sym, itv) => {
+        const s = String(sym || "").trim().toUpperCase();
+        const i = String(itv || "").trim().toLowerCase();
+        return s && i ? `${s}|${i}` : "";
+      };
+      const intervalTtlSec = (itv) => {
+        const v = String(itv || "").trim().toLowerCase();
+        if (v === "1w") return 7 * 86400;
+        if (v === "1m") return 60;
+        if (v === "2m") return 120;
+        if (v === "5m") return 300;
+        if (v === "15m") return 900;
+        if (v === "30m") return 1800;
+        if (v === "1h") return 3600;
+        if (v === "2h") return 7200;
+        if (v === "4h") return 14400;
+        if (v === "1d") return 86400;
+        return REGIME_STORE_FALLBACK_TTL;
+      };
+      const saveRegimeAnalysisToStore = (result, key) => {
+        if (!result || !result.ok) return;
+        const sym = String(result.symbol || "").trim().toUpperCase();
+        const itv = String(result.interval || "").trim().toLowerCase();
+        const idx = regimeStoreIndexKey(sym, itv);
+        if (!idx) return;
+        const store = readRegimeStore();
+        // 一并记下结论所属 K 线时间，供有效期判定按「K 线边界」而非单纯写入时刻计算
+        let barTime = 0;
+        try {
+          const parts = String(key || "").split("|");
+          const n = Number(parts[2]);
+          if (Number.isFinite(n) && n > 0) barTime = n > 1e11 ? Math.floor(n / 1000) : n;
+        } catch {}
+        store[idx] = { key: String(key || ""), result, savedAt: Date.now(), barTime, trading: isTradingTimeNow(sym) };
+        writeRegimeStore(store);
+      };
+      // 取本地上一次保存的结论：交易时段内按周期 TTL 判活；非交易时间不按 TTL 过期，
+      // 一律视为「收盘那一份」可用（新交易日开盘由新 K 线/新会话 key 自然换掉）。
+      // 结论有效期判定（与后端 `_gex_regime_cache_get` 保持同一口径）：
+      // 以「写入时刻」为起点，但至少沿用至该结论所属 K 线收盘（锚点取两者较大值）。
+      // 这样 5m 在第 4 分钟算出的结论，1 分钟后 K 线收盘、下一根 K 线开始才失效，
+      // 不会因为写入时间差一点就过期重算；收盘后旧的结论也不会被无限延用。
+      // 结论兜底有效期（与后端 `_gex_regime_expire_at` 同一口径）：
+      // 正常走「按 K 线判活」——同一根 K 线内结论一直可用，出新 K 线才重算。
+      // 这个时间兜底只在「拿不到当前 K 线时间、无法比对」时用来避免脏数据永久留存。
+      const regimeEntryExpireAt = (savedAtMs, barTimeSec, itv) =>
+        Number(savedAtMs || 0) + intervalTtlSec(itv) * 1000;
+      // 结论有效性判定（与后端 `_gex_regime_cache_get` 同一口径）：
+      // 结论只对「它所属的那一根 K 线」有效。当前 K 线没变 -> 一直可用；
+      // 回来时已经是新 K 线（lastBarTime 变了）-> 换 key，需要重新分析。
+      // 不按分钟计时：第 4 分钟算出的 5m 结论，只要还没出新 K 线就一直有效。
+      const loadRegimeAnalysisFromStore = (sym, itv, currentBarSec) => {
+        const idx = regimeStoreIndexKey(sym, itv);
+        if (!idx) return null;
+        const store = readRegimeStore();
+        const ent = store[idx];
+        if (!ent || !ent.result || !ent.result.ok) return null;
+        const savedAt = Number(ent.savedAt || 0);
+        if (!Number.isFinite(savedAt) || savedAt <= 0) return null;
+        const trading = isTradingTimeNow(sym);
+        // 结论文档所属 K 线：优先用条目字段，其次从 key 解析（key 形如 合约|周期|最新K线|时段）
+        let barSec = Number(ent.barTime || 0);
+        if (!Number.isFinite(barSec) || barSec <= 0) {
+          try {
+            const parts = String(ent.key || "").split("|");
+            const n = Number(parts[2]);
+            if (Number.isFinite(n) && n > 0) barSec = n > 1e11 ? Math.floor(n / 1000) : n;
+          } catch {}
+        }
+        if (trading) {
+          const curBar = Number(currentBarSec || 0);
+          // 有新 K 线（且能判断出当前 K 线）-> 旧结论作废，重新算
+          if (curBar > 0 && barSec > 0 && curBar !== barSec) return null;
+          // 无法判定当前 K 线时才退回按周期计时兜底
+          if (!(curBar > 0) && Date.now() >= regimeEntryExpireAt(savedAt, barSec, itv)) return null;
+        } else if ((Date.now() - savedAt) / 1000 > 30 * 86400) {
+          return null;  // 收盘结论：同一交易时段内一直沿用，超过 30 天才丢弃（避免历史脏数据）
+        }
+        return { entry: ent, trading };
+      };
+      // 静默恢复主图结论：内存里的结论跟当前「合约 + 周期」对不上时，用本地留存的那份补上。
+      // 注意：不能只看 __lastRegimeAnalysis.ok —— 切周期时它可能还挂着上一个周期的结论，
+      // 那种情况下必须允许用当前周期的留存覆盖掉，否则会一直显示错周期的关键位。
+      const restoreRegimeAnalysisFromStore = (symArg, itvArg) => {
+        if (__autoAnalysisInflight) return false;
+        const sym = String(symArg || lastResolvedSymbol || lastRequestedSymbol || "").trim();
+        const itv = String(itvArg || lastInterval || "").trim().toLowerCase();
+        if (!sym || !itv) return false;
+        if (__lastRegimeAnalysis && __lastRegimeAnalysis.ok
+          && String(__lastRegimeAnalysis.interval || "").trim().toLowerCase() === itv
+          && String(__lastRegimeAnalysis.symbol || "").trim().toUpperCase() === sym.toUpperCase()) {
+          return false;  // 已经是当前合约 + 当前周期的结论，不用动
+        }
+        const got = loadRegimeAnalysisFromStore(sym, itv, currentLastBarTime());
+        if (!got) return false;
+        __lastRegimeAnalysis = got.entry.result;
+        if (got.entry.key) __autoAnalysisKey = got.entry.key;
+        try { syncKeyLevelPriceLines(__lastRegimeAnalysis); } catch {}
+        try {
+          const el = document.getElementById("posAvgRegime");
+          if (el && __posAvgRegimeVisible && Array.isArray(priceBars) && priceBars.length >= 2) {
+            renderRegimeAnalysis(el, __lastRegimeAnalysis, computePosAvgRegime(positionAvgSeriesFor(priceBars, itv), priceBars));
+          }
+        } catch {}
+        return true;
       };
 
       // 组装给后端的持仓分布摘要：均价线最新值 + 价格相对位置 + 近几根价仓变化。
@@ -8988,6 +9133,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const syncCompareKeyLevelPriceLines = (result) => {
         clearKeyLevelPriceLines(compareSeries, __compareKeyLevelPriceLines);
         __compareKeyLevelPriceLines = [];
+        // 传入 result 时也必须再过一遍「合约 + 周期」校验（compareRegimeResult 只看内部变量，
+        // 显式传参会绕过它），确保切品种/切周期后旧结论不会被画到新图上。
         const r = compareRegimeResult(result);
         __compareKeyLevelPriceLines = createKeyLevelPriceLines(compareSeries, r);
         try { scheduleCompareVpDraw(); } catch {}
@@ -9016,6 +9163,19 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           syncKeyLevelPriceLines(__lastRegimeAnalysis);
           if (el) renderRegimeAnalysis(el, __regimeAnalysisCache.result, fallbackRegime);
           return;
+        }
+        // 先用同合约+同周期的旧结论占位（渲染状态条 + 画关键位），避免切换周期后长时间空白；
+        // 不污染 __lastRegimeAnalysis（它必须与当前周期严格对应），也不改缓存 key。
+        const staleOk = (() => {
+          const x = __lastRegimeAnalysis;
+          if (!x || !x.ok) return null;
+          const sameItv = String(x.interval || "").trim().toLowerCase() === String(lastInterval || "").trim().toLowerCase();
+          const sameSym = String(x.symbol || "").trim().toUpperCase() === String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+          return (sameItv && sameSym) ? x : null;
+        })();
+        if (staleOk) {
+          syncKeyLevelPriceLines(staleOk);
+          if (el) renderRegimeAnalysis(el, staleOk, fallbackRegime);
         }
         const seq = ++__regimeAnalysisSeq;
         el.className = "posavg-regime is-loading tone-neutral";
@@ -9052,20 +9212,59 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       //（新K线驱动的重新解读由 scheduleAutoRegimeReanalysis 的交易时段守卫拦截）。
       // 手动点 GX 按钮完全不受交易时段限制。
       const runAutoGexAnalysis = async () => {
-        if (!isTradingTimeNow(String(lastResolvedSymbol || lastRequestedSymbol || "")) && __autoAnalysisKey) return;
+        const autoSym = String(lastResolvedSymbol || lastRequestedSymbol || "");
+        // 非交易时间：不主动重算，直接沿用已保存的那份收盘结论；
+        // 只有“这个合约+周期从来没有存过一份”时才补算一次并存下来。
+        if (!isTradingTimeNow(autoSym)) {
+          if (loadRegimeAnalysisFromStore(autoSym, lastInterval, currentLastBarTime())) {
+            try { restoreRegimeAnalysisFromStore(autoSym, lastInterval); } catch {}
+            return;
+          }
+        }
         const payload = buildRegimeAnalysisPayload();
         if (!payload) return;
         const key = _regimePayloadKey();
-        if (key === __autoAnalysisKey) return;   // 同一 合约|周期|最新K线|交易时段 只自动跑一次
         __autoAnalysisKey = key;
         const mySeq = ++__autoAnalysisSeq;
         // 命中已有缓存则直接画图，无需重复请求
         if (__regimeAnalysisCache && __regimeAnalysisCache.key === key) {
           __lastRegimeAnalysis = __regimeAnalysisCache.result;
           syncKeyLevelPriceLines(__lastRegimeAnalysis);
+          try { saveRegimeAnalysisToStore(__lastRegimeAnalysis, key); } catch {}
           return;
         }
+        // 反向复用：左图周期刚好等于右图、且右图已有一份同合约同周期的有效结论 -> 直接用，零请求。
+        // 与右图复用左图完全对称，避免双屏互换周期时重复调模型。
         try {
+          if (__splitViewOn) {
+            const mSym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+            const mItv = String(lastInterval || "").trim().toLowerCase();
+            const cItv = String(compareLastInterval || "").trim().toLowerCase();
+            const c = __compareLastRegimeAnalysis;
+            if (c && c.ok && mItv && mItv === cItv
+              && String(c.interval || "").trim().toLowerCase() === mItv
+              && String(c.symbol || "").trim().toUpperCase() === mSym) {
+              __lastRegimeAnalysis = c;
+              __autoAnalysisKey = key;
+              __regimeAnalysisCache = { key, result: c };
+              try { syncKeyLevelPriceLines(c); } catch {}
+              try { saveRegimeAnalysisToStore(c, key); } catch {}
+              return;
+            }
+          }
+        } catch {}
+        // 切周期后先按「同合约+同周期」的旧结论立即画线（不写 __lastRegimeAnalysis），
+        // 避免自动分析请求返回前（尤其是需要调模型时）关键位线一直空着。
+        try {
+          const x = __lastRegimeAnalysis;
+          if (x && x.ok
+            && String(x.interval || "").trim().toLowerCase() === String(lastInterval || "").trim().toLowerCase()
+            && String(x.symbol || "").trim().toUpperCase() === String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase()) {
+            syncKeyLevelPriceLines(x);
+          }
+        } catch {}
+        try {
+          __autoAnalysisInflight = true;
           const r = await jpost("/api/gex_regime_analysis", 120000, {
             symbol: String(lastResolvedSymbol || lastRequestedSymbol || "").trim(),
             exchange: String(lastExchange || "AUTO"),
@@ -9080,9 +9279,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             __regimeAnalysisCache = { key, result: r };
             __lastRegimeAnalysis = r;
             syncKeyLevelPriceLines(r);
+            try { saveRegimeAnalysisToStore(r, key); } catch {}
           }
         } catch {
           // 自动分析失败静默：保留上一次画线与去重状态，不干扰手动分析
+        } finally {
+          __autoAnalysisInflight = false;
         }
       };
 
@@ -9131,23 +9333,92 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       // ===== 双图右图：按自身周期独立做一次 GX 判读 =====
       // 与主图完全分开：右图 bars/周期/合约各自成 key，结果只画到右图 series 与右图贴边指引。
       // 后端落盘缓存已按 interval 分档 TTL，同一「合约+周期+最新K线」只会真正调用一次模型。
+
+      // 左右图结论互通：把右图周期切到与左图相同时，直接复用左图已算好的那份，不再请求模型。
+      // 复用条件必须「合约 + 周期 + 所属K线」三者全一致，否则会画出错周期/错K线的关键位。
+      const pickReusableMainAnalysisForCompare = (sym, itv, barSec) => {
+        const s = String(sym || "").trim().toUpperCase();
+        const i = String(itv || "").trim().toLowerCase();
+        const curBar = Number(barSec || 0);
+        if (!s || !i) return null;
+        // 结论对象本身不带 K 线时间，它记在本地留存条目的 barTime 里；先取主图这段时间的留存条目
+        let mainBar = 0;
+        try {
+          const ent = readRegimeStore()[regimeStoreIndexKey(s, i)];
+          mainBar = Number(ent && ent.barTime || 0);
+        } catch {}
+        const cands = [__regimeAnalysisCache && __regimeAnalysisCache.result, __lastRegimeAnalysis];
+        for (const r of cands) {
+          if (!r || !r.ok) continue;
+          if (String(r.interval || "").trim().toLowerCase() !== i) continue;
+          if (String(r.symbol || "").trim().toUpperCase() !== s) continue;
+          // 左右图 K 线必须对得上：右图能判定当前 K 线、且主图也有 K 线时间时，要求完全一致
+          if (curBar > 0 && mainBar > 0) {
+            const m = mainBar > 1e11 ? Math.floor(mainBar / 1000) : mainBar;
+            if (m !== curBar) continue;
+          }
+          return r;
+        }
+        return null;
+      };
+
       const runCompareAutoGexAnalysis = async () => {
         if (!__splitViewOn) return;
         const sym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim();
-        const itv = String(compareLastInterval || "1h").trim().toLowerCase() || "1h";
+        const itv = String(compareLastInterval || "5m").trim().toLowerCase() || "5m";
         const bars = Array.isArray(comparePriceBars) ? comparePriceBars : [];
         if (!sym || bars.length < 2) return;
-        // 非交易时间：首次进入仍给一次初始解读，之后只在交易时段内随新 K 线重跑
-        if (!isTradingTimeNow(sym) && __compareAutoAnalysisKey) return;
+        const curBarForReuse = currentLastBarTime(bars);
+        // 最优先：右图周期刚好等于左图、且左图已有一份同合约同周期的结论 -> 直接复用，零请求。
+        // 典型场景：双屏默认 1h+5m，把右图周期从 5m 改成 1h（或左图换成 5m），
+        // 此时左图那份结论对右图完全有效，没必要再调一次模型。
+        const reuse = pickReusableMainAnalysisForCompare(sym, itv, curBarForReuse);
+        if (reuse) {
+          __compareLastRegimeAnalysis = reuse;
+          // key 用右图自己的口径生成，避免污染右图去重状态
+          __compareAutoAnalysisKey = _regimePayloadKey(bars, itv, sym);
+          try { syncCompareKeyLevelPriceLines(reuse); } catch {}
+          return;
+        }
+        // 非交易时间：优先沿用本地保存的收盘结论，没有才补算一次并保存
+        if (!isTradingTimeNow(sym)) {
+          const got = loadRegimeAnalysisFromStore(sym, itv, curBarForReuse);
+          if (got) {
+            // 判定必须带「合约 + 周期」：切品种后 __compareLastRegimeAnalysis 可能还挂着上一个
+            // 品种的 ok 结论，那时它虽然 ok 但不能用，必须让本地留存覆盖掉，否则右图会一直
+            // 显示上一个品种的支撑阻力。
+            const x = __compareLastRegimeAnalysis;
+            const sameTarget = !!(x && x.ok
+              && String(x.interval || "").trim().toLowerCase() === itv
+              && String(x.symbol || "").trim().toUpperCase() === String(sym || "").trim().toUpperCase());
+            if (!sameTarget) {
+              __compareLastRegimeAnalysis = got.entry.result;
+              try { syncCompareKeyLevelPriceLines(got.entry.result); } catch {}
+            }
+            // 已有一份可复用的收盘结论：本次不再请求
+            __compareAutoAnalysisKey = got.entry.key || __compareAutoAnalysisKey;
+            return;
+          }
+        }
         const payload = buildRegimeAnalysisPayload(bars, itv, sym);
         if (!payload) return;
+        // 必须传右图自己的 bars/周期/合约，否则会拿到主图的 key（右图周期与主图不同时会误判命中）
         const key = _regimePayloadKey(bars, itv, sym);
-        if (key === __compareAutoAnalysisKey) return;
         __compareAutoAnalysisKey = key;
         const mySeq = ++__compareAutoAnalysisSeq;
+        const curSym = String(sym || "").trim().toUpperCase();
+        const curItv = String(itv || "").trim().toLowerCase();
+        // 与主图同理：清除图表实例时不再丢弃分析结论，这里可以先用「同合约 + 同周期」的旧结论
+        // 立即重画关键位线，再走缓存/请求流程；否则关闭再开双屏时右图线也要等空闲调度才出来。
+        const staleOk = !!(__compareLastRegimeAnalysis && __compareLastRegimeAnalysis.ok
+          && String(__compareLastRegimeAnalysis.interval || "").trim().toLowerCase() === curItv
+          && String(__compareLastRegimeAnalysis.symbol || "").trim().toUpperCase() === curSym);
+        if (staleOk) {
+          try { syncCompareKeyLevelPriceLines(__compareLastRegimeAnalysis); } catch {}
+        }
         if (__compareRegimeAnalysisCache && __compareRegimeAnalysisCache.key === key) {
           __compareLastRegimeAnalysis = __compareRegimeAnalysisCache.result;
-          syncCompareKeyLevelPriceLines(__compareLastRegimeAnalysis);
+          syncCompareKeyLevelPriceLines(__compareRegimeAnalysisCache.result);
           return;
         }
         try {
@@ -9165,6 +9436,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             __compareRegimeAnalysisCache = { key, result: r };
             __compareLastRegimeAnalysis = r;
             syncCompareKeyLevelPriceLines(r);
+            try { saveRegimeAnalysisToStore(r, key); } catch {}
           }
         } catch {
           // 静默：保留上一次右图画线与去重状态，不干扰主图分析
@@ -11253,6 +11525,21 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         syncGammaFlipPriceLine();
         // 图表重建后，用已有分析结果重画关键位线（旧 series 的线已随之销毁）
         try { syncKeyLevelPriceLines(__lastRegimeAnalysis); } catch {}
+        const key = _regimePayloadKey();
+        // 只认「同一合约 + 同一周期」的旧结论：重建同周期图表可立刻重画，切周期则走新的自动分析
+        const staleSamePeriod = !!(__lastRegimeAnalysis && __lastRegimeAnalysis.ok
+          && String(__lastRegimeAnalysis.interval || "").trim().toLowerCase() === String(lastInterval || "").trim().toLowerCase()
+          && String(__lastRegimeAnalysis.symbol || "").trim().toUpperCase() === String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase());
+        if (staleSamePeriod && (__regimeAnalysisCache ? __regimeAnalysisCache.key !== key : true)) {
+          try { syncKeyLevelPriceLines(__lastRegimeAnalysis); } catch {}
+        }
+        // 本地留存兜底：内存里没有「当前合约 + 当前周期」的可用结论时，
+        // 直接用上一次保存的那份（如刷新页面、切周期/切品种回来），避免一进图就要等模型。
+        // 判定必须带合约 + 周期：切到 5m 时 __lastRegimeAnalysis 可能还挂着 1h 的结论，
+        // 那时它是 ok 的但不能当 5m 用，必须去本地留存里取 5m 那份。
+        if (!staleSamePeriod) {
+          try { restoreRegimeAnalysisFromStore(); } catch {}
+        }
         // 兜底自动分析：GEX 回调可能早于此或品种无期权，这里确保数据就绪后仍能触发（内部去重）
         try { scheduleAutoGexAnalysisIdle(); } catch {}
 
@@ -11601,6 +11888,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         syncFavoriteSelectors();
         syncFavButton();
         __hasLoadedOnce = true;
+        // 记录本次真正加载完成的 品种|周期，供 runSafe 判断「绕回来的排队请求」是否可丢弃
+        __lastCompletedKey = `${String(resolved || requested || "").trim().toUpperCase()}|${String(interval || "").trim().toLowerCase()}`;
         syncLowLatencySubchartPolling();
         prewarmSymbol(requested, interval, exchange, contractMode, true);
         schedulePriceVpDraw();
@@ -11618,6 +11907,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
         __compareLoading = true;
         showCompareErr("");
+        // 右图即将重载：立刻清掉上一品种/上一周期的关键位线，否则新数据到达前
+        // 图上会一直挂着上个品种的支撑阻力，任何一次 sync 也会把旧结论重新画回去。
+        try { clearKeyLevelPriceLines(compareSeries, __compareKeyLevelPriceLines); } catch {}
+        __compareKeyLevelPriceLines = [];
         const requested = String(requestedOverride || document.getElementById("sym").value || lastRequestedSymbol || "").trim();
         const exchange = String(document.getElementById("exchange").value || "AUTO").trim().toUpperCase();
         const contractMode = String(syncContractModeByInput(requested) || "main").trim().toLowerCase();
@@ -11738,6 +12031,17 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         scheduleCompareVpDraw();
         openCompareWs(compareLastResolvedSymbol, compareLastInterval);
         syncLowLatencySubchartPolling();
+        // 数据落定后重画右图关键位：加载期间 sync 被拦住了（见 __compareLoading 守卫），
+        // 这里必须补一次，否则切品种后右图的支撑阻力线会一直空着。
+        try { syncCompareKeyLevelPriceLines(); } catch {}
+        // 切品种/切周期后必须重新触发右图分析：
+        // 原先只在图表重建（buildCharts）时才调度，切品种若未重建图表就永远不会再分析，
+        // 导致右图一直挂着上一个品种的结论。这里先清掉可能残留的挂起句柄，再重新排一次。
+        try {
+          cancelCompareAutoGexAnalysisIdle();
+          __compareAutoAnalysisKey = "";   // 清去重 key，确保新品种一定重新走分析
+          scheduleCompareAutoAnalysisIdle();
+        } catch {}
       };
       const runCompareSafe = async (requestedOverride = "", opts = {}) => {
         const resetView = !!(opts && opts.resetView);
@@ -11766,6 +12070,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const resetCompareView = !!(opts && opts.resetCompareView);
         if (__loading) {
           __pendingRequested = String(requestedOverride || document.getElementById("sym")?.value || __pendingRequested || "").trim();
+          __pendingRequestedAt = Date.now();
           __pendingResetMainView = __pendingResetMainView || resetMainView;
           __pendingResetCompareView = __pendingResetCompareView || resetCompareView;
           __pending = true;
@@ -11805,6 +12110,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             __pendingRequested = "";
             __pendingResetMainView = false;
             __pendingResetCompareView = false;
+            // 切走又切回：排队的请求与刚加载完成的一致，说明用户已经绕回来了，
+            // 不必再拉一遍 K 线/GEX（那会让切回变慢），直接复用刚加载好的图表。
+            const pendingKey = `${String(pendingRequested || "").trim().toUpperCase()}|${String(document.getElementById("interval")?.value || lastInterval || "").trim().toLowerCase()}`;
+            if (pendingKey === __lastCompletedKey && !(__syncMainActive)) {
+              return;
+            }
             scheduleAutoLoad(0, pendingRequested, pendingResetMainView, pendingResetCompareView);
             return;
           }

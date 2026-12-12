@@ -5365,8 +5365,35 @@ def _gex_regime_prune_disk() -> None:
         pass
 
 
+def _gex_regime_bar_start_sec(cache_key: str) -> float:
+    """从 cache_key（resolved|interval|gex_sig|lastBarTime）里取结论所属 K 线的起始秒。"""
+    try:
+        parts = str(cache_key).split("|")
+        lb = float(parts[-1] if parts else "")
+        return lb / 1000.0 if lb > 1e11 else lb
+    except Exception:
+        return 0.0
+
+
+def _gex_regime_expire_at(cache_key: str, written_t: float, ttl: float) -> float:
+    """兜底失效时刻：写入时刻 + 周期长度。
+
+    正常情况下结论的有效性由 cache_key 里的 lastBarTime 决定（同一根 K 线永远命中，
+    出新 K 线自动换 key 重算），这个时间兜底只在 key 里拿不到 K 线时间时才会用到，
+    避免脏数据把一条结论永久留存。与前端 `regimeEntryExpireAt` 保持同一口径。
+    """
+    if _gex_regime_bar_start_sec(cache_key) > 0:
+        return float("inf")
+    return float(written_t or 0.0) + float(ttl)
+
+
 def _gex_regime_cache_get(cache_key: str, ttl: float) -> Optional[Dict[str, object]]:
-    """读取落盘结论；超过该周期 TTL 视为过期并顺手删除文件。"""
+    """读取落盘结论；判定过期时顺手删除文件。
+
+    有效性口径：按 K 线判活 —— cache_key 的第四段就是 lastBarTime，同一根 K 线内的
+    结论一直可用（第 4 分钟算出的 5m 结论，第 5 分钟仍然命中；第 6 分钟因为出了新 K 线，
+    key 变了，自然会重新计算）。不按分钟计时淘汰结论。
+    """
     fp = _gex_regime_cache_path(cache_key)
     try:
         if not fp.exists():
@@ -5376,7 +5403,7 @@ def _gex_regime_cache_get(cache_key: str, ttl: float) -> Optional[Dict[str, obje
         result = entry.get("result")
         if t <= 0 or not isinstance(result, dict):
             return None
-        if time.time() - t >= float(ttl):
+        if time.time() >= _gex_regime_expire_at(cache_key, t, ttl):
             try:
                 fp.unlink(missing_ok=True)
             except Exception:
@@ -5559,19 +5586,22 @@ async def api_gex_regime_analysis(payload: dict):
 
     # 把 gex 指纹纳入缓存 key：gex 从无到有、或报价更新后，旧结论自动失效
     gex_sig = str((gex_payload or {}).get("quote_time") or ("has" if gex_payload else "none"))
+    # 缓存 key 只锁定「合约 + 周期 + 最新K线 + 期权快照」：
+    # 结论只对「所属那根 K 线」有效——当前 K 线没变就一直能用，
+    # 出新 K 线（lastBarTime 变）即换 key 重新分析。不按分钟计时。
+    # 持仓分布 / 逐笔仓差 / 隐波快照这些摘要盘中持续漂移，若纳入 key 会让同一根 K 线反复换 key、
+    # 频繁重新调用模型（表现为切周期后长时间「分析中」），因此不再参与 key 计算，
+    # 它们仍完整传给模型，只是不决定「是否复用已有结论」。
     oi_change = body.get("oiChange") if isinstance(body.get("oiChange"), list) else []
     vol_payload = body.get("volatility") if isinstance(body.get("volatility"), dict) else {}
-    # 最新 K 线时间纳入 key：新出 K 线即换 key 重新解读，与按周期 TTL 的复用互不冲突
+    # 最新 K 线时间纳入 key：新出 K 线即换 key 重新解读
     last_bar_time = str(body.get("lastBarTime") or "")
     ttl = _gex_regime_ttl_sec(interval)
-    cache_key = "|".join([str(resolved), interval, gex_sig, last_bar_time,
-                          json.dumps(position, sort_keys=True, ensure_ascii=False),
-                          json.dumps(bars[-6:], sort_keys=True, ensure_ascii=False),
-                          json.dumps(oi_change[-6:], sort_keys=True, ensure_ascii=False),
-                          json.dumps(vol_payload, sort_keys=True, ensure_ascii=False)])
+    cache_key = "|".join([str(resolved), interval, gex_sig, last_bar_time])
 
     if not force:
-        hit = _gex_regime_cache_get(cache_key, ttl)
+        # 同一根 K 线内的结论一直有效：TTL 传 0 表示不做时间淘汰，仅按 K 线（key）区分
+        hit = _gex_regime_cache_get(cache_key, 0.0)
         if hit:
             out = dict(hit)
             out["cached"] = True
@@ -5669,7 +5699,8 @@ async def api_gex_regime_analysis(payload: dict):
         else:
             # 跟随者等待首个请求完成；wait 同样放在线程里，不阻塞事件循环
             await asyncio.to_thread(flight.wait, 100.0)
-        hit = _gex_regime_cache_get(cache_key, ttl)
+        # 与首次读取同一口径：按 K 线判活，不按分钟淘汰
+        hit = _gex_regime_cache_get(cache_key, 0.0)
         if not hit:
             return JSONResponse({"ok": False, "error": "分析暂不可用", "engine": "llm"}, status_code=200)
         out = dict(hit)
