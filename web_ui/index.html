@@ -10745,11 +10745,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         ctx.restore();
       };
 
-      // 持仓峰值价虚线（通用）：xLeft~xRight 横向范围
+      // 持仓峰值价标记：与右侧 GEX 标签一样只做文字标注，不画横向虚线。
       // 多均/空均虚线已移除——主图均价曲线已覆盖该信息，此处只保留左侧独有的峰值价。
       // edgeTop / edgeBottom 用于回传视野外标记占用的贴边行位（供 GEX 越界标签避让）。
       const drawPositionAvgLines = (ctx, series, prof, xLeft, xRight, height, label, edgeTop, edgeBottom) => {
         if (!prof) return;
+        // 与右侧 Call墙 / Put墙 标签完全一致的灰白文字色
+        const peakLabelColor = "rgba(238,238,238,0.98)";
         const offTop = [];
         const offBottom = [];
         const drawOne = (avg, color, tag) => {
@@ -10759,28 +10761,14 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           if (y < 0) { offTop.push({ avg, color, tag }); return; }
           if (y > height) { offBottom.push({ avg, color, tag }); return; }
           const py = Math.floor(y) + 0.5;
+          // 标签样式照抄右侧 Call墙 / Put墙：普通字重等宽字体 + 灰白细描边文字，无底衬。
+          // 不画横向虚线（沿用此前要求）；贴左侧持仓分布柱区右端、右对齐。
           ctx.save();
-          ctx.setLineDash([6, 4]);
-          ctx.lineCap = "round";
-          ctx.strokeStyle = color;
-          ctx.lineWidth = 1.25;
-          ctx.beginPath();
-          ctx.moveTo(xLeft, py);
-          ctx.lineTo(xRight, py);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          // 末端标签：带价格（当前仅峰值线使用）
-          if (label && (xRight - xLeft) > 46) {
-            const text = `${tag} ${Number(avg).toFixed(2)}`;
-            ctx.font = `bold ${isPortraitCompact() ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-            ctx.textBaseline = "middle";
-            ctx.textAlign = "right";
-            const tw = Math.ceil(ctx.measureText(text).width);
-            ctx.fillStyle = "rgba(16,20,28,0.82)";
-            ctx.fillRect(xRight - tw - 6, py - 8, tw + 6, 16);
-            ctx.fillStyle = color;
-            ctx.fillText(text, xRight - 2, py);
-          }
+          const text = `${tag} ${Number(avg).toFixed(2)}`;
+          ctx.font = `${isPortraitCompact() ? 9 : 10}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+          ctx.textBaseline = "middle";
+          ctx.textAlign = "right";
+          drawOutlineText(ctx, text, xRight - 4, py, peakLabelColor);
           ctx.restore();
         };
         const drawOff = (items, above) => {
@@ -10796,17 +10784,17 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             ctx.textAlign = "left";
             ctx.font = `bold ${isPortraitCompact() ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
             const text = `${it.tag} ${Number(it.avg).toFixed(2)}`;
+            // 与右侧 GEX 越界标签统一：淡底衬 + 细描边文字
             const tw = Math.ceil(ctx.measureText(text).width);
-            ctx.fillStyle = "rgba(16,20,28,0.86)";
-            ctx.fillRect(xLeft - 2, edgeY - 9, tw + 8, 18);
-            ctx.fillStyle = it.color;
-            ctx.fillText(text, xLeft + 2, edgeY);
+            drawTagBg(ctx, xLeft - 2, edgeY - 9, tw + 8, 18,
+              softenTagBg("rgba(16,20,28,0.90)", 0.55), "rgba(255,255,255,0.06)");
+            drawOutlineText(ctx, text, xLeft + 2, edgeY, peakLabelColor);
             ctx.restore();
           });
         };
         // 持仓峰值价同样可能在视野外，参与贴边避让
         if (prof.keyPrices && Number.isFinite(prof.keyPrices.peakPrice)) {
-          drawOne(prof.keyPrices.peakPrice, "rgba(255,196,84,0.9)", "峰值");
+          drawOne(prof.keyPrices.peakPrice, "rgba(255,196,84,0.9)", "峰");
         }
         drawOff(offTop, true);
         // 视野下方（价格更低）的标记仍贴在下边界，从底边向上排
