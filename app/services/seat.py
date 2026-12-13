@@ -1,0 +1,723 @@
+import asyncio
+import hashlib
+import hmac
+import json
+import logging
+import math
+import os
+import queue
+import re
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from functools import lru_cache
+from pathlib import Path
+from typing import Dict, List, Optional, Tuple
+
+from fastapi import APIRouter, FastAPI, Query, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.requests import Request
+from starlette.responses import RedirectResponse, Response
+
+
+import sixdim_llm
+import sixdim_score
+from tq_proxy import TqApi, TqAuth, configure_outbound_proxy
+from indicators import candles_from_ohlcv, compute_volume_profile_range, cvd_oscillator, open_interest_flow
+from symbol_resolver import resolve_main_underlying, resolve_secondary_underlying, resolve_underlying
+from tq_service import SubKey, TqKlineService
+try:
+    from gex_core import fetch_snapshot, warm_snapshot_context, resolve_option_underlying
+    GEX_CORE_IMPORT_ERROR = None
+except Exception as _gex_exc:
+    fetch_snapshot = None
+    warm_snapshot_context = None
+    resolve_option_underlying = None
+    GEX_CORE_IMPORT_ERROR = str(_gex_exc)
+try:
+    from feishu_webhook import send_text as feishu_send_text, send_card as feishu_send_card
+except Exception:
+    feishu_send_text = None
+    feishu_send_card = None
+
+
+from app.core.config import DATA_DIR, INTERVAL_TO_BAR_SECONDS, SEAT_NET_DISK_CACHE_DIR, SEAT_NET_LAST_SUCCESS_LIMIT, SEAT_NET_MEMORY_CACHE_LIMIT, SEAT_NET_PREWARM_DAILY_LIMIT, SEAT_NET_PREWARM_ENABLED, SEAT_NET_PREWARM_LIMIT, SEAT_NET_PREWARM_META_PATH, SEAT_NET_PREWARM_ON_START, SEAT_NET_PREWARM_TIME, _SEAT_GROUP_BY_BROKER, _SEAT_NET_CACHE_TTL_SEC, _SEAT_NET_CACHE_VERSION, _SEAT_NET_FAILURE_TTL_SEC, _SEAT_NET_MAX_LOOKBACK_DAYS, _SEAT_NET_STALE_TTL_SEC, _env, _normalize_ranking_broker, _parse_hhmm_to_minutes, logger
+from app.core.state import _SEAT_NET_CACHE, _SEAT_NET_LAST_SUCCESS, _SEAT_NET_LOCK, _SEAT_NET_PREWARM_RUN_LOCK, _SEAT_NET_PREWARM_STATUS, _SEAT_NET_PREWARM_STATUS_LOCK, _SEAT_NET_PREWARM_STOP, _SEAT_NET_PREWARM_THREAD
+from app.services.favorites import _load_favorites
+from app.services.gex import _get_gex_pool_items
+from app.services.market import compute_series
+from app.services.stream import svc
+from app.services.symbols import _resolve_prewarm_symbols
+from app.services.utils import _bar_date_key, _coerce_float, _looks_like_contract_code, _normalize_pool_symbol, _normalize_symbol, _ranking_date_key, _safe_float
+
+class _SeatRankingService:
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._tasks: "queue.Queue[Optional[dict]]" = queue.Queue()
+        self._thread: Optional[threading.Thread] = None
+        self._closing = False
+        self._api: Optional[TqApi] = None
+
+    def close(self) -> None:
+        with self._lock:
+            self._closing = True
+            self._tasks.put(None)
+            thread = self._thread
+        if thread and thread.is_alive():
+            thread.join(timeout=3.0)
+        self._close_api()
+
+    def query_symbol_ranking(self, symbol: str, ranking_type: str, days: int, start_dt, timeout_sec: float = 90.0):
+        with self._lock:
+            if self._closing:
+                raise RuntimeError("席位排名查询服务已关闭")
+            if self._thread is None or not self._thread.is_alive():
+                self._thread = threading.Thread(target=self._worker, name="seat-ranking-service", daemon=True)
+                self._thread.start()
+        task = {
+            "symbol": str(symbol),
+            "ranking_type": str(ranking_type),
+            "days": int(days),
+            "start_dt": start_dt,
+            "event": threading.Event(),
+            "result": None,
+            "error": "",
+        }
+        self._tasks.put(task)
+        if not task["event"].wait(timeout=max(5.0, float(timeout_sec))):
+            raise TimeoutError(f"获取 {symbol}, {ranking_type} 持仓排名信息信息超时，请检查客户端及网络是否正常")
+        if task["error"]:
+            raise RuntimeError(str(task["error"]))
+        return task["result"]
+
+    def _worker(self) -> None:
+        while True:
+            task = self._tasks.get()
+            if task is None:
+                if self._closing:
+                    break
+                continue
+            try:
+                task["result"] = self._execute_query(
+                    symbol=task["symbol"],
+                    ranking_type=task["ranking_type"],
+                    days=task["days"],
+                    start_dt=task["start_dt"],
+                )
+            except Exception as exc:
+                task["error"] = str(exc)
+            finally:
+                task["event"].set()
+        self._close_api()
+
+    def _execute_query(self, symbol: str, ranking_type: str, days: int, start_dt):
+        last_exc: Optional[Exception] = None
+        for attempt in range(2):
+            try:
+                api = self._get_api(reset=(attempt > 0))
+                return api.query_symbol_ranking(symbol, ranking_type=ranking_type, days=days, start_dt=start_dt)
+            except Exception as exc:
+                last_exc = exc
+                self._close_api()
+                time.sleep(0.4 * (attempt + 1))
+        raise RuntimeError(str(last_exc or f"获取 {symbol}, {ranking_type} 持仓排名信息失败"))
+
+    def _get_api(self, reset: bool = False) -> TqApi:
+        if reset:
+            self._close_api()
+        if self._api is not None:
+            return self._api
+        user, password = _env("TQ_USER"), _env("TQ_PASS")
+        if not (user and password):
+            raise RuntimeError("缺少 TQ_USER / TQ_PASS")
+        self._api = TqApi(auth=TqAuth(user, password), disable_print=True)
+        return self._api
+
+    def _close_api(self) -> None:
+        api = self._api
+        self._api = None
+        if api is not None:
+            try:
+                api.close()
+            except Exception:
+                pass
+
+
+_SEAT_RANKING_SERVICE = _SeatRankingService()
+
+
+def _seat_net_cache_file(cache_key: tuple) -> Path:
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"v{cache_key[0]}__{cache_key[1]}__{cache_key[2]}__{cache_key[3]}__{cache_key[4]}")
+    digest = hashlib.sha1(json.dumps(list(cache_key), ensure_ascii=False).encode("utf-8")).hexdigest()[:12]
+    return SEAT_NET_DISK_CACHE_DIR / f"{slug}__{digest}.json"
+
+
+def _load_seat_net_disk_cache(cache_key: tuple) -> Optional[Dict[str, object]]:
+    fp = _seat_net_cache_file(cache_key)
+    if not fp.exists():
+        return None
+    try:
+        entry = json.loads(fp.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    try:
+        at = float(entry.get("at", 0.0))
+        value = dict(entry.get("value") or {})
+    except Exception:
+        return None
+    if at <= 0 or not isinstance(value, dict):
+        return None
+    return {"at": at, "value": value}
+
+
+def _save_seat_net_disk_cache(cache_key: tuple, value: Dict[str, object], at: float) -> None:
+    try:
+        SEAT_NET_DISK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        fp = _seat_net_cache_file(cache_key)
+        tmp = fp.with_suffix(fp.suffix + ".tmp")
+        tmp.write_text(json.dumps({"at": float(at), "value": value}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(fp)
+    except Exception:
+        pass
+
+
+def _seat_net_symbol_cache_file(symbol: str) -> Path:
+    slug = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(symbol or ""))
+    return SEAT_NET_DISK_CACHE_DIR / f"{slug}__v{_SEAT_NET_CACHE_VERSION}__by_symbol.json"
+
+
+def _seat_group_strength(group: object) -> float:
+    values = group if isinstance(group, dict) else {}
+    long_oi = max(0.0, float(_safe_float(values.get("long")) or 0.0))
+    short_oi = max(0.0, float(_safe_float(values.get("short")) or 0.0))
+    gross = long_oi + short_oi
+    if gross <= 0:
+        return float("nan")
+    return (long_oi - short_oi) / gross * 100.0
+
+
+def _seat_net_value_from_totals(date_keys: List[str], totals: Dict[str, Dict[str, object]], error: str = "") -> Dict[str, object]:
+    return {
+        "family": [_seat_group_strength((totals.get(key) or {}).get("family")) if key in totals else float("nan") for key in date_keys],
+        "institution": [_seat_group_strength((totals.get(key) or {}).get("institution")) if key in totals else float("nan") for key in date_keys],
+        "error": str(error or ""),
+    }
+
+
+def _load_seat_net_symbol_cache(symbol: str, date_keys: List[str]) -> Optional[Dict[str, object]]:
+    fp = _seat_net_symbol_cache_file(symbol)
+    if not fp.exists():
+        return None
+    try:
+        entry = json.loads(fp.read_text(encoding="utf-8"))
+        at = float(entry.get("at", 0.0))
+        totals = dict(entry.get("totals") or {})
+    except Exception:
+        return None
+    if at <= 0 or not totals:
+        return None
+    return {"at": at, "value": _seat_net_value_from_totals(date_keys, totals)}
+
+
+def _save_seat_net_symbol_cache(symbol: str, totals: Dict[str, Dict[str, float]], at: float) -> None:
+    try:
+        SEAT_NET_DISK_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        fp = _seat_net_symbol_cache_file(symbol)
+        tmp = fp.with_suffix(fp.suffix + ".tmp")
+        tmp.write_text(json.dumps({"at": float(at), "totals": totals}, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(fp)
+    except Exception:
+        pass
+
+
+def _seat_net_series(symbol: str, bar_times_ms: List[int]) -> Dict[str, object]:
+    """Return daily net positions for the two configured broker groups.
+
+    Ranking data is a post-close daily dataset, so this is deliberately called only
+    for daily bars and cached independently from live K-line subscriptions.
+    """
+    date_keys = [_bar_date_key(t) for t in bar_times_ms if int(t or 0) > 0]
+    if not date_keys:
+        return {"family": [], "institution": [], "error": ""}
+    cache_key = (_SEAT_NET_CACHE_VERSION, str(symbol), date_keys[0], date_keys[-1], len(date_keys))
+    now = time.time()
+    with _SEAT_NET_LOCK:
+        _prune_seat_net_memory_cache_locked(now)
+        cached = _SEAT_NET_CACHE.get(cache_key)
+        if cached:
+            age = now - float(cached.get("at", 0.0))
+            ttl = _SEAT_NET_CACHE_TTL_SEC if bool(cached.get("ok")) else _SEAT_NET_FAILURE_TTL_SEC
+            if age < ttl:
+                return dict(cached["value"])
+        stale_success = _SEAT_NET_LAST_SUCCESS.get(cache_key)
+        if stale_success and now - float(stale_success.get("at", 0.0)) >= _SEAT_NET_STALE_TTL_SEC:
+            stale_success = None
+        if stale_success is None:
+            stale_success = _load_seat_net_symbol_cache(str(symbol), date_keys)
+            if stale_success and now - float(stale_success.get("at", 0.0)) >= _SEAT_NET_STALE_TTL_SEC:
+                stale_success = None
+        if stale_success is None:
+            stale_success = _load_seat_net_disk_cache(cache_key)
+            if stale_success and now - float(stale_success.get("at", 0.0)) >= _SEAT_NET_STALE_TTL_SEC:
+                stale_success = None
+        if cached and (not bool(cached.get("ok"))) and stale_success:
+            return dict(stale_success["value"])
+        if stale_success:
+            _SEAT_NET_LAST_SUCCESS[cache_key] = dict(stale_success)
+            return dict(stale_success["value"])
+
+    unique_date_keys = sorted(set(date_keys))
+    # 席位排名属于日级补充数据，页面即使请求 1200 根 1d K 线，也只查询最近一段窗口，
+    # 避免把上千个交易日的排名一次性拉取到超时。
+    query_days = min(_SEAT_NET_MAX_LOOKBACK_DAYS, max(20, len(unique_date_keys)))
+    try:
+        df_long = _SEAT_RANKING_SERVICE.query_symbol_ranking(symbol, ranking_type="LONG", days=query_days, start_dt=None)
+        df_short = _SEAT_RANKING_SERVICE.query_symbol_ranking(symbol, ranking_type="SHORT", days=query_days, start_dt=None)
+
+        # A broker can appear in only one of the two top-20 lists. Merge both query
+        # results by day/broker before aggregating, rather than counting duplicates.
+        broker_days: Dict[tuple, Dict[str, float]] = {}
+        available_dates = set()
+        for df in (df_long, df_short):
+            for _, row in df.iterrows():
+                date_key = _ranking_date_key(row.get("datetime"))
+                broker_key = _normalize_ranking_broker(row.get("broker"))
+                if not date_key:
+                    continue
+                available_dates.add(date_key)
+                if broker_key not in _SEAT_GROUP_BY_BROKER:
+                    continue
+                item = broker_days.setdefault((date_key, broker_key), {})
+                long_oi = _coerce_float(row.get("long_oi"))
+                short_oi = _coerce_float(row.get("short_oi"))
+                if math.isfinite(long_oi):
+                    item["long"] = long_oi
+                if math.isfinite(short_oi):
+                    item["short"] = short_oi
+
+        totals: Dict[str, Dict[str, object]] = {
+            date_key: {
+                "family": {"long": 0.0, "short": 0.0},
+                "institution": {"long": 0.0, "short": 0.0},
+            }
+            for date_key in available_dates
+        }
+        for (date_key, broker_key), values in broker_days.items():
+            group = _SEAT_GROUP_BY_BROKER[broker_key]
+            group_totals = totals[date_key][group]
+            group_totals["long"] += max(0.0, float(values.get("long", 0.0)))
+            group_totals["short"] += max(0.0, float(values.get("short", 0.0)))
+
+        value = _seat_net_value_from_totals(date_keys, totals)
+        with _SEAT_NET_LOCK:
+            _SEAT_NET_LAST_SUCCESS[cache_key] = {"at": now, "value": dict(value)}
+            _prune_seat_net_memory_cache_locked(now)
+        _save_seat_net_disk_cache(cache_key, dict(value), now)
+        _save_seat_net_symbol_cache(str(symbol), totals, now)
+    except Exception as exc:
+        if stale_success:
+            value = dict(stale_success["value"])
+        else:
+            value = {
+                "family": [float("nan")] * len(date_keys),
+                "institution": [float("nan")] * len(date_keys),
+                "error": str(exc),
+            }
+    with _SEAT_NET_LOCK:
+        _SEAT_NET_CACHE[cache_key] = {"at": now, "value": dict(value), "ok": not bool(value.get("error"))}
+        _prune_seat_net_memory_cache_locked(now)
+    return value
+
+
+def _prune_seat_net_memory_cache_locked(now: Optional[float] = None) -> None:
+    now2 = float(now or time.time())
+    expire_fail_before = now2 - float(_SEAT_NET_FAILURE_TTL_SEC)
+    expire_ok_before = now2 - float(_SEAT_NET_CACHE_TTL_SEC)
+    expire_success_before = now2 - float(_SEAT_NET_STALE_TTL_SEC)
+
+    for cache_key, entry in list(_SEAT_NET_CACHE.items()):
+        at = float((entry or {}).get("at") or 0.0)
+        ttl_edge = expire_ok_before if bool((entry or {}).get("ok")) else expire_fail_before
+        if at <= 0 or at < ttl_edge:
+            _SEAT_NET_CACHE.pop(cache_key, None)
+
+    for cache_key, entry in list(_SEAT_NET_LAST_SUCCESS.items()):
+        at = float((entry or {}).get("at") or 0.0)
+        if at <= 0 or at < expire_success_before:
+            _SEAT_NET_LAST_SUCCESS.pop(cache_key, None)
+
+    overflow_cache = len(_SEAT_NET_CACHE) - int(SEAT_NET_MEMORY_CACHE_LIMIT)
+    if overflow_cache > 0:
+        victims = sorted(
+            _SEAT_NET_CACHE.items(),
+            key=lambda kv: float((kv[1] or {}).get("at") or 0.0),
+        )[:overflow_cache]
+        for cache_key, _ in victims:
+            _SEAT_NET_CACHE.pop(cache_key, None)
+
+    overflow_success = len(_SEAT_NET_LAST_SUCCESS) - int(SEAT_NET_LAST_SUCCESS_LIMIT)
+    if overflow_success > 0:
+        victims = sorted(
+            _SEAT_NET_LAST_SUCCESS.items(),
+            key=lambda kv: float((kv[1] or {}).get("at") or 0.0),
+        )[:overflow_success]
+        for cache_key, _ in victims:
+            _SEAT_NET_LAST_SUCCESS.pop(cache_key, None)
+
+
+def _seat_net_prewarm_seconds_until_next_run(now: Optional[datetime] = None) -> int:
+    """Compute seconds until next prewarm time in local machine time."""
+    dt = (now or datetime.now()).replace(microsecond=0)
+    target_min = _parse_hhmm_to_minutes(SEAT_NET_PREWARM_TIME)
+    if target_min is None:
+        target_min = 3 * 60
+    target = dt.replace(hour=0, minute=0, second=0) + timedelta(minutes=int(target_min))
+    if target <= dt:
+        target = target + timedelta(days=1)
+    return max(1, int((target - dt).total_seconds()))
+
+
+def _seat_net_has_disk_cache() -> bool:
+    try:
+        if not SEAT_NET_DISK_CACHE_DIR.exists():
+            return False
+        for _ in SEAT_NET_DISK_CACHE_DIR.glob("*.json"):
+            return True
+    except Exception:
+        return False
+    return False
+
+
+def _update_seat_net_prewarm_status(**kwargs) -> Dict[str, object]:
+    with _SEAT_NET_PREWARM_STATUS_LOCK:
+        _SEAT_NET_PREWARM_STATUS.update(kwargs)
+        _SEAT_NET_PREWARM_STATUS["thread_alive"] = bool(_SEAT_NET_PREWARM_THREAD and _SEAT_NET_PREWARM_THREAD.is_alive())
+        return dict(_SEAT_NET_PREWARM_STATUS)
+
+
+def _get_seat_net_prewarm_status() -> Dict[str, object]:
+    with _SEAT_NET_PREWARM_STATUS_LOCK:
+        out = dict(_SEAT_NET_PREWARM_STATUS)
+    out["thread_alive"] = bool(_SEAT_NET_PREWARM_THREAD and _SEAT_NET_PREWARM_THREAD.is_alive())
+    out["has_disk_cache"] = _seat_net_has_disk_cache()
+    out["cache_dir"] = str(SEAT_NET_DISK_CACHE_DIR)
+    meta = _load_seat_net_prewarm_meta()
+    out["last_success_day"] = str(meta.get("last_success_day") or "")
+    out["last_meta_reason"] = str(meta.get("last_reason") or "")
+    out["last_meta_processed"] = int(meta.get("last_processed") or 0)
+    return out
+
+
+def _seat_net_today_key(now: Optional[datetime] = None) -> str:
+    return (now or datetime.now()).strftime("%Y-%m-%d")
+
+
+def _seat_net_target_signature(favs: List[str], pools: List[str]) -> str:
+    payload = {
+        "modes": ["main", "secondary"],
+        "favorites": [str(x or "").strip().upper() for x in (favs or [])],
+        "main_pool": [str(x or "").strip().upper() for x in (pools or [])],
+    }
+    return hashlib.sha1(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def _load_seat_net_prewarm_meta() -> Dict[str, object]:
+    try:
+        if not SEAT_NET_PREWARM_META_PATH.exists():
+            return {}
+        raw = SEAT_NET_PREWARM_META_PATH.read_text(encoding="utf-8")
+        data = json.loads(raw or "{}")
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_seat_net_prewarm_meta(meta: Dict[str, object]) -> None:
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = SEAT_NET_PREWARM_META_PATH.with_suffix(SEAT_NET_PREWARM_META_PATH.suffix + ".tmp")
+        tmp.write_text(json.dumps(meta or {}, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(SEAT_NET_PREWARM_META_PATH)
+    except Exception:
+        pass
+
+
+def _should_run_startup_seat_net_prewarm(favs: List[str], pools: List[str]) -> bool:
+    if (not favs) and (not pools):
+        return False
+    if not _seat_net_has_disk_cache():
+        return True
+    meta = _load_seat_net_prewarm_meta()
+    today_key = _seat_net_today_key()
+    target_sig = _seat_net_target_signature(favs, pools)
+    if str(meta.get("last_success_day") or "") != today_key:
+        return True
+    if str(meta.get("target_signature") or "") != target_sig:
+        return True
+    return False
+
+
+def _seat_net_prewarm_items_fav_then_pool() -> tuple[List[str], List[str]]:
+    """Return (favorites, main_pool) items, normalized and de-duplicated with favorites priority."""
+    fav_raws = _load_favorites()
+    pool_raws = _get_gex_pool_items()
+    seen = set()
+    favs: List[str] = []
+    pools: List[str] = []
+    for raw in fav_raws:
+        normalized = _normalize_symbol(raw)
+        if not normalized:
+            continue
+        target = normalized if (_looks_like_contract_code(normalized) or "." in normalized) else _normalize_pool_symbol(normalized)
+        if not target:
+            continue
+        key = str(target).upper()
+        if key in seen:
+            continue
+        seen.add(key)
+        favs.append(target)
+    for raw in pool_raws:
+        norm = _normalize_pool_symbol(raw)
+        if not norm:
+            continue
+        key = norm.upper()
+        if key in seen:
+            continue
+        seen.add(key)
+        pools.append(norm)
+    return favs, pools
+
+
+def _seat_net_prewarm_once(reason: str = "scheduled", allow_weekend: bool = False) -> Dict[str, object]:
+    """Prewarm seat net cache: first favorites, then main pool; each raw warms main+secondary."""
+    favs, pools = _seat_net_prewarm_items_fav_then_pool()
+    target_signature = _seat_net_target_signature(favs, pools)
+    summary: Dict[str, object] = {
+        "ok": True,
+        "reason": str(reason or ""),
+        "favorites_count": len(favs),
+        "main_pool_count": len(pools),
+        "processed": 0,
+        "resolved": [],
+        "skipped": "",
+    }
+    if (not favs) and (not pools):
+        summary["skipped"] = "no_targets"
+        _update_seat_net_prewarm_status(
+            running=False,
+            last_reason=str(reason or ""),
+            last_skipped="no_targets",
+            last_error="",
+            current_raw="",
+            current_resolved="",
+            favorites_count=len(favs),
+            main_pool_count=len(pools),
+        )
+        logger.info("seat_net_prewarm skip: no targets, reason=%s", reason)
+        return summary
+    # 定时任务周末仍可跳过；启动首次/手动触发不受周末限制
+    if not allow_weekend:
+        try:
+            if datetime.now().weekday() >= 5:
+                summary["skipped"] = "weekend"
+                _update_seat_net_prewarm_status(
+                    running=False,
+                    last_reason=str(reason or ""),
+                    last_skipped="weekend",
+                    last_error="",
+                    current_raw="",
+                    current_resolved="",
+                    favorites_count=len(favs),
+                    main_pool_count=len(pools),
+                )
+                logger.info(
+                    "seat_net_prewarm skip: weekend, reason=%s, favorites=%s, main_pool=%s",
+                    reason, len(favs), len(pools)
+                )
+                return summary
+        except Exception:
+            pass
+    if not _SEAT_NET_PREWARM_RUN_LOCK.acquire(blocking=False):
+        summary["skipped"] = "already_running"
+        _update_seat_net_prewarm_status(
+            last_reason=str(reason or ""),
+            last_skipped="already_running",
+            favorites_count=len(favs),
+            main_pool_count=len(pools),
+        )
+        logger.info("seat_net_prewarm skip: already running, reason=%s", reason)
+        return summary
+    _update_seat_net_prewarm_status(
+        running=True,
+        last_reason=str(reason or ""),
+        last_started_at_ms=int(time.time() * 1000),
+        last_finished_at_ms=0,
+        last_processed=0,
+        last_skipped="",
+        last_error="",
+        current_raw="",
+        current_resolved="",
+        favorites_count=len(favs),
+        main_pool_count=len(pools),
+        resolved=[],
+        target_signature=target_signature,
+    )
+    logger.info(
+        "seat_net_prewarm start: reason=%s, allow_weekend=%s, favorites=%s, main_pool=%s, limit=%s",
+        reason, bool(allow_weekend), len(favs), len(pools), SEAT_NET_PREWARM_LIMIT
+    )
+    count = 0
+    seen_resolved = set()
+    try:
+        # 先跑收藏列表，再跑主力池（用户体感更好：常用的先热起来）
+        # 每个品种展开为主力 + 次主力，提前生成日线席位缓存。
+        for raw in (favs + pools):
+            if _SEAT_NET_PREWARM_STOP.is_set():
+                summary["skipped"] = "stopped"
+                break
+            if count >= SEAT_NET_PREWARM_LIMIT:
+                summary["skipped"] = "limit_reached"
+                break
+            _update_seat_net_prewarm_status(current_raw=str(raw or ""), current_resolved="")
+            try:
+                resolved_items = _resolve_prewarm_symbols(raw, exchange="AUTO", contract_mode="main", warm_secondary=True)
+            except Exception as exc:
+                _update_seat_net_prewarm_status(last_error=str(exc), current_raw=str(raw or ""), current_resolved="")
+                logger.warning("seat_net_prewarm resolve failed: raw=%s, reason=%s, error=%s", raw, reason, exc)
+                continue
+            for resolved in resolved_items:
+                if _SEAT_NET_PREWARM_STOP.is_set():
+                    summary["skipped"] = "stopped"
+                    break
+                if count >= SEAT_NET_PREWARM_LIMIT:
+                    summary["skipped"] = "limit_reached"
+                    break
+                resolved_norm = _normalize_symbol(resolved)
+                resolved_key = resolved_norm.upper()
+                if not resolved_norm or resolved_key in seen_resolved:
+                    continue
+                seen_resolved.add(resolved_key)
+                _update_seat_net_prewarm_status(current_raw=str(raw or ""), current_resolved=resolved_norm)
+                # 触发日线序列计算，从而生成/刷新席位净持仓缓存（data/seat_net_cache）
+                try:
+                    compute_series(
+                        svc,
+                        resolved_norm,
+                        INTERVAL_TO_BAR_SECONDS["1d"],
+                        limit=SEAT_NET_PREWARM_DAILY_LIMIT,
+                        exchange="AUTO",
+                        contract_mode="exact",
+                        include_gex=False,
+                    )
+                    count += 1
+                    (summary["resolved"]).append(resolved_norm)
+                except Exception as exc:
+                    # 席位排名依赖 TQ 查询/网络，失败时不阻塞其它品种
+                    _update_seat_net_prewarm_status(last_error=str(exc), current_raw=str(raw or ""), current_resolved=resolved_norm)
+                    logger.warning("seat_net_prewarm compute failed: symbol=%s, reason=%s, error=%s", resolved_norm, reason, exc)
+                time.sleep(0.15)
+            if summary["skipped"] in {"stopped", "limit_reached"}:
+                break
+    finally:
+        _SEAT_NET_PREWARM_RUN_LOCK.release()
+    summary["processed"] = count
+    _update_seat_net_prewarm_status(
+        running=False,
+        last_reason=str(reason or ""),
+        last_finished_at_ms=int(time.time() * 1000),
+        last_processed=count,
+        last_skipped=str(summary["skipped"] or ""),
+        current_raw="",
+        current_resolved="",
+        favorites_count=len(favs),
+        main_pool_count=len(pools),
+        resolved=list(summary["resolved"]),
+        target_signature=target_signature,
+    )
+    if count > 0:
+        _save_seat_net_prewarm_meta(
+            {
+                "last_reason": str(reason or ""),
+                "last_success_day": _seat_net_today_key(),
+                "last_finished_at_ms": int(time.time() * 1000),
+                "last_processed": int(count),
+                "favorites_count": len(favs),
+                "main_pool_count": len(pools),
+                "target_signature": target_signature,
+            }
+        )
+    logger.info(
+        "seat_net_prewarm done: reason=%s, processed=%s, favorites=%s, main_pool=%s, skipped=%s",
+        reason, count, len(favs), len(pools), summary["skipped"] or "-"
+    )
+    return summary
+
+
+def _run_seat_net_prewarm_loop() -> None:
+    # 启动时按“今天是否已预热 + 目标是否变化”决定是否补跑，避免被旧缓存误判跳过
+    if SEAT_NET_PREWARM_ON_START:
+        try:
+            favs, pools = _seat_net_prewarm_items_fav_then_pool()
+            if _should_run_startup_seat_net_prewarm(favs, pools):
+                _seat_net_prewarm_once(reason="startup_auto", allow_weekend=True)
+            else:
+                _update_seat_net_prewarm_status(
+                    running=False,
+                    last_reason="startup_auto",
+                    last_skipped="startup_already_warmed_today",
+                    favorites_count=len(favs),
+                    main_pool_count=len(pools),
+                    target_signature=_seat_net_target_signature(favs, pools),
+                )
+                logger.info(
+                    "seat_net_prewarm skip startup: already warmed today, favorites=%s, main_pool=%s",
+                    len(favs), len(pools)
+                )
+        except Exception:
+            logger.exception("seat_net_prewarm startup run failed")
+    while not _SEAT_NET_PREWARM_STOP.is_set():
+        wait_sec = _seat_net_prewarm_seconds_until_next_run()
+        _SEAT_NET_PREWARM_STOP.wait(timeout=max(1, wait_sec))
+        if _SEAT_NET_PREWARM_STOP.is_set():
+            break
+        try:
+            _seat_net_prewarm_once(reason="scheduled_3am", allow_weekend=False)
+        except Exception:
+            logger.exception("seat_net_prewarm scheduled run failed")
+
+
+def _start_seat_net_prewarm_thread() -> None:
+    global _SEAT_NET_PREWARM_THREAD
+    if not SEAT_NET_PREWARM_ENABLED:
+        _update_seat_net_prewarm_status(running=False, thread_alive=False, last_skipped="disabled")
+        logger.info("seat_net_prewarm thread disabled by config")
+        return
+    if _SEAT_NET_PREWARM_THREAD and _SEAT_NET_PREWARM_THREAD.is_alive():
+        return
+    _SEAT_NET_PREWARM_STOP.clear()
+    logger.info(
+        "seat_net_prewarm thread starting: on_start=%s, time=%s, limit=%s, daily_limit=%s",
+        bool(SEAT_NET_PREWARM_ON_START), SEAT_NET_PREWARM_TIME, SEAT_NET_PREWARM_LIMIT, SEAT_NET_PREWARM_DAILY_LIMIT
+    )
+    _SEAT_NET_PREWARM_THREAD = threading.Thread(target=_run_seat_net_prewarm_loop, name="seat-net-prewarm", daemon=True)
+    _SEAT_NET_PREWARM_THREAD.start()
+    _update_seat_net_prewarm_status(thread_alive=True)
+
+
+def _stop_seat_net_prewarm_thread() -> None:
+    global _SEAT_NET_PREWARM_THREAD
+    _SEAT_NET_PREWARM_STOP.set()
+    th = _SEAT_NET_PREWARM_THREAD
+    if th and th.is_alive():
+        th.join(timeout=2.0)
+    _SEAT_NET_PREWARM_THREAD = None
+    _update_seat_net_prewarm_status(running=False, thread_alive=False, current_raw="", current_resolved="")
+    logger.info("seat_net_prewarm thread stopped")
+

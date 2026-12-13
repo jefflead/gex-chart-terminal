@@ -1,6 +1,14 @@
 """Evaluate the THS price/volume/open-interest score on intraday bars."""
 
 from __future__ import annotations
+import sys as _sys
+from pathlib import Path as _Path
+_SCRIPT_DIR = _Path(__file__).resolve().parent
+_PROJECT_ROOT = _SCRIPT_DIR.parent
+for _p in (str(_PROJECT_ROOT), str(_SCRIPT_DIR)):
+    if _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 
 import json
 import math
@@ -16,8 +24,8 @@ import main
 
 SYMBOLS = baseline.SYMBOLS
 PERIODS = {"15m": 900, "2m": 120}
-RESULT_PATH = Path("ths_intraday_backtest_result.json")
-CACHE_DIR = Path("data/ths_intraday_backtest_cache")
+RESULT_PATH = _PROJECT_ROOT / "ths_intraday_backtest_result.json"
+CACHE_DIR = _PROJECT_ROOT / "data/ths_intraday_backtest_cache"
 PARAMS = {
     "ema_fast": 8,
     "ema_mid": 21,

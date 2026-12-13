@@ -14,6 +14,12 @@ data/gex_snapshot_cache/
 data/regime_analysis_cache/
 data/seat_net_cache/
 data/seat_net_prewarm_meta.json
+data/ths_1h_backtest_cache/
+data/ths_intraday_backtest_cache/
+*_backtest_result.json
+*_optimization_result.json
+*_high_win_result.json
+*_symbol_filter_result.json
 
 # 本地运行时产物
 data/*.sqlite

@@ -1,6 +1,14 @@
 """Walk-forward optimizer for the THS 1h price/volume/open-interest signal."""
 
 from __future__ import annotations
+import sys as _sys
+from pathlib import Path as _Path
+_SCRIPT_DIR = _Path(__file__).resolve().parent
+_PROJECT_ROOT = _SCRIPT_DIR.parent
+for _p in (str(_PROJECT_ROOT), str(_SCRIPT_DIR)):
+    if _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 
 import itertools
 import json
@@ -16,8 +24,8 @@ import main
 
 
 SYMBOLS = ["rb", "MA", "FG", "SA", "CF", "SR", "l", "pp", "v", "eg", "bu", "ru"]
-RESULT_PATH = Path("ths_1h_backtest_result.json")
-CACHE_DIR = Path("data/ths_1h_backtest_cache")
+RESULT_PATH = _PROJECT_ROOT / "ths_1h_backtest_result.json"
+CACHE_DIR = _PROJECT_ROOT / "data/ths_1h_backtest_cache"
 
 
 def save(payload: dict) -> None:

@@ -1,6 +1,14 @@
 """Walk-forward comparison for three bull/bear score models."""
 
 from __future__ import annotations
+import sys as _sys
+from pathlib import Path as _Path
+_SCRIPT_DIR = _Path(__file__).resolve().parent
+_PROJECT_ROOT = _SCRIPT_DIR.parent
+for _p in (str(_PROJECT_ROOT), str(_SCRIPT_DIR)):
+    if _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 
 import json
 import math
@@ -11,8 +19,8 @@ import pandas as pd
 
 
 SYMBOLS = ["rb", "MA", "FG", "SA", "CF", "SR", "l", "pp", "v", "eg", "bu", "ru"]
-CACHE_DIR = Path("data/ths_1h_backtest_cache")
-RESULT_PATH = Path("score_versions_backtest_result.json")
+CACHE_DIR = _PROJECT_ROOT / "data/ths_1h_backtest_cache"
+RESULT_PATH = _PROJECT_ROOT / "score_versions_backtest_result.json"
 
 
 def load_frame(symbol: str) -> pd.DataFrame:

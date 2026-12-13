@@ -1,3 +1,11 @@
+import sys as _sys
+from pathlib import Path as _Path
+_SCRIPT_DIR = _Path(__file__).resolve().parent
+_PROJECT_ROOT = _SCRIPT_DIR.parent
+for _p in (str(_PROJECT_ROOT), str(_SCRIPT_DIR)):
+    if _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 import itertools
 import json
 
@@ -61,5 +69,5 @@ rows.sort(
     ),
     reverse=True,
 )
-with open("ths_1h_high_win_result.json", "w", encoding="utf-8") as output:
+with open(_PROJECT_ROOT / "ths_1h_high_win_result.json", "w", encoding="utf-8") as output:
     json.dump({"tested": tested, "eligible": len(rows), "top": rows[:20]}, output, ensure_ascii=False, indent=2)

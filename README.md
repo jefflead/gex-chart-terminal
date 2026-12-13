@@ -68,6 +68,74 @@ python main.py
 
 - http://localhost:8012/
 
+## 项目结构
+
+后端已按分层架构拆分（接口路径与响应字段保持不变）：
+
+```
+gex-chart-terminal/
+├── main.py                  # 应用入口：仅做 app 装配 + lifespan 启动
+├── app/
+│   ├── core/
+│   │   ├── config.py        # 环境变量 / .env 加载 / 路径常量 / 时间窗口解析
+│   │   ├── state.py         # 全局缓存、锁、后台线程状态集中托管
+│   │   └── security.py      # Token 校验、中间件、可信 IP
+│   ├── services/
+│   │   ├── utils.py         # 通用工具（归一化、数值清洗、时间计算）
+│   │   ├── symbols.py       # 合约解析与磁盘缓存
+│   │   ├── favorites.py     # 收藏与主力池
+│   │   ├── options.py       # OpenVLab 签名请求 / 隐波偏度历史
+│   │   ├── gex.py           # GEX 快照、墙位监控、后台预热
+│   │   ├── market.py        # K 线序列与聚合
+│   │   ├── seat.py          # 席位净仓与预热
+│   │   ├── sixdim.py        # 六维数据采集与评分
+│   │   ├── regime.py        # 支撑阻力研判（LLM 提示词与缓存）
+│   │   └── stream.py        # WebSocket Hub
+│   └── api/                 # 按领域分组的路由（system/market/gex/sixdim/seat/volatility/favorites/stream）
+├── gex_core.py / sixdim_llm.py / sixdim_score.py / tq_service.py / indicators.py / symbol_resolver.py
+├── tools/                   # 回测 / 参数优化 / 验证脚本（见下）
+├── tests/                   # 测试脚本（见下）
+├── web_ui/                  # 前端页面
+└── data/                    # 本地缓存数据
+```
+
+说明：
+
+- `.env` 的加载顺序有强约束：`app.core.config` 必须在 `tq_proxy` 导入前完成加载，`main.py` 顶部已按此顺序导入。
+- 全局共享状态统一放在 `app/core/state.py`，避免拆分后循环导入。
+- `main.py` 保留了一层向后兼容导出（`compute_series` / `svc` / `_auth_token` 等），供 `tools/` 与 `tests/` 下的脚本引用；这些符号的实际实现在 `app/` 子模块中。
+
+### tools/ 与 tests/
+
+根目录的一次性脚本已归类到这两个目录，脚本顶部都加了项目根路径引导，可直接运行：
+
+```
+tools/
+├── backtest_ths_1h.py           # 1h 价量持仓信号 walk-forward 优化
+├── backtest_ths_intraday.py     # 日内周期评估（依赖 backtest_ths_1h）
+├── backtest_score_versions.py   # 三套多空评分版本对比
+├── high_win_search.py           # 高胜率参数搜索
+├── optimize_exit_1h.py          # 出场参数优化
+├── optimize_ths_intraday.py     # 日内参数搜索
+└── validate_symbol_filter.py    # 品种过滤验证
+
+tests/
+├── test_auth.py                 # 登录 cookie 校验（需 pytest）
+├── test_entry_signal.py         # 入场信号评分
+├── test_gex_oi_pcr.py           # 持仓量 PCR 计算
+└── test_openvlab_history.py     # OpenVLab 历史周期解析
+```
+
+运行方式：
+
+```powershell
+python tools/backtest_ths_1h.py
+python -m unittest discover -s tests -v          # unittest 风格测试
+python -m pytest tests/ -q                        # 含 pytest 风格测试（需先装 pytest）
+```
+
+说明：回测脚本会把结果 JSON 写到项目根目录、缓存写到 `data/`，路径已锚定到项目根，从任意工作目录运行都不会错位。
+
 ## 登录保护
 
 设置环境变量 `APP_PASSWORD` 即启用登录保护：

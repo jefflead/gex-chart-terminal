@@ -1,6 +1,14 @@
 ﻿"""Three-way parameter search for the THS intraday score."""
 
 from __future__ import annotations
+import sys as _sys
+from pathlib import Path as _Path
+_SCRIPT_DIR = _Path(__file__).resolve().parent
+_PROJECT_ROOT = _SCRIPT_DIR.parent
+for _p in (str(_PROJECT_ROOT), str(_SCRIPT_DIR)):
+    if _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 
 import itertools
 import json
@@ -13,7 +21,7 @@ import backtest_ths_1h as baseline
 import backtest_ths_intraday as intraday
 
 
-RESULT_PATH = Path("ths_intraday_optimization_result.json")
+RESULT_PATH = _PROJECT_ROOT / "ths_intraday_optimization_result.json"
 
 
 def prepare(frame: pd.DataFrame) -> pd.DataFrame:

@@ -1,3 +1,11 @@
+import sys as _sys
+from pathlib import Path as _Path
+_SCRIPT_DIR = _Path(__file__).resolve().parent
+_PROJECT_ROOT = _SCRIPT_DIR.parent
+for _p in (str(_PROJECT_ROOT), str(_SCRIPT_DIR)):
+    if _p not in _sys.path:
+        _sys.path.insert(0, _p)
+
 import json
 
 import backtest_ths_1h as b
@@ -30,5 +38,5 @@ serializable_rows = {
     symbol: {"train": row["train"], "validation": b.stats(row["validation_values"])}
     for symbol, row in rows.items()
 }
-with open("ths_1h_symbol_filter_result.json", "w", encoding="utf-8") as output:
+with open(_PROJECT_ROOT / "ths_1h_symbol_filter_result.json", "w", encoding="utf-8") as output:
     json.dump({"params": params, "by_symbol": serializable_rows, "filters": tests}, output, ensure_ascii=False, indent=2)
