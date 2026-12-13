@@ -9208,6 +9208,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           const meta = [];
           if (itv) meta.push(`周期 ${itv}`);
           if (r.quote_time) meta.push(`期权快照 ${escapeHtml(String(r.quote_time).slice(0, 16))}`);
+          if (r.generated_at) meta.push(`分析 ${escapeHtml(String(r.generated_at).slice(0, 16))}`);
           meta.push("模型判读");
           html += `<div class="pr-meta">${meta.join(" · ")}</div>`;
         } else {

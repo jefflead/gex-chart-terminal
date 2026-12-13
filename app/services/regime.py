@@ -136,6 +136,10 @@ def _gex_regime_cache_get(cache_key: str, ttl: float) -> Optional[Dict[str, obje
         result = entry.get("result")
         if t <= 0 or not isinstance(result, dict):
             return None
+        # 兼容旧缓存：结果里还没有 generated_at 时，用落盘时刻（t）作为分析时间
+        if not result.get("generated_at"):
+            result = dict(result)
+            result["generated_at"] = datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")
         if time.time() >= _gex_regime_expire_at(cache_key, t, ttl):
             try:
                 fp.unlink(missing_ok=True)

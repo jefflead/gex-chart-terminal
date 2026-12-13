@@ -299,6 +299,8 @@ async def api_gex_regime_analysis(payload: dict):
             "symbol": resolved,
             "interval": interval,
             "quote_time": (gex_payload or {}).get("quote_time", ""),
+            # 模型真正产出这份结论的时间（落盘缓存后保持稳定，命中缓存不会刷新）
+            "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
             "cache_ttl": int(ttl),
         }
         _gex_regime_cache_put(cache_key, ttl, interval, resolved, result)
