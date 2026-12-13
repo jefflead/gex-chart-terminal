@@ -3278,6 +3278,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const SECONDARY_PREWARM_STORAGE_KEY = "gex.prewarm_secondary_main.v1";
       const ORDER_FLOW_STORAGE_KEY = "gex.order_flow.v1";
       const VWAP_STDEV_STORAGE_KEY = "gex.vwap_stdev.v1";
+      const RECENT_INTERVALS_STORAGE_KEY = "gex.recent_intervals.v1";
+      const RECENT_INTERVALS_MAX = 3;
       const MAIN_POOL_BOOT_PREWARM_COUNT = 5;
       const MAIN_POOL_DEFAULTS = [
       
@@ -5402,6 +5404,27 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         });
         if (__prewarmSecondaryMain && mode === "main") qs.set("warm_secondary", "1");
         jget(`/api/prewarm?${qs.toString()}`, 4000).catch(() => {});
+      };
+
+      // 最近使用的周期：切换品种时把这些周期连同当前周期一起预热，
+      // 这样再切周期时后端 series 缓存已是热的，省掉一次冷计算往返。
+      const loadRecentIntervals = () => {
+        try {
+          const xs = JSON.parse(localStorage.getItem(RECENT_INTERVALS_STORAGE_KEY) || "[]");
+          return Array.isArray(xs) ? xs.filter((x) => typeof x === "string" && x.trim()).slice(0, RECENT_INTERVALS_MAX) : [];
+        } catch { return []; }
+      };
+      const rememberInterval = (interval) => {
+        const itv = String(interval || "").trim().toLowerCase();
+        if (!itv) return;
+        const xs = loadRecentIntervals().filter((x) => x !== itv);
+        xs.unshift(itv);
+        try { localStorage.setItem(RECENT_INTERVALS_STORAGE_KEY, JSON.stringify(xs.slice(0, RECENT_INTERVALS_MAX))); } catch {}
+      };
+      const prewarmOtherIntervals = (symbol, currentInterval, exchange = "AUTO", contractMode = "main") => {
+        const cur = String(currentInterval || "").trim().toLowerCase();
+        const targets = loadRecentIntervals().filter((x) => x && x !== cur).slice(0, RECENT_INTERVALS_MAX);
+        for (const itv of targets) prewarmSymbol(symbol, itv, exchange, contractMode, false);
       };
 
       const mainPoolSig = (items) => {
@@ -9090,7 +9113,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           else if (price <= shortAvg) regime = "价格在空头均价下方（偏空但未确认）";
         }
         let peakSide = "--";
-        if (Number.isFinite(peak)) peakSide = peak > price ? "上方(反弹压力)" : (peak < price ? "下方(回踩支撑)" : "贴近现价");
+        // 只给中性相对位置，压力/支撑由模型结合其它维度自行判断（提示词已要求）
+        if (Number.isFinite(peak)) peakSide = peak > price ? "位于现价上方" : (peak < price ? "位于现价下方" : "贴近现价");
 
         // 近几根 K 线的价仓关系
         const bars = [];
@@ -11114,6 +11138,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           exchange,
           contract_mode: contractMode,
           include_gex: "0",
+          // 按 K 线判活的 series 缓存会让同一根 K 线内一直命中旧快照；
+          // OI 补偿必须拿最新序列，故强制绕过缓存重算。
+          refresh: "1",
         });
         try {
           const data = await jget(`/api/series?${qs.toString()}`, 120000);
@@ -11163,6 +11190,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         } else {
           priceBars.push({ time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue });
           if (priceBars.length > 6000) priceBars = priceBars.slice(-6000);
+          // 新 K 线到达：清掉前端 series 短缓存，避免 20s 内切回时拿到落后一根的快照
+          try { __seriesCache.clear(); } catch {}
           if (!bulk) {
             scheduleMainSubchartNewBarRefresh();
             try { scheduleAutoRegimeReanalysis(); } catch {}
@@ -11293,6 +11322,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           } else {
             comparePriceBars.push({ time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue });
             if (comparePriceBars.length > 6000) comparePriceBars = comparePriceBars.slice(-6000);
+            try { __seriesCache.clear(); } catch {}
             scheduleCompareSubchartNewBarRefresh();
             // 右图新 K 线：按右图周期重新解读（内部有交易时段守卫与去抖）
             try { scheduleCompareRegimeReanalysis(); } catch {}
@@ -12108,7 +12138,11 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         // 记录本次真正加载完成的 品种|周期，供 runSafe 判断「绕回来的排队请求」是否可丢弃
         __lastCompletedKey = `${String(resolved || requested || "").trim().toUpperCase()}|${String(interval || "").trim().toLowerCase()}`;
         syncLowLatencySubchartPolling();
+        // 记住当前周期，并把最近用过的其它周期对该品种预热：
+        // 用户下一次切周期时，后端 series 缓存大概率已经热了。
+        rememberInterval(interval);
         prewarmSymbol(requested, interval, exchange, contractMode, true);
+        prewarmOtherIntervals(resolved || requested, interval, exchange, contractMode);
         schedulePriceVpDraw();
         prewarmMainPoolNeighbors(requested);
       };

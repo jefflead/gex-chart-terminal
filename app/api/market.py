@@ -51,7 +51,7 @@ except Exception:
 router = APIRouter()
 
 from app.core.state import _SERIES_FLIGHT, _SERIES_FLIGHT_LOCK
-from app.services.market import _series_cache_get, _series_cache_put, compute_series
+from app.services.market import _latest_cached_bar_ms, _series_cache_get, _series_cache_put, compute_series
 from app.services.stream import svc
 from app.services.symbols import _resolve_chart_symbol
 from app.services.utils import _bar_seconds_of_interval, _bitstamp_pair, _coerce_float, _is_bitstamp, _profile_time_range_ms, _series_from_klines
@@ -64,16 +64,25 @@ async def api_series(
     exchange: str = Query(default="AUTO"),
     contract_mode: str = Query(default="main"),
     include_gex: int = Query(default=0),
+    refresh: int = Query(default=0),
 ):
     bar_seconds = _bar_seconds_of_interval(interval)
     try:
-        # 同一合约/周期的短时间重复切换直接命中缓存，避免重复解析与指标计算
+        # 同一合约/周期的短时间重复切换直接命中缓存，避免重复解析与指标计算。
+        # 缓存按「最新 K 线」判活：同一根 K 线内一直复用，出新 K 线才重算。
+        # refresh=1 时绕过缓存强制重算（供 OI 补偿等需要最新快照的调用使用）。
+        cache_sym = ""
+        sub_sym = ""  # 订阅用的原始大小写 symbol（区分大小写）
         if _is_bitstamp(exchange, symbol):
-            cache_key = (f"BITSTAMP.{_bitstamp_pair(symbol).upper()}", int(bar_seconds), int(limit), int(include_gex) != 0)
+            cache_sym = f"BITSTAMP.{_bitstamp_pair(symbol).upper()}"
+            sub_sym = cache_sym
+            cache_key = (cache_sym, int(bar_seconds), int(limit), int(include_gex) != 0)
         else:
-            resolved_symbol = _resolve_chart_symbol(symbol, exchange=exchange, contract_mode=contract_mode)
-            cache_key = (str(resolved_symbol).upper(), int(bar_seconds), int(limit), int(include_gex) != 0)
-        cached = _series_cache_get(cache_key)
+            sub_sym = str(_resolve_chart_symbol(symbol, exchange=exchange, contract_mode=contract_mode)).strip()
+            cache_sym = sub_sym.upper()
+            cache_key = (cache_sym, int(bar_seconds), int(limit), int(include_gex) != 0)
+        current_bar_ms = _latest_cached_bar_ms(svc, sub_sym, bar_seconds) if not refresh else 0
+        cached = None if refresh else _series_cache_get(cache_key, current_bar_ms)
         if cached is not None:
             return JSONResponse(cached)
         # 品种/周期刚切换时，同一份数据可能被多个请求同时拉取（首屏 + 预热 + 各指标接口），

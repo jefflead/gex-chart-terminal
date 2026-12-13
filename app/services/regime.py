@@ -197,9 +197,13 @@ def _gex_regime_prompt(payload: Dict[str, object], gex: Dict[str, object], sixdi
     lines.append("要求：结论先行；明确区分「已经确认的事实」与「需要等待确认的推断」；给出关键价位；必须提示失效条件；不要杜撰数据。")
     lines.append("")
     lines.append("【一、持仓分布（来自图上多空持仓柱与均价线）】")
+    lines.append("字段口径（请务必按此理解，勿按字面望文生义）：")
+    lines.append("- 持仓峰值价(黄线)：当前可见K线范围内，把每根K线的持仓变化量|ΔOI|按价格分桶累积后，最厚那个桶的中心价。多空都算、不分开仓还是平仓；既不是成交量密集区(POC)，也不代表筹码成本或套牢盘。它只说明该价位持仓变动最剧烈。")
+    lines.append("- 多头均价(绿线)/空头均价(红线)：按K线涨跌方向（阳线记多、阴线记空）对持仓变化量加权得到的成本重心；不是成交量加权均价(VWAP)，也不是持仓成本价。")
+    lines.append("- nature 标签(多头增仓/减仓、空头增仓/减仓)：由「K线涨跌方向 + 持仓增减符号」推断出的定性标签，不是逐笔成交直接观测到的主动开平方向，仅供参考，不等于主力真实意图。")
     lines.append(f"- 当前价：{fnum(pos.get('price'))}")
     lines.append(f"- 多头均价(绿线)：{fnum(pos.get('longAvg'))}；空头均价(红线)：{fnum(pos.get('shortAvg'))}")
-    lines.append(f"- 持仓峰值价(黄线)：{fnum(pos.get('peak'))}；峰值相对现价：{pos.get('peakSide', '--')}")
+    lines.append(f"- 持仓峰值价(黄线)：{fnum(pos.get('peak'))}；相对现价位置：{pos.get('peakSide', '--')}（仅为相对位置，是否构成压力/支撑请结合其他维度自行判断）")
     lines.append(f"- 价格相对均价位置：{pos.get('regime', '--')}")
     if pos.get("multiDay"):
         lines.append(f"- 近日价仓变化：{pos.get('multiDay')}")
@@ -218,7 +222,7 @@ def _gex_regime_prompt(payload: Dict[str, object], gex: Dict[str, object], sixdi
         for h in oi_change[-6:]:
             if isinstance(h, dict):
                 lines.append(f"  {h.get('date', '--')} / 净仓差 {fnum(h.get('dOI'), 0)} / {h.get('nature', '--')}")
-        lines.append("  请据此识别：空头回补(空头减仓)、多头离场(多头减仓)、多空谁在主动增仓。")
+        lines.append("  请结合净仓差与价仓关系自行判断空头回补(空头减仓)、多头离场(多头减仓)、多空谁在主动增仓；上方 nature 标签为推断值，勿直接当作已确认事实复述。")
     lines.append("")
     lines.append("【二、期权 GEX 信息】")
     if gex:
@@ -283,5 +287,6 @@ def _gex_regime_prompt(payload: Dict[str, object], gex: Dict[str, object], sixdi
     lines.append("请输出严格的 JSON（不要 markdown 代码块，不要多余文字），字段：")
     lines.append('{"tone":"long|short|range|neutral","title":"不超过14字的结论标题","sub":"80字以内的核心依据","detail":"分段分析：先给持仓分布解读，接着解读K线下方持仓变化柱(点明空头回补/多头离场/谁在主动增仓)，再给期权GEX解读(含最大痛点/最近墙/零Gamma位)，然后解读波动率与偏度环境及其对Gamma效应强弱的影响，最后给关键价位与失效条件，300-500字","keyLevels":"关键价位一句话","resistances":[上方阻力价位数字数组,最多3个,升序],"supports":[下方支撑价位数字数组,最多3个,降序]}')
     lines.append('resistances/supports 必须是纯数字数组（如 [5600, 5666.8]），只填确实可信的关键价位，不要填不确定的；没有就填空数组 []。这两个数组会被直接画到图表上，务必与 detail / keyLevels 中提到的价位一致。')
+    lines.append('若你判断持仓峰值价构成有效压力/支撑，请把它纳入对应的 resistances/supports 并在 detail 说明理由；它与期权关键位(最大痛点/Gamma翻转/最强墙)同等对待，不要遗漏。')
     return "\n".join(lines)
 

@@ -48,7 +48,13 @@ except Exception:
     feishu_send_card = None
 
 
-from app.core.config import BITSTAMP_INTERVAL_STEPS, INTERVAL_TO_BAR_SECONDS, SERIES_CACHE_TTL_SEC, _SERIES_CACHE_MAX
+from app.core.config import (
+    BITSTAMP_INTERVAL_STEPS,
+    INTERVAL_TO_BAR_SECONDS,
+    SERIES_CACHE_BAR_TTL_SEC,
+    SERIES_CACHE_TTL_SEC,
+    _SERIES_CACHE_MAX,
+)
 from app.core.state import _SERIES_CACHE, _SERIES_CACHE_LOCK, _SERIES_WARMING, _SERIES_WARMING_LOCK, _SIXDIM_GEX_WARMED, _WARM_POOL
 from app.services.gex import _safe_fetch_gex_snapshot, _sixdim_gex_snapshot
 from app.services.symbols import _resolve_chart_symbol
@@ -207,20 +213,70 @@ def compute_series(
     }
 
 
-def _series_cache_get(key: tuple) -> Optional[Dict[str, object]]:
+def _latest_cached_bar_ms(svc0, symbol: str, bar_seconds: int) -> int:
+    """从已订阅的 K 线里取最新一根的开盘时间（毫秒）。
+
+    只读内存缓存，不联网、不等待。口径需与 compute_series 对齐：
+    - symbol 必须是 _resolve_chart_symbol 的原始大小写（订阅 key 区分大小写）；
+    - 2m 订阅的是 1m K 线，取到后向下对齐到 2m bucket，与聚合后的 t_ms 一致。
+    拿不到订阅时返回 0，调用方会退回传统时间 TTL。
+    """
+    target = int(bar_seconds)
+    source = INTERVAL_TO_BAR_SECONDS["1m"] if target == INTERVAL_TO_BAR_SECONDS["2m"] else target
+    try:
+        cached = svc0.cached_klines(symbol, source)
+        if not cached:
+            return 0
+        klines, _ = cached
+        if klines is None:
+            return 0
+        t_ms, _, _, _, _, _, _ = _series_from_klines(klines, 1)
+        if not t_ms:
+            return 0
+        bar_ms = int(t_ms[-1])
+        if source != target:
+            bucket = target * 1000
+            bar_ms = (bar_ms // bucket) * bucket
+        return bar_ms
+    except Exception:
+        return 0
+
+
+def _series_cache_get(key: tuple, current_bar_ms: int = 0) -> Optional[Dict[str, object]]:
+    """读取 series 缓存。
+
+    按 K 线判活：缓存写入时记录最新一根 K 线的开盘时间（bar_ms）；只要
+    current_bar_ms 与之一致（还没出新 K 线），就一直命中，不再按分钟淘汰。
+    这样切换品种/周期后，只要订阅里有 K 线，就能直接复用已算好的指标。
+    current_bar_ms 传 0（如拿不到 K 线）时退回传统时间 TTL。
+    """
     with _SERIES_CACHE_LOCK:
         entry = _SERIES_CACHE.get(key)
         if not entry:
             return None
-        if (time.time() - float(entry.get("t") or 0.0)) > SERIES_CACHE_TTL_SEC:
+        age = time.time() - float(entry.get("t") or 0.0)
+        bar_ms = int(entry.get("bar_ms") or 0)
+        if current_bar_ms > 0 and bar_ms > 0:
+            if int(current_bar_ms) != bar_ms:
+                return None
+            if age > SERIES_CACHE_BAR_TTL_SEC:
+                return None
+        elif age > SERIES_CACHE_TTL_SEC:
             return None
         payload = entry.get("payload")
         return payload if isinstance(payload, dict) else None
 
 
 def _series_cache_put(key: tuple, payload: Dict[str, object]) -> None:
+    bar_ms = 0
+    try:
+        t_ms = ((payload.get("series") or {}).get("t_ms") or [])
+        if t_ms:
+            bar_ms = int(t_ms[-1])
+    except Exception:
+        bar_ms = 0
     with _SERIES_CACHE_LOCK:
-        _SERIES_CACHE[key] = {"t": time.time(), "payload": payload}
+        _SERIES_CACHE[key] = {"t": time.time(), "payload": payload, "bar_ms": bar_ms}
         if len(_SERIES_CACHE) > _SERIES_CACHE_MAX:
             for stale_key in sorted(_SERIES_CACHE, key=lambda k: float(_SERIES_CACHE[k].get("t") or 0.0))[:_SERIES_CACHE_MAX // 2]:
                 _SERIES_CACHE.pop(stale_key, None)

@@ -391,6 +391,13 @@ _OPENVLAB_CLIENT_ID = "gex-chart-terminal-8012"
 
 SERIES_CACHE_TTL_SEC = max(1.0, float(os.environ.get("SERIES_CACHE_TTL_SEC", "30") or 30))
 
+# 按 K 线判活模式：同一根 K 线内 series 一直复用，出新 K 线才失效（无需按分钟淘汰）。
+# 这是切换品种/周期后能秒开的关键；同时保留一个硬上限兜底，防止数据异常时长期不刷新。
+SERIES_CACHE_BAR_TTL_SEC = max(
+    SERIES_CACHE_TTL_SEC,
+    float(os.environ.get("SERIES_CACHE_BAR_TTL_SEC", "1800") or 1800),
+)
+
 
 _SERIES_CACHE_MAX = 128
 
