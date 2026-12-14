@@ -35,6 +35,13 @@ DEFAULT_MAX_TOKENS = int(os.environ.get("SIXDIM_LLM_MAX_TOKENS", "2400"))
 _ENV_LOCK = threading.RLock()
 _ENV_CACHE: Dict[str, Any] = {"t": 0.0, "values": {}}
 
+# 降级游标：记录上次成功的候选下标，主通道持续故障时不必每次都先撞一遍。
+# 进程内共享，进程重启后从主模型重新开始。
+# switched_at 记录切入备用模型的时刻；超过 FALLBACK_PROBE_SEC 会强制回主模型探一次，
+# 便于主通道恢复后自动回归（否则会一直贴在备用模型上）。
+_MODEL_CURSOR: Dict[str, Any] = {"idx": 0, "fallback_hits": 0, "switched_at": 0.0}
+FALLBACK_PROBE_SEC = float(os.environ.get("SIXDIM_LLM_FALLBACK_PROBE_SEC", "600"))
+
 
 class LLMError(RuntimeError):
     pass
@@ -85,10 +92,49 @@ def _settings() -> Dict[str, str]:
             "base_url": pick("SIXDIM_LLM_BASE_URL", "OPENVLAB_LLM_BASE_URL"),
             "api_key": pick("SIXDIM_LLM_API_KEY", "OPENVLAB_LLM_API_KEY"),
             "model": pick("SIXDIM_LLM_MODEL", "OPENVLAB_LLM_MODEL"),
+            "fallback_models": pick("SIXDIM_LLM_FALLBACK_MODELS"),
+            "fallback_model": pick("SIXDIM_LLM_FALLBACK_MODEL"),
         }
         _ENV_CACHE["t"] = now
         _ENV_CACHE["values"] = values
         return dict(values)
+
+
+def _candidate_configs() -> List[Dict[str, str]]:
+    """按顺序返回可尝试的模型配置：主模型在前，降级模型在后。
+
+    降级链来源（都可选，逗号/空白分隔，按书写顺序依次尝试）：
+      - SIXDIM_LLM_FALLBACK_MODELS：多个备用「模型名」，沿用主模型的 base_url / api_key
+      - SIXDIM_LLM_FALLBACK_MODEL ：单个备用模型名（兼容单数写法）
+
+    典型用法（同一个分发代理下有多个通道，同名模型速度差很多）：
+      SIXDIM_LLM_MODEL=workbuddyai/deepseek-v4.1-flash
+      SIXDIM_LLM_FALLBACK_MODELS=traework/deepseek-v4.1-flash,workbuddy/deepseek-v4.1-flash
+
+    去重后返回；主模型为空时直接空列表（调用方会报「未配置模型」）。
+    """
+    cfg = _settings()
+    primary = str(cfg.get("model") or "").strip()
+    if not primary or not str(cfg.get("base_url") or "").strip():
+        return []
+    seen = {primary}
+    chain: List[Dict[str, str]] = [{
+        "base_url": str(cfg.get("base_url") or "").strip(),
+        "api_key": str(cfg.get("api_key") or "").strip(),
+        "model": primary,
+    }]
+    for raw in (cfg.get("fallback_models") or "", cfg.get("fallback_model") or ""):
+        for name in re.split(r"[,\s]+", str(raw or "")):
+            name = name.strip()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            chain.append({
+                "base_url": str(cfg.get("base_url") or "").strip(),
+                "api_key": str(cfg.get("api_key") or "").strip(),
+                "model": name,
+            })
+    return chain
 
 
 def env_value(name: str) -> str:
@@ -107,11 +153,23 @@ def env_value(name: str) -> str:
 
 def status() -> Dict[str, Any]:
     cfg = _settings()
+    chain = []
+    try:
+        chain = [str(c.get("model") or "") for c in _candidate_configs()]
+    except Exception:
+        chain = []
     return {
         "enabled": bool(cfg["base_url"] and cfg["model"]),
         "model": cfg["model"],
         "base_url": cfg["base_url"],
         "has_key": bool(cfg["api_key"]),
+        # 降级链与实际生效的候选（第一个是主模型，其余按顺序降级）
+        "fallback_models": [m for m in chain[1:]] if len(chain) > 1 else [],
+        "model_chain": chain,
+        "active_index": int(_MODEL_CURSOR.get("idx", 0)),
+        "active_model": chain[int(_MODEL_CURSOR.get("idx", 0))] if chain else "",
+        "fallback_hits": int(_MODEL_CURSOR.get("fallback_hits", 0)),
+        "probe_interval_sec": int(FALLBACK_PROBE_SEC),
     }
 
 
@@ -539,10 +597,57 @@ def chat(
     search: bool = False,
     max_rounds: int = 4,
 ) -> str:
-    """调用 OpenAI 兼容模型；search=True 时以 function-calling 方式提供研报检索工具。"""
-    cfg = _settings()
-    if not cfg["base_url"] or not cfg["model"]:
+    """调用 OpenAI 兼容模型；search=True 时以 function-calling 方式提供研报检索工具。
+
+    主模型失败（接口报错 / 空内容 / 无 choices）时，按 SIXDIM_LLM_FALLBACK_MODELS
+    配置的顺序自动降级重试。降级只发生在单次 chat 内部，调用方无感知。
+    """
+    chain = _candidate_configs()
+    if not chain:
         raise LLMError("未配置六维评分模型（SIXDIM_LLM_* / OPENVLAB_LLM_*）")
+    last_exc: Optional[BaseException] = None
+    # 优先从上次成功的候选开始，避免主通道持续故障时每次都先撞一次超时；
+    # 但每隔 FALLBACK_PROBE_SEC 强制回到主模型探一次，主通道恢复后能自动切回来。
+    now = time.time()
+    sticky = int(_MODEL_CURSOR.get("idx", 0)) % len(chain)
+    probe_due = (sticky != 0) and (now - float(_MODEL_CURSOR.get("switched_at") or 0.0) >= FALLBACK_PROBE_SEC)
+    start = 0 if probe_due else sticky
+    order = chain[start:] + chain[:start]
+    for pos, cfg in enumerate(order):
+        try:
+            text = _chat_once(
+                cfg, messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+                timeout=timeout,
+                search=search,
+                max_rounds=max_rounds,
+            )
+            new_idx = (start + pos) % len(chain)
+            if new_idx != sticky:
+                _MODEL_CURSOR["switched_at"] = time.time()
+            _MODEL_CURSOR["idx"] = new_idx
+            if start != 0 or pos > 0:
+                _MODEL_CURSOR["fallback_hits"] = int(_MODEL_CURSOR.get("fallback_hits", 0)) + 1
+            return text
+        except Exception as exc:
+            last_exc = exc
+            if len(order) > 1:
+                print(f"[sixdim_llm] 模型 {cfg.get('model')} 调用失败，尝试降级：{exc}")
+            continue
+    raise LLMError(f"所有候选模型均失败：{last_exc}")
+
+
+def _chat_once(
+    cfg: Dict[str, str],
+    messages: List[Dict[str, str]],
+    temperature: float,
+    max_tokens: int,
+    timeout: float,
+    search: bool,
+    max_rounds: int,
+) -> str:
+    """用指定的一份模型配置完成一次完整对话（含工具轮次）。"""
     use_tools = bool(search and _search_enabled())
     msgs: List[Dict[str, Any]] = [dict(m) for m in messages]
     for _ in range(max(1, max_rounds)):

@@ -50,11 +50,11 @@ except Exception:
 
 router = APIRouter()
 
-from app.core.config import GEX_ACTIVE_REFRESH_SEC, GEX_BACKGROUND_ERROR_RETRY_SEC, GEX_BACKGROUND_NO_OPTIONS_RECHECK_SEC, GEX_BACKGROUND_REFRESH_SEC, GEX_SNAPSHOT_CACHE_TTL_SEC
+from app.core.config import GEX_ACTIVE_REFRESH_SEC, GEX_BACKGROUND_ERROR_RETRY_SEC, GEX_BACKGROUND_NO_OPTIONS_RECHECK_SEC, GEX_BACKGROUND_REFRESH_SEC, GEX_SNAPSHOT_CACHE_TTL_SEC, logger
 from app.core.state import _GEX_REGIME_FLIGHT, _GEX_REGIME_FLIGHT_LOCK
 from app.services.gex import _cache_entry_meta, _get_gex_cache_entry, _get_gex_pool_items, _schedule_gex_snapshot_warm, _set_gex_pool
-from app.services.regime import _gex_regime_cache_get, _gex_regime_cache_put, _gex_regime_prompt, _gex_regime_ttl_sec
-from app.services.sixdim import _sixdim_cache_get
+from app.services.regime import _gex_regime_cache_get, _gex_regime_cache_get_any_for_bar, _gex_regime_cache_put, _gex_regime_prompt, _gex_regime_ttl_sec
+from app.services.sixdim import _sixdim_cache_get, compute_sixdim_score
 from app.services.symbols import _resolve_chart_symbol
 from app.services.utils import _bar_seconds_of_interval, _parse_pool_symbols
 
@@ -201,14 +201,19 @@ async def api_gex_regime_analysis(payload: dict):
     except Exception:
         gex_payload = {}
 
-    # 把 gex 指纹纳入缓存 key：gex 从无到有、或报价更新后，旧结论自动失效
-    gex_sig = str((gex_payload or {}).get("quote_time") or ("has" if gex_payload else "none"))
-    # 缓存 key 只锁定「合约 + 周期 + 最新K线 + 期权快照」：
+    # GEX 只保留「有没有数据」这一粗粒度信号参与 key。
+    # 不要把 quote_time 放进 key：GEX 快照盘中每几秒就刷新（TTL 只有 8 秒），
+    # quote_time 一变 key 就变，同一根 K 线内会反复重算——表现为电脑上刚分析完、
+    # 手机打开（或同一设备切走再回来）又要重新调模型，跨设备的落盘缓存形同虚设。
+    # 结论真正的失效边界是「合约 + 周期 + 最新 K 线」，由 lastBarTime 负责；
+    # GEX 从无到有属于结构性变化，仍通过 has/none 的变化触发一次重算。
+    gex_sig = "has" if gex_payload else "none"
+    # 缓存 key 只锁定「合约 + 周期 + 有无期权数据 + 最新K线」：
     # 结论只对「所属那根 K 线」有效——当前 K 线没变就一直能用，
     # 出新 K 线（lastBarTime 变）即换 key 重新分析。不按分钟计时。
-    # 持仓分布 / 逐笔仓差 / 隐波快照这些摘要盘中持续漂移，若纳入 key 会让同一根 K 线反复换 key、
-    # 频繁重新调用模型（表现为切周期后长时间「分析中」），因此不再参与 key 计算，
-    # 它们仍完整传给模型，只是不决定「是否复用已有结论」。
+    # 持仓分布 / 逐笔仓差 / 隐波快照 / GEX 报价时间这些摘要盘中持续漂移，若纳入 key 会让
+    # 同一根 K 线反复换 key、频繁重新调用模型（表现为切周期后长时间「分析中」、跨设备不复用缓存），
+    # 因此不再参与 key 计算，它们仍完整传给模型，只是不决定「是否复用已有结论」。
     oi_change = body.get("oiChange") if isinstance(body.get("oiChange"), list) else []
     vol_payload = body.get("volatility") if isinstance(body.get("volatility"), dict) else {}
     # 最新 K 线时间纳入 key：新出 K 线即换 key 重新解读
@@ -219,6 +224,12 @@ async def api_gex_regime_analysis(payload: dict):
     if not force:
         # 同一根 K 线内的结论一直有效：TTL 传 0 表示不做时间淘汰，仅按 K 线（key）区分
         hit = _gex_regime_cache_get(cache_key, 0.0)
+        if not hit:
+            # 升级前用旧 key（含 quote_time）落盘的结论：同一根 K 线仍应复用，避免多算一次
+            hit = _gex_regime_cache_get_any_for_bar(resolved, interval, last_bar_time)
+            if hit:
+                # 顺手按新 key 回写一份，后续请求直接走精确命中，不必每次扫描旧文件
+                _gex_regime_cache_put(cache_key, ttl, interval, resolved, hit)
         if hit:
             out = dict(hit)
             out["cached"] = True
@@ -237,22 +248,38 @@ async def api_gex_regime_analysis(payload: dict):
             _GEX_REGIME_FLIGHT[cache_key] = flight
 
     def _compute():
-        # 六维基本面：复用评分缓存，避免重新联网检索
+        # 六维基本面：先复用评分缓存；缓存未命中时补算一次「纯规则分」。
+        # 规则分支只读本地已采集的数据与 GEX 快照，不联网、不调模型，成本极低。
+        # 之前未命中就直接传 None，模型只能在「六维基本面暂不可用」的前提下推演，
+        # 结论质量打折且白白多跑一轮；这里改为先补齐，让模型拿到真实六维分。
         sixdim_item = None
         try:
             sixdim_item = _sixdim_cache_get(symbol, exchange, contract_mode, True)
         except Exception:
             sixdim_item = None
+        if sixdim_item is None:
+            try:
+                fallback = compute_sixdim_score(symbol, exchange=exchange, contract_mode=contract_mode, use_llm=False)
+                if isinstance(fallback, dict) and fallback.get("ok"):
+                    sixdim_item = fallback
+            except Exception as exc:
+                logger.info("regime sixdim rule fallback failed: %s", exc)
+                sixdim_item = None
 
-        prompt = _gex_regime_prompt(body, gex_payload, sixdim_item, interval)
+        prompt = _gex_regime_prompt(body, gex_payload, sixdim_item, interval, brief=True)
+        # 首屏只要结论与关键位：brief 模式不产出 detail 长文。
+        # 本地推理服务耗时与输出 token 数近似成正比（写 300-500 字约 30 秒，只给数字约 2-4 秒），
+        # 所以这里先快速出线，详细解读改由 /api/gex_regime_detail 在用户点开卡片时按需生成。
         raw = sixdim_llm.chat(
             [
                 {"role": "system", "content": "你是严谨的期货期权量化分析师，只输出要求的 JSON，不输出思考过程。"},
                 {"role": "user", "content": prompt},
             ],
             temperature=0.2,
-            max_tokens=1400,
+            max_tokens=700,
             timeout=90,
+            search=False,
+            max_rounds=1,
         )
         text = str(raw or "").strip()
         # 容错：去掉可能的代码块围栏
@@ -291,7 +318,9 @@ async def api_gex_regime_analysis(payload: dict):
             "tone": tone,
             "title": str(data.get("title") or "")[:40],
             "sub": str(data.get("sub") or "")[:160],
-            "detail": str(data.get("detail") or ""),
+            # 首屏不生成长文：detail 留空，等用户点开卡片再单独按需拉取
+            "detail": "",
+            "detail_pending": True,
             "keyLevels": str(data.get("keyLevels") or "")[:120],
             "resistances": resistances,
             "supports": supports,
@@ -328,4 +357,140 @@ async def api_gex_regime_analysis(payload: dict):
         return JSONResponse(out)
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e), "engine": "llm"}, status_code=200)
+
+
+# 详细解读的并发合并：同一 cache_key 只让首个请求真正调模型，其余等待复用结果。
+_GEX_REGIME_DETAIL_FLIGHT: Dict[str, threading.Event] = {}
+_GEX_REGIME_DETAIL_LOCK = threading.Lock()
+
+
+@router.post("/api/gex_regime_detail")
+async def api_gex_regime_detail(payload: dict):
+    """按需生成卡片里的「详细解读」（detail 长文）。
+
+    首屏分析（/api/gex_regime_analysis）只产出结论与关键价位，不写长文——
+    本地推理服务耗时与输出 token 数近似成正比，300-500 字的解读要 30 秒左右，
+    而图上画线只需要几个数字。因此长文改为用户点开卡片时再单独生成：
+    结论与价位可立刻上屏，长文按需拉取、并按 K 线缓存复用结果。
+
+    入参与首屏分析保持一致（同一份 payload 直接转发即可）。
+    """
+    body = payload or {}
+    symbol = str(body.get("symbol") or "").strip()
+    exchange = str(body.get("exchange") or "AUTO").strip() or "AUTO"
+    contract_mode = str(body.get("contract_mode") or "main").strip() or "main"
+    interval = str(body.get("interval") or "1h").strip() or "1h"
+    last_bar_time = str(body.get("lastBarTime") or "")
+    force = bool(body.get("force"))
+    try:
+        resolved = _resolve_chart_symbol(symbol, exchange=exchange, contract_mode=contract_mode)
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": f"合约解析失败: {e}"}, status_code=400)
+
+    ttl = _gex_regime_ttl_sec(interval)
+
+    # 1) 已有长文直接返回：按「合约 + 周期 + 最新 K 线」定位首屏那份结论
+    #    （gex_sig 未知，has/none 两种都试一遍，key 结构与首屏接口保持一致）
+    if not force:
+        for sig in ("has", "none"):
+            cand_key = "|".join([str(resolved), interval, sig, last_bar_time])
+            hit = _gex_regime_cache_get(cand_key, 0.0)
+            if isinstance(hit, dict) and hit.get("ok") and str(hit.get("detail") or "").strip():
+                return JSONResponse({
+                    "ok": True,
+                    "detail": str(hit.get("detail") or ""),
+                    "cache_key": cand_key,
+                    "detail_cached": True,
+                    "generated_at": hit.get("generated_at", ""),
+                })
+
+    # 2) 生成：与首屏用同一份输入，brief=False 只要求输出 detail 字段
+    gex_payload: Dict[str, object] = {}
+    try:
+        cached = _get_gex_cache_entry(resolved, net_mode="flow_weighted")
+        cp = (cached or {}).get("payload") or {}
+        gex_payload = cp.get("data") or cp.get("gex") or {}
+        if not isinstance(gex_payload, dict):
+            gex_payload = {}
+    except Exception:
+        gex_payload = {}
+
+    with _GEX_REGIME_DETAIL_LOCK:
+        flight = None if force else _GEX_REGIME_DETAIL_FLIGHT.get(last_bar_time or resolved)
+        flight_key = last_bar_time or resolved
+        is_leader = flight is None
+        if is_leader and not force:
+            flight = threading.Event()
+            _GEX_REGIME_DETAIL_FLIGHT[flight_key] = flight
+
+    def _compute_detail() -> str:
+        sixdim_item = None
+        try:
+            sixdim_item = _sixdim_cache_get(symbol, exchange, contract_mode, True)
+        except Exception:
+            sixdim_item = None
+        prompt = _gex_regime_prompt(body, gex_payload, sixdim_item, interval, brief=False)
+        raw = sixdim_llm.chat(
+            [
+                {"role": "system", "content": "你是严谨的期货期权量化分析师，只输出要求的 JSON，不输出思考过程。"},
+                {"role": "user", "content": prompt},
+            ],
+            temperature=0.2,
+            max_tokens=1400,
+            timeout=120,
+            search=False,
+            max_rounds=1,
+        )
+        text = str(raw or "").strip()
+        if text.startswith("```"):
+            text = re.sub(r"^```(?:json)?\s*", "", text)
+            text = re.sub(r"\s*```$", "", text)
+        m = re.search(r"\{.*\}", text, re.S)
+        data = json.loads(m.group(0) if m else text)
+        if not isinstance(data, dict):
+            raise ValueError("模型输出不是 JSON 对象")
+        detail = str(data.get("detail") or "").strip()
+        if not detail:
+            raise ValueError("模型未给出 detail")
+        return detail
+
+    try:
+        if is_leader:
+            try:
+                detail = await asyncio.to_thread(_compute_detail)
+            finally:
+                if flight is not None:
+                    flight.set()
+                    with _GEX_REGIME_DETAIL_LOCK:
+                        _GEX_REGIME_DETAIL_FLIGHT.pop(flight_key, None)
+        else:
+            await asyncio.to_thread(flight.wait, 130.0)
+            detail = ""
+            for sig in ("has", "none"):
+                cand_key = "|".join([str(resolved), interval, sig, last_bar_time])
+                hit = _gex_regime_cache_get(cand_key, 0.0)
+                if isinstance(hit, dict) and str(hit.get("detail") or "").strip():
+                    detail = str(hit.get("detail") or "")
+                    break
+            if not detail:
+                return JSONResponse({"ok": False, "error": "解读生成超时，请稍后重试"}, status_code=200)
+
+        # 3) 长文回写到首屏那份结论上，后续点开即秒回
+        written = False
+        for sig in ("has", "none"):
+            cand_key = "|".join([str(resolved), interval, sig, last_bar_time])
+            hit = _gex_regime_cache_get(cand_key, 0.0)
+            if not isinstance(hit, dict) or not hit.get("ok"):
+                continue
+            merged = dict(hit)
+            merged["detail"] = detail
+            merged["detail_pending"] = False
+            _gex_regime_cache_put(cand_key, ttl, interval, resolved, merged)
+            written = True
+        if not written:
+            # 首屏结论已被 K 线推进淘汰：长文仍可用，只是无处回写，不影响本次返回
+            pass
+        return JSONResponse({"ok": True, "detail": detail, "detail_cached": False})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=200)
 

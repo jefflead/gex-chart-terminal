@@ -1796,7 +1796,11 @@ def _max_pain_strike(options):
 
 
 def _wall_near_spot(prices, values, spot_price: float, side: str):
-    """Put 墙 / Call 墙：现价附近 ±WALL_WINDOW_RATIO 范围内，分母（put 侧或 call 侧）Gamma 最大的价格点。"""
+    """Put 墙 / Call 墙（对齐主流口径）：
+       - Call 墙 = 现价之上(含) call 侧 GEX 最正的价格点，读作阻力；
+       - Put 墙  = 现价之下(含) put 侧 GEX 最负的价格点，读作支撑。
+    只在现价对应的一侧取极值，不再双向取最大值，否则两墙可能落在同一侧而失去上/下沿语义。
+    取值仍在现价 ±WALL_WINDOW_RATIO 窗口内，保证墙不会漂到无关远端。"""
     if not prices or not values or not spot_price or spot_price <= 0:
         return None
     lo = spot_price * (1.0 - WALL_WINDOW_RATIO)
@@ -1804,6 +1808,11 @@ def _wall_near_spot(prices, values, spot_price: float, side: str):
     best = None
     for price, value in zip(prices, values):
         if price < lo or price > hi:
+            continue
+        # 方向约束：call 墙只在现价上方(含)，put 墙只在现价下方(含)
+        if side == "call" and price < spot_price:
+            continue
+        if side == "put" and price > spot_price:
             continue
         mag = abs(value)
         if best is None or mag > best[1]:
@@ -2347,9 +2356,12 @@ def fetch_snapshot(
                 "distance_to_spot": strongest_strike - spot,
             }
 
+        # 墙口径对齐主流：Call 墙取现价之上(含) call 侧 GEX 最正的档，Put 墙取现价之下(含) put 侧 GEX 最负的档。
+        # 只在现价对应的一侧取极值，不再双向取绝对值最大（否则两墙可能落在同一侧）。
         strongest_call_wall = None
-        if call_map:
-            strongest_call_strike = max(call_map.keys(), key=lambda x: abs(call_map[x]))
+        call_candidates = {k: v for k, v in call_map.items() if k >= spot}
+        if call_candidates:
+            strongest_call_strike = max(call_candidates.keys(), key=lambda x: abs(call_candidates[x]))
             strongest_call_wall = {
                 "strike": round(strongest_call_strike, 6),
                 "gex": call_map[strongest_call_strike],
@@ -2357,8 +2369,9 @@ def fetch_snapshot(
             }
 
         strongest_put_wall = None
-        if put_map:
-            strongest_put_strike = max(put_map.keys(), key=lambda x: abs(put_map[x]))
+        put_candidates = {k: v for k, v in put_map.items() if k <= spot}
+        if put_candidates:
+            strongest_put_strike = max(put_candidates.keys(), key=lambda x: abs(put_candidates[x]))
             strongest_put_wall = {
                 "strike": round(strongest_put_strike, 6),
                 "gex": put_map[strongest_put_strike],

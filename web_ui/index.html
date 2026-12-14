@@ -65,6 +65,16 @@
       #btnAutoMain, #btnSplitView {
         white-space: nowrap;
       }
+      #btnContractToggle {
+        width: 48px;
+        flex: 0 0 48px;
+        font-size: 11px;
+        white-space: nowrap;
+      }
+      #btnContractToggle:disabled {
+        opacity: .45;
+        cursor: not-allowed;
+      }
       #btnMore, #btnSettingsClose {
         width: 34px;
         height: 30px;
@@ -2180,6 +2190,14 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 }
 .posavg-regime .pr-refresh:hover:not(:disabled){background:rgba(91,140,255,.16);border-color:rgba(91,140,255,.45);color:var(--fg-strong);}
 .posavg-regime .pr-refresh:disabled{opacity:.55;cursor:default;}
+/* 展开详细解读：轻量文字按钮，不抢结论标题的视觉权重 */
+.posavg-regime .pr-detail-toggle{
+  display:block;width:100%;margin:0;padding:7px 13px;border:0;border-top:1px solid var(--line-soft);
+  background:rgba(255,255,255,.014);color:var(--acc-text,#7aa2ff);
+  font-size:11px;line-height:1.5;text-align:left;cursor:pointer;transition:background .15s,color .15s;
+}
+.posavg-regime .pr-detail-toggle:hover:not(:disabled){background:rgba(91,140,255,.10);color:var(--fg-strong);}
+.posavg-regime .pr-detail-toggle:disabled{opacity:.6;cursor:default;}
 .posavg-regime .pr-sub{padding:0 13px 9px;color:var(--muted);font-size:11px;line-height:1.55;opacity:1;}
 .posavg-regime .pr-detail{
   margin:0;padding:9px 13px;border-top:1px solid var(--line-soft);
@@ -2330,6 +2348,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             </span>
           </div>
           <input id="sym" class="mono" type="text" value="" placeholder="品种或精确合约，如 au、au2608" aria-label="品种或精确合约" title="品种或精确合约">
+          <button id="btnNextMain" class="icon-button" type="button" title="下一个主力品种" aria-label="下一个主力品种"><i data-lucide="chevron-right"></i></button>
+          <button id="btnContractToggle" class="icon-button" type="button" title="切换到当前品种的次主力合约" aria-label="切换到当前品种的次主力合约">切次主</button>
           <span class="toolbar-divider" aria-hidden="true"></span>
           <select id="intervalQuick" aria-label="图表周期" title="图表周期">
             <option value="2m">2m</option>
@@ -2562,8 +2582,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
               <div class="panel-meta mono" id="comparePanelMeta"></div>
               <select id="compareInterval" title="右图周期">
                 <option value="2m">2m</option>
-                <option value="5m" selected="">5m</option>
-                <option value="15m">15m</option>
+                <option value="5m">5m</option>
+                <option value="15m" selected="">15m</option>
                 <option value="30m">30m</option>
                 <option value="1h">1h</option>
                 <option value="1d">1d</option>
@@ -3243,7 +3263,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let compareSeatNetMode = false;
       let compareLastResolvedSymbol = "";
       let compareLastRequestedSymbol = "";
-      let compareLastInterval = "5m";
+      let compareLastInterval = "15m";
       let compareLastTick = 0;
       let __compareBarByTime = new Map();
       let __compareCvdByTime = new Map();
@@ -5133,7 +5153,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         el.addEventListener("dblclick", () => onUserScale(), { passive: true });
       };
       const isSplitViewAllowed = () => !isPortraitCompact();
-      const getCompareInterval = () => String(document.getElementById("compareInterval")?.value || compareLastInterval || "5m").trim().toLowerCase() || "5m";
+      const getCompareInterval = () => String(document.getElementById("compareInterval")?.value || compareLastInterval || "15m").trim().toLowerCase() || "15m";
       const syncMainIntervalControls = (value) => {
         const v = String(value || "").trim().toLowerCase();
         if (!v) return;
@@ -5161,10 +5181,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const grid = document.querySelector(".grid");
         try { if (grid) grid.classList.toggle("split-mode", __splitViewOn); } catch {}
         if (__splitViewOn && resetIntervals) {
-          // 双屏默认周期：左图（主图）1h，右图（对比图）5m
+          // 双屏默认周期：左图（主图）1h，右图（对比图）15m
           syncMainIntervalControls("1h");
           const compareIntervalEl = document.getElementById("compareInterval");
-          try { if (compareIntervalEl) compareIntervalEl.value = "5m"; } catch {}
+          try { if (compareIntervalEl) compareIntervalEl.value = "15m"; } catch {}
         }
         if (!__splitViewOn) {
           closeCompareView();
@@ -5435,6 +5455,26 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const getSelectedContractMode = () => String(
         document.getElementById("contractMode")?.value || lastContractMode || "main"
       ).trim().toLowerCase() || "main";
+
+      const syncContractToggleButton = () => {
+        const btn = document.getElementById("btnContractToggle");
+        if (!btn) return;
+        const mode = getSelectedContractMode();
+        if (mode === "exact") {
+          btn.textContent = "精准";
+          btn.title = "精准合约模式下不切换主次";
+          btn.setAttribute("aria-label", btn.title);
+          btn.disabled = true;
+          return;
+        }
+        const toSecondary = mode !== "secondary";
+        const label = toSecondary ? "切次主" : "切主力";
+        const desc = toSecondary ? "次主力合约" : "主力合约";
+        btn.textContent = label;
+        btn.title = `切换到当前品种的${desc}`;
+        btn.setAttribute("aria-label", btn.title);
+        btn.disabled = false;
+      };
 
       const getPoolBrowseContractMode = () => {
         const mode = getSelectedContractMode();
@@ -5917,7 +5957,29 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const mode = inferContractModeFromInput(raw);
         const el = document.getElementById("contractMode");
         try { if (el) el.value = mode; } catch {}
+        syncContractToggleButton();
         return mode;
+      };
+
+      const toggleMainSecondaryContract = () => {
+        const currentMode = getSelectedContractMode();
+        if (currentMode === "exact") return;
+        const raw = getCurrentRequestedSymbol();
+        const tail = String(raw || "").split(".").pop().trim();
+        // 提取品种代码，保证主次切换始终作用于同一品种。
+        const product = (tail.match(/^([A-Za-z]+)\d+$/) || [])[1] || (/^[A-Za-z]+$/.test(tail) ? tail : "");
+        if (!product) {
+          showErr("无法识别当前品种，请先输入品种代码，例如 au");
+          return;
+        }
+        const nextMode = currentMode === "secondary" ? "main" : "secondary";
+        const sym = document.getElementById("sym");
+        const modeEl = document.getElementById("contractMode");
+        try { if (sym) sym.value = product; } catch {}
+        try { if (modeEl) modeEl.value = nextMode; } catch {}
+        syncContractToggleButton();
+        try { if (isPortraitCompact()) setSettingsOpen(false); } catch {}
+        runSafe(product, { resetMainView: true, resetCompareView: true }).catch((e) => showErr(String(e && e.message ? e.message : e)));
       };
 
       const loadFavoriteSymbol = (symbol) => {
@@ -7149,6 +7211,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const updatePanelMeta = () => {
         renderPanelMeta();
         renderWorkbenchGex();
+        // 右图隐波分位复用左图 __atmMetrics，左图指标刷新时右图也要跟着刷新；
+        // updateComparePanelMeta 定义在本函数之后，运行时已初始化，这里用 typeof 兜底防首帧时序问题。
+        try { if (typeof updateComparePanelMeta === "function") updateComparePanelMeta(); } catch {}
       };
 
       const updatePanelTitle = () => {
@@ -7360,7 +7425,16 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const updateComparePanelMeta = () => {
         const el = document.getElementById("comparePanelMeta");
         if (!el) return;
-        const parts = buildPanelMetaHtml(compareIvSkewSnapshot && compareIvSkewSnapshot.metrics, compareGexSnapshot, compareLastResolvedSymbol || compareLastRequestedSymbol || "");
+        // 隐波分位：右图与左图是同一品种（仅周期不同），/api/iv_skew_snapshot 已弃用导致
+        // compareIvSkewSnapshot 恒为 null，这里直接回退用左图已拉取的 __atmMetrics，
+        // 避免右图「隐波分位」长期显示 --。仅当两侧解析品种一致时才复用，防止跨品种串数。
+        const compareSymbol = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim();
+        const mainSymbol = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
+        const sameSymbolAsMain = !compareSymbol || !mainSymbol
+          || normalizeMainPoolSymbol(compareSymbol).toUpperCase() === normalizeMainPoolSymbol(mainSymbol).toUpperCase();
+        const compareMetrics = (compareIvSkewSnapshot && compareIvSkewSnapshot.metrics)
+          || (sameSymbolAsMain ? __atmMetrics : null);
+        const parts = buildPanelMetaHtml(compareMetrics, compareGexSnapshot, compareSymbol);
         el.innerHTML = parts.join(" | ");
       };
       const updateComparePanelTitle = () => {
@@ -8873,7 +8947,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             renderRegimeAnalysis(el, __regimeAnalysisCache.result, computePosAvgRegime(pts, bars));
           } else if (el.innerHTML.indexOf("pr-title") < 0) {
             el.className = "posavg-regime is-loading tone-neutral";
-            el.innerHTML = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">分析中…</span>${regimeRefreshBtnHtml(true)}</div><div class="pr-sub">正在结合持仓分布与期权 GEX 判读</div>`;
+            setRegimeCardHtml(el, `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">分析中…</span>${regimeRefreshBtnHtml(true)}</div><div class="pr-sub">正在结合持仓分布与期权 GEX 判读</div>`);
             el.style.display = "block";
           }
           return;
@@ -9216,7 +9290,41 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const REGIME_REFRESH_ACTION = "refresh-regime-analysis";
       const regimeRefreshBtnHtml = (busy) => `<button type="button" class="pr-refresh" data-action="${REGIME_REFRESH_ACTION}" title="重新分析并更新图表支撑/阻力位" aria-label="重新分析并更新图表支撑/阻力位"${busy ? " disabled" : ""}>${busy ? "刷新中…" : "↻ 刷新分析"}</button>`;
 
-      // 渲染分析结果（LLM 结果或规则降级结果）到状态条
+      // 详细解读按需拉取：首屏只出结论与关键位（秒级上屏），长文等用户点开再生成。
+      // 本地推理服务写 300-500 字要 30 秒左右，把它挡在首屏关键路径之外。
+      const REGIME_DETAIL_ACTION = "regime-detail-expand";
+      const __regimeDetailCache = new Map();   // cache_key 维度：避免重复请求同一份长文
+      let __regimeDetailBusy = false;
+      const regimeDetailBtnHtml = (state) => {
+        const label = state === "busy" ? "解读生成中…" : (state === "open" ? "收起详细解读" : "展开详细解读");
+        return `<button type="button" class="pr-detail-toggle" data-action="${REGIME_DETAIL_ACTION}"${state === "busy" ? " disabled" : ""}>${label}</button>`;
+      };
+
+      // 替换分析卡片内容时保留滚动位置。
+      // 实时行情每次跳价都会重算并重渲染这段长文本（scheduleLoadPriceVp → refreshPosAvgLines
+      // → updatePosAvgRegime → renderRegimeAnalysis）。直接给 el.innerHTML 赋值会把卡片自身
+      // 以及移动端 .pr-detail 独立滚动区的 scrollTop 清零，手机上滚动阅读会被不断拉回顶部。
+      // 这里在替换前记录、替换后恢复，并按新内容高度做上限裁剪；内容未变则完全跳过 DOM 操作。
+      const setRegimeCardHtml = (el, html) => {
+        if (!el) return;
+        if (el.innerHTML === html) return;
+        const prevTop = el.scrollTop;
+        const prevDetail = el.querySelector(".pr-detail");
+        const prevDetailTop = prevDetail ? prevDetail.scrollTop : 0;
+        el.innerHTML = html;
+        // 移动端 .pr-detail 有独立滚动区（max-height:96px;overflow:auto），一并恢复
+        if (prevDetailTop) {
+          const nextDetail = el.querySelector(".pr-detail");
+          if (nextDetail) {
+            nextDetail.scrollTop = Math.min(prevDetailTop, Math.max(0, nextDetail.scrollHeight - nextDetail.clientHeight));
+          }
+        }
+        // 卡片本身也恢复，避免内容变短时越界
+        el.scrollTop = Math.min(prevTop, Math.max(0, el.scrollHeight - el.clientHeight));
+      };
+
+      // 渲染分析结果（LLM 结果或规则降级结果）到状态条。
+      // 详细解读默认收起：首屏只出结论与关键位，长文等用户点「展开详细解读」再取。
       const renderRegimeAnalysis = (el, result, fallbackRegime) => {
         const r = result && result.ok ? result : null;
         const tone = r ? r.tone : (fallbackRegime ? fallbackRegime.tone : "neutral");
@@ -9225,7 +9333,15 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         el.className = `posavg-regime tone-${tone}`;
         let html = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">${escapeHtml(title)}</span>${regimeRefreshBtnHtml(false)}</div>`;
         if (sub) html += `<div class="pr-sub">${escapeHtml(sub)}</div>`;
-        if (r && r.detail) html += `<div class="pr-detail">${escapeHtml(r.detail)}</div>`;
+        if (r) {
+          el.dataset.detailOpen = "0";
+          const detail = String(r.detail || "").trim();
+          if (detail) {
+            // 已有长文（点了过/命中缓存）：折叠渲染，可一键展开
+            html += `<div class="pr-detail" style="display:none">${escapeHtml(detail)}</div>`;
+          }
+          html += regimeDetailBtnHtml("closed");
+        }
         if (r && r.keyLevels) html += `<div class="pr-levels"><span class="pr-levels-label">关键位</span>${escapeHtml(r.keyLevels)}</div>`;
         if (r) {
           const itv = String(r.interval || lastInterval || "").trim().toUpperCase();
@@ -9238,7 +9354,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         } else {
           html += `<div class="pr-meta">规则判读（模型暂不可用）</div>`;
         }
-        el.innerHTML = html;
+        setRegimeCardHtml(el, html);
         el.style.display = "block";
       };
 
@@ -9341,7 +9457,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
         const seq = ++__regimeAnalysisSeq;
         el.className = "posavg-regime is-loading tone-neutral";
-        el.innerHTML = `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">分析中…</span>${regimeRefreshBtnHtml(true)}</div><div class="pr-sub">正在结合持仓分布与期权 GEX 判读</div>`;
+        setRegimeCardHtml(el, `<div class="pr-head"><span class="pr-dot" aria-hidden="true"></span><span class="pr-title">分析中…</span>${regimeRefreshBtnHtml(true)}</div><div class="pr-sub">正在结合持仓分布与期权 GEX 判读</div>`);
         el.style.display = "block";
         try {
           const r = await jpost("/api/gex_regime_analysis", 120000, {
@@ -9527,12 +9643,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const runCompareAutoGexAnalysis = async () => {
         if (!__splitViewOn) return;
         const sym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim();
-        const itv = String(compareLastInterval || "5m").trim().toLowerCase() || "5m";
+        const itv = String(compareLastInterval || "15m").trim().toLowerCase() || "15m";
         const bars = Array.isArray(comparePriceBars) ? comparePriceBars : [];
         if (!sym || bars.length < 2) return;
         const curBarForReuse = currentLastBarTime(bars);
         // 最优先：右图周期刚好等于左图、且左图已有一份同合约同周期的结论 -> 直接复用，零请求。
-        // 典型场景：双屏默认 1h+5m，把右图周期从 5m 改成 1h（或左图换成 5m），
+        // 典型场景：双屏默认 1h+15m，把右图周期从 15m 改成 1h（或左图换成 15m），
         // 此时左图那份结论对右图完全有效，没必要再调一次模型。
         const reuse = pickReusableMainAnalysisForCompare(sym, itv, curBarForReuse);
         if (reuse) {
@@ -9609,7 +9725,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const requestCompareGexRegimeAnalysisForce = async () => {
         if (!__splitViewOn) return;
         const sym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim();
-        const itv = String(compareLastInterval || "5m").trim().toLowerCase() || "5m";
+        const itv = String(compareLastInterval || "15m").trim().toLowerCase() || "15m";
         const bars = Array.isArray(comparePriceBars) ? comparePriceBars : [];
         if (!sym || bars.length < 2) return;
         const payload = buildRegimeAnalysisPayload(bars, itv, sym);
@@ -12520,7 +12636,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           // 双图模式下右图按自己的周期独立更新；同合约同周期时直接复用主图结果，避免重复调模型。
           if (__splitViewOn) {
             const cSym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim().toUpperCase();
-            const cItv = String(compareLastInterval || "5m").trim().toLowerCase() || "5m";
+            const cItv = String(compareLastInterval || "15m").trim().toLowerCase() || "15m";
             const mSym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
             if (cSym && cItv && r && r.ok && cItv === String(lastInterval).trim().toLowerCase() && cSym === mSym) {
               __compareLastRegimeAnalysis = r;
@@ -12542,6 +12658,76 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         if (!btn) return;
         e.preventDefault();
         refreshRegimeAnalysisManually();
+      });
+
+      // 展开/收起详细解读：收起态点开时才向后端要长文（首屏不为它等待）
+      const expandRegimeDetail = async (btn) => {
+        const card = btn.closest ? btn.closest(".posavg-regime") : null;
+        if (!card) return;
+        const detailEl = card.querySelector(".pr-detail");
+        const isOpen = card.dataset.detailOpen === "1";
+        // 已有长文：纯前端展开/收起
+        if (detailEl) {
+          const next = !isOpen;
+          detailEl.style.display = next ? "" : "none";
+          card.dataset.detailOpen = next ? "1" : "0";
+          btn.textContent = next ? "收起详细解读" : "展开详细解读";
+          return;
+        }
+        if (__regimeDetailBusy) return;
+        __regimeDetailBusy = true;
+        const prevText = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = "解读生成中…";
+        try {
+          const r = __lastRegimeAnalysis;
+          if (!r || !r.ok) throw new Error("no-analysis");
+          const payload = buildRegimeAnalysisPayload();
+          if (!payload) throw new Error("no-payload");
+          const detailKey = [String(r.symbol || ""), String(r.interval || ""), String(currentLastBarTime())].join("|");
+          let detail = __regimeDetailCache.get(detailKey) || "";
+          if (!detail) {
+            const resp = await jpost("/api/gex_regime_detail", 180000, {
+              symbol: String(lastResolvedSymbol || lastRequestedSymbol || "").trim(),
+              exchange: String(lastExchange || "AUTO"),
+              contract_mode: String(lastContractMode || "main"),
+              interval: String(lastInterval || "1h"),
+              lastBarTime: currentLastBarTime(),
+              ...payload,
+            });
+            if (!resp || !resp.ok || !resp.detail) throw new Error((resp && resp.error) || "detail-failed");
+            detail = String(resp.detail);
+            __regimeDetailCache.set(detailKey, detail);
+          }
+          // 把长文写回当前结论对象：后续重渲染（实时刷新/切周期回来）不再丢失
+          __lastRegimeAnalysis = Object.assign({}, __lastRegimeAnalysis, { detail, detail_pending: false });
+          if (__regimeAnalysisCache && __regimeAnalysisCache.result && __regimeAnalysisCache.result.ok) {
+            __regimeAnalysisCache.result.detail = detail;
+            __regimeAnalysisCache.result.detail_pending = false;
+            try { saveRegimeAnalysisToStore(__regimeAnalysisCache.result, __regimeAnalysisCache.key); } catch {}
+          }
+          // 原地插入长文并展开，不整卡重渲染，避免打断阅读位置
+          const box = document.createElement("div");
+          box.className = "pr-detail";
+          box.textContent = detail;
+          card.insertBefore(box, btn);
+          card.dataset.detailOpen = "1";
+          btn.disabled = false;
+          btn.textContent = "收起详细解读";
+        } catch (err) {
+          btn.disabled = false;
+          btn.textContent = "展开失败，重试";
+          try { console.warn("regime detail failed:", err); } catch {}
+        } finally {
+          __regimeDetailBusy = false;
+          if (btn.textContent === prevText) btn.textContent = "展开详细解读";
+        }
+      };
+      document.addEventListener("click", (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest(`[data-action="${REGIME_DETAIL_ACTION}"]`) : null;
+        if (!btn) return;
+        e.preventDefault();
+        expandRegimeDetail(btn);
       });
 
       const togglePosAvgRegime = () => {
@@ -12648,6 +12834,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         live.dispatchEvent(new Event("change", { bubbles: true }));
       });
       document.getElementById("btnAutoMain").addEventListener("click", () => toggleMainPoolAuto());
+      document.getElementById("btnNextMain").addEventListener("click", () => stepMainPool(1));
+      document.getElementById("btnContractToggle").addEventListener("click", () => toggleMainSecondaryContract());
       document.getElementById("btnSavePool").addEventListener("click", () => saveMainPoolFromInput());
       document.getElementById("btnAddPoolCurrent").addEventListener("click", () => addCurrentToMainPool());
       document.getElementById("marketPoolInput").addEventListener("keydown", (e) => {

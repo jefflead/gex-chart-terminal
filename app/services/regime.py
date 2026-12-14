@@ -151,6 +151,44 @@ def _gex_regime_cache_get(cache_key: str, ttl: float) -> Optional[Dict[str, obje
         return None
 
 
+def _gex_regime_cache_get_any_for_bar(resolved: str, interval: str, last_bar_time: str) -> Optional[Dict[str, object]]:
+    """兼容旧 key 格式：精确 key 未命中时，按「合约 + 周期 + 同一根 K 线」找回已有结论。
+
+    旧版本的 key 第三段是 GEX quote_time（盘中每几秒变），新版本改为 has/none。
+    升级后立刻用手机打开时，电脑上刚测的那份结论还挂在旧 key 下，直接按精确 key 查
+    会扑空、又要重算一次。这里扫描同合约同周期的文件，用结果里的 quote_time 还原旧 key
+    并核对文件摘要，确认是同一根 K 线的结论就复用。只在未命中时执行，不影响正常命中路径。
+    """
+    try:
+        if not GEX_REGIME_DISK_CACHE_DIR.exists() or not str(last_bar_time or ""):
+            return None
+        for fp in GEX_REGIME_DISK_CACHE_DIR.glob("*.json"):
+            try:
+                entry = json.loads(fp.read_text(encoding="utf-8") or "{}")
+            except Exception:
+                continue
+            if (str(entry.get("symbol") or "") != str(resolved)
+                    or str(entry.get("interval") or "") != str(interval)):
+                continue
+            result = entry.get("result")
+            if not isinstance(result, dict) or not result.get("ok"):
+                continue
+            qt = str(result.get("quote_time") or "")
+            sigs = ([qt] if qt else []) + ["has", "none"]
+            for sig in sigs:
+                candidate = "|".join([str(resolved), str(interval), sig, str(last_bar_time)])
+                if _gex_regime_cache_path(candidate) != fp:
+                    continue
+                out = dict(result)
+                if not out.get("generated_at"):
+                    t = float(entry.get("t") or 0.0)
+                    out["generated_at"] = datetime.fromtimestamp(t).strftime("%Y-%m-%d %H:%M")
+                return out
+    except Exception:
+        pass
+    return None
+
+
 def _gex_regime_cache_put(cache_key: str, ttl: float, interval: str, symbol: str,
                           result: Dict[str, object]) -> None:
     """原子写入（tmp + replace），t 取实际完成时间，并顺带做一次磁盘清理。"""
@@ -168,8 +206,12 @@ def _gex_regime_cache_put(cache_key: str, ttl: float, interval: str, symbol: str
         pass
 
 
-def _gex_regime_prompt(payload: Dict[str, object], gex: Dict[str, object], sixdim: Optional[Dict[str, object]], interval: str = "1h") -> str:
-    """把持仓分布摘要 + 期权 GEX + 六维基本面拼成一段给模型的分析指令。"""
+def _gex_regime_prompt(payload: Dict[str, object], gex: Dict[str, object], sixdim: Optional[Dict[str, object]], interval: str = "1h", brief: bool = False) -> str:
+    """把持仓分布摘要 + 期权 GEX + 六维基本面拼成一段给模型的分析指令。
+
+    brief=True 输出精简 schema（只含结论与关键价位），用于首屏快速出线。
+    brief=False 输出完整 schema 中的 detail 单字段，用于用户点开卡片后按需拉取长文。
+    """
     pos = payload.get("position") if isinstance(payload.get("position"), dict) else {}
     bars = payload.get("bars") if isinstance(payload.get("bars"), list) else []
     oi_change = payload.get("oiChange") if isinstance(payload.get("oiChange"), list) else []
@@ -284,9 +326,20 @@ def _gex_regime_prompt(payload: Dict[str, object], gex: Dict[str, object], sixdi
     else:
         lines.append("- 波动率/偏度数据暂不可用，请勿杜撰相关判断。")
     lines.append("")
-    lines.append("请输出严格的 JSON（不要 markdown 代码块，不要多余文字），字段：")
-    lines.append('{"tone":"long|short|range|neutral","title":"不超过14字的结论标题","sub":"80字以内的核心依据","detail":"分段分析：先给持仓分布解读，接着解读K线下方持仓变化柱(点明空头回补/多头离场/谁在主动增仓)，再给期权GEX解读(含最大痛点/最近墙/零Gamma位)，然后解读波动率与偏度环境及其对Gamma效应强弱的影响，最后给关键价位与失效条件，300-500字","keyLevels":"关键价位一句话","resistances":[上方阻力价位数字数组,最多3个,升序],"supports":[下方支撑价位数字数组,最多3个,降序]}')
-    lines.append('resistances/supports 必须是纯数字数组（如 [5600, 5666.8]），只填确实可信的关键价位，不要填不确定的；没有就填空数组 []。这两个数组会被直接画到图表上，务必与 detail / keyLevels 中提到的价位一致。')
+    if brief:
+        # 精简模式（首屏关键位）：只要求结论与价位，不产出 detail 长文。
+        # 本地推理服务的耗时几乎与输出 token 数成正比——一次调用若要写 300-500 字解读
+        # 要 30 秒左右，而图上画线只需要 resistances/supports 这几个数字。
+        # 因此首屏走这条精简 schema（约 2-4 秒返回），详细解读等用户点击后再单独取。
+        lines.append("请输出严格的 JSON（不要 markdown 代码块，不要多余文字），字段：")
+        lines.append('{"tone":"long|short|range|neutral","title":"不超过14字的结论标题","sub":"80字以内的核心依据","keyLevels":"关键价位一句话","resistances":[上方阻力价位数字数组,最多3个,升序],"supports":[下方支撑价位数字数组,最多3个,降序]}')
+        lines.append("本次只需结论与价位，不要输出 detail 长文；sub 与 keyLevels 合计控制在 120 字以内。")
+    else:
+        # 完整模式（详细解读，用户点开卡片时按需生成）
+        lines.append("请输出严格的 JSON（不要 markdown 代码块，不要多余文字），字段：")
+        lines.append('{"detail":"分段分析：先给持仓分布解读，接着解读K线下方持仓变化柱(点明空头回补/多头离场/谁在主动增仓)，再给期权GEX解读(含最大痛点/最近墙/零Gamma位)，然后解读波动率与偏度环境及其对Gamma效应强弱的影响，最后给关键价位与失效条件，300-500字"}')
+        lines.append("本次只需输出 detail 一个字段，不要重复输出 tone/title/sub/keyLevels/resistances/supports。")
+    lines.append('resistances/supports 必须是纯数字数组（如 [5600, 5666.8]），只填确实可信的关键价位，不要填不确定的；没有就填空数组 []。这两个数组会被直接画到图表上，务必与 keyLevels 中提到的价位一致。')
     lines.append('若你判断持仓峰值价构成有效压力/支撑，请把它纳入对应的 resistances/supports 并在 detail 说明理由；它与期权关键位(最大痛点/Gamma翻转/最强墙)同等对待，不要遗漏。')
     return "\n".join(lines)
 
