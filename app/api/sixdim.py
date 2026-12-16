@@ -181,3 +181,44 @@ def api_prewarm(
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
+
+
+@router.get("/api/daily_picks")
+def api_daily_picks(
+    symbol: str = Query(default=""),
+    universe: str = Query(default="all"),
+    top: int = Query(default=3, ge=1, le=10),
+    min_score: int = Query(default=50, ge=0, le=100),
+    force_refresh: int = Query(default=0),
+    entry_quality: str = Query(default="auto"),
+):
+    """当日精选（只读缓存）。
+
+    数据由「六维自动评分」线程顺带生成：每算完一个主力品种，就用该次六维拉到的
+    1d 日线做「自动支撑阻力分析」（位置性质研判框架：分布定位置 → 持仓变化验动态 →
+    交叉验证 → 落关键支撑/阻力位），再结合六维结果压成一条精选行写入
+    data/daily_picks_cache.json；本接口只读缓存返回，不建订阅、不拉 K 线、
+    不触发任何后台计算。缓存为空（启动首轮还没算完 / 跨天）时返回 rows_ready=False。
+    """
+    del symbol, force_refresh, entry_quality
+    try:
+        from app.services.picks import build_picks_response, picks_enabled
+
+        if not picks_enabled():
+            return JSONResponse(
+                {
+                    "ok": True,
+                    "rows_ready": False,
+                    "paused": True,
+                    "picks": [],
+                    "longs": [],
+                    "shorts": [],
+                    "error": "每日精选已暂停（DAILY_PICKS_ENABLED=0）",
+                }
+            )
+        body = build_picks_response(universe=universe, top=top, min_score=min_score)
+        body["paused"] = False
+        return JSONResponse(body)
+    except Exception as exc:
+        logger.info("daily picks failed: %s", exc)
+        return JSONResponse({"ok": False, "error": str(exc), "picks": [], "longs": [], "shorts": []})

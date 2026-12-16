@@ -57,6 +57,33 @@ from app.services.regime import _gex_regime_cache_get, _gex_regime_cache_get_any
 from app.services.sixdim import _sixdim_cache_get, compute_sixdim_score
 from app.services.symbols import _resolve_chart_symbol
 from app.services.utils import _bar_seconds_of_interval, _parse_pool_symbols
+from app.services.stream import svc
+from app.services.pos_structure import tick_is_fresh
+
+
+
+def _with_tick_split(payload: Dict[str, object], resolved: str) -> Dict[str, object]:
+    """把逐笔开平分解（split bins）注入研判 payload，供提示词识别真实主动开平方向。
+
+    前端 payload 目前不带该字段，因此这里服务端现取（tick 挂在 1m 订阅上，各周期共享）。
+    无订阅 / 无数据时原样返回，保证旧行为完全兼容；前端若显式带上非空 tickSplit 则尊重前端。
+    """
+    if not isinstance(payload, dict):
+        return payload
+    incoming = payload.get("tickSplit")
+    if isinstance(incoming, list) and incoming:
+        return payload
+    out = dict(payload)
+    try:
+        svc.ensure_tick_subscription(resolved)
+        prof = svc.compute_tick_profile(resolved, max_bins=400, window_sec=86400, metric="split")
+        bins = prof.get("bins") or []
+        # 新鲜度闸门：隔夜/非交易时段的陈旧 tick 不作为反向证据注入提示词
+        if bins and tick_is_fresh(prof.get("end_ms")):
+            out["tickSplit"] = bins
+    except Exception as exc:
+        logger.debug("tick split inject failed %s: %s", resolved, exc)
+    return out
 
 @router.get("/api/gex_pool_sync")
 def api_gex_pool_sync(items: str = Query(default="")):
@@ -266,7 +293,7 @@ async def api_gex_regime_analysis(payload: dict):
                 logger.info("regime sixdim rule fallback failed: %s", exc)
                 sixdim_item = None
 
-        prompt = _gex_regime_prompt(body, gex_payload, sixdim_item, interval, brief=True)
+        prompt = _gex_regime_prompt(_with_tick_split(body, resolved), gex_payload, sixdim_item, interval, brief=True)
         # 首屏只要结论与关键位：brief 模式不产出 detail 长文。
         # 本地推理服务耗时与输出 token 数近似成正比（写 300-500 字约 30 秒，只给数字约 2-4 秒），
         # 所以这里先快速出线，详细解读改由 /api/gex_regime_detail 在用户点开卡片时按需生成。
@@ -429,7 +456,7 @@ async def api_gex_regime_detail(payload: dict):
             sixdim_item = _sixdim_cache_get(symbol, exchange, contract_mode, True)
         except Exception:
             sixdim_item = None
-        prompt = _gex_regime_prompt(body, gex_payload, sixdim_item, interval, brief=False)
+        prompt = _gex_regime_prompt(_with_tick_split(body, resolved), gex_payload, sixdim_item, interval, brief=False)
         raw = sixdim_llm.chat(
             [
                 {"role": "system", "content": "你是严谨的期货期权量化分析师，只输出要求的 JSON，不输出思考过程。"},

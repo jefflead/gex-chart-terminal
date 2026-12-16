@@ -54,7 +54,7 @@ except Exception:
 
 from app.services import stream as stream_svc  # noqa: F401
 from app.core.config import IV_DAILY_ONLY
-from app.services.favorites import _bootstrap_main_pool_from_disk, _load_favorites, _load_main_pool
+from app.services.favorites import _bootstrap_main_pool_from_disk, _flush_watch_hits, _load_favorites, _load_main_pool
 from app.services.gex import _start_gex_background_thread, _start_gex_hit_monitor, _stop_gex_background_thread, _stop_gex_hit_monitor
 from app.services.options import _openvlab_ctamap_snapshot_load
 from app.services.seat import _SEAT_RANKING_SERVICE
@@ -126,6 +126,11 @@ async def lifespan(_: FastAPI):
     _stop_gex_hit_monitor()
     _SEAT_RANKING_SERVICE.close()
     svc.close()
+    # 自选访问计数有合并写盘（每秒一次），退出前兜底落盘，避免丢掉最后一秒的点击
+    try:
+        _flush_watch_hits()
+    except Exception:
+        pass
 
 
 app = FastAPI(lifespan=lifespan)

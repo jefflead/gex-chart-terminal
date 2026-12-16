@@ -52,6 +52,111 @@ from app.core.config import DATA_DIR, FAV_PATH, MAIN_POOL_PATH
 from app.core.state import _FAV_LOCK, _GEX_BACKGROUND_WAKE, _GEX_POOL_ITEMS, _GEX_POOL_LOCK, _MAIN_POOL_LOCK, _SIXDIM_AUTO_WAKE
 from app.services.utils import _parse_pool_symbols
 
+# 品种访问频次（自选/主力池侧栏排序用）：{SYMBOL_UPPER: {"n": 次数, "t": 最近一次时间戳}}
+# 持久化到 DATA_DIR/watch_hits.json，服务重启后仍保留
+WATCH_HITS_PATH = DATA_DIR / "watch_hits.json"
+_WATCH_HITS: Dict[str, Dict[str, float]] = {}
+_WATCH_HITS_LOADED = False
+_WATCH_HITS_LOCK = threading.Lock()
+_WATCH_HITS_MAX = 2000
+_WATCH_FLUSH_INTERVAL = 1.0
+_WATCH_LAST_FLUSH = 0.0
+_WATCH_DIRTY = False
+_WATCH_DISK: Dict[str, int] = {}
+
+
+def _watch_hit_key(symbol: str) -> str:
+    return str(symbol or "").strip().upper()
+
+
+def _load_watch_hits_unlocked() -> Dict[str, Dict[str, float]]:
+    global _WATCH_HITS_LOADED
+    if _WATCH_HITS_LOADED:
+        return _WATCH_HITS
+    _WATCH_HITS_LOADED = True
+    try:
+        if WATCH_HITS_PATH.exists():
+            j = json.loads(WATCH_HITS_PATH.read_text(encoding="utf-8") or "{}")
+            items = j.get("items") if isinstance(j, dict) else None
+            if isinstance(items, dict):
+                for k, v in items.items():
+                    kk = _watch_hit_key(k)
+                    if not kk:
+                        continue
+                    n = 0
+                    t = 0.0
+                    if isinstance(v, dict):
+                        n = int(v.get("n") or 0)
+                        t = float(v.get("t") or 0)
+                    elif isinstance(v, (int, float)):
+                        n = int(v)
+                    if n > 0:
+                        _WATCH_HITS[kk] = {"n": n, "t": t}
+    except Exception:
+        pass
+    return _WATCH_HITS
+
+
+def _save_watch_hits_unlocked() -> None:
+    try:
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        payload = {"items": _WATCH_HITS}
+        WATCH_HITS_PATH.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def _flush_watch_hits() -> None:
+    """把尚未落盘的内存访问计数写回磁盘（进程退出时兜底）。"""
+    global _WATCH_DISK, _WATCH_DIRTY, _WATCH_LAST_FLUSH
+    with _WATCH_HITS_LOCK:
+        if _WATCH_DIRTY:
+            _save_watch_hits_unlocked()
+            _WATCH_DIRTY = False
+            _WATCH_LAST_FLUSH = time.time()
+        _WATCH_DISK.clear()
+
+
+def _watch_hit_delta_on_disk_only() -> None:
+    """当前内存计数已包含在最新快照里：下次请求再生成增量。"""
+    global _WATCH_DISK
+    with _WATCH_HITS_LOCK:
+        _WATCH_DISK = {}
+
+
+def _load_watch_hits() -> Dict[str, int]:
+    """返回 {SYMBOL_UPPER: 访问次数} 快照。"""
+    with _WATCH_HITS_LOCK:
+        hits = _load_watch_hits_unlocked()
+        return {k: int(v.get("n") or 0) for k, v in hits.items() if int(v.get("n") or 0) > 0}
+
+
+def _record_watch_hit(symbol: str, delta: int = 1) -> Dict[str, int]:
+    """记录一次品种查看/点击（自动排序用），返回最新计数快照。"""
+    key = _watch_hit_key(symbol)
+    if not key:
+        return _load_watch_hits()
+    with _WATCH_HITS_LOCK:
+        hits = _load_watch_hits_unlocked()
+        cur = hits.get(key) or {"n": 0, "t": 0.0}
+        cur["n"] = int(cur.get("n") or 0) + max(1, int(delta or 1))
+        cur["t"] = time.time()
+        hits[key] = cur
+        if len(hits) > _WATCH_HITS_MAX:
+            # 只保留访问次数最多的若干键，避免文件无限增长
+            ordered = sorted(hits.items(), key=lambda kv: (int(kv[1].get("n") or 0), float(kv[1].get("t") or 0)), reverse=True)
+            for k, _ in ordered[_WATCH_HITS_MAX:]:
+                hits.pop(k, None)
+        global _WATCH_LAST_FLUSH, _WATCH_DIRTY
+        _WATCH_DIRTY = True
+        # 高频点击时合并写盘：最多每秒落一次盘，避免每次请求都同步写文件
+        if time.time() - _WATCH_LAST_FLUSH >= _WATCH_FLUSH_INTERVAL:
+            _save_watch_hits_unlocked()
+            _WATCH_LAST_FLUSH = time.time()
+            _WATCH_DIRTY = False
+        _WATCH_DISK.clear()
+        return {k: int(v.get("n") or 0) for k, v in hits.items() if int(v.get("n") or 0) > 0}
+
 def _load_favorites() -> List[str]:
     with _FAV_LOCK:
         try:

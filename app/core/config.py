@@ -97,6 +97,16 @@ logger = logging.getLogger("gex-terminal")
 
 if not logging.getLogger().handlers:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+# uvicorn 的日志配置（dictConfig）会替换 root handlers，把第三方 INFO 日志（tq_service 等）静默掉；
+# 给根 logger 兜底一个 stderr handler，让 ensure 排队/prune/shed 这类日志能落进服务日志。
+_root_logger = logging.getLogger()
+if not any(getattr(h, "_gex_root_fallback", False) for h in _root_logger.handlers):
+    _fallback = logging.StreamHandler()
+    _fallback.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    _fallback._gex_root_fallback = True  # type: ignore[attr-defined]
+    _root_logger.addHandler(_fallback)
+    if _root_logger.level == logging.NOTSET or _root_logger.level > logging.INFO:
+        _root_logger.setLevel(logging.INFO)
 
 AUTH_COOKIE_MAX_AGE_SEC = 24 * 60 * 60
 
@@ -522,6 +532,13 @@ SIXDIM_AUTO_SYMBOL_GAP_SEC = max(0.0, float(os.environ.get("SIXDIM_AUTO_SYMBOL_G
 
 
 GEX_REGIME_DISK_CACHE_DIR = DATA_DIR / "regime_analysis_cache"
+# 持仓均价线/持仓结构规则评分缓存（支撑阻力研判框架分析逻辑依赖）
+POS_AVG_CACHE_PATH = DATA_DIR / "pos_avg_cache.json"
+
+# 每日精选：完全复用六维自动评分的结果（不额外拉 K 线、不开订阅），
+# 只把当天六维结果聚合成一份轻量榜单落盘，供侧栏「精选」与 /api/daily_picks 读取。
+DAILY_PICKS_CACHE_PATH = DATA_DIR / "daily_picks_cache.json"
+DAILY_PICKS_ENABLED = str(os.environ.get("DAILY_PICKS_ENABLED", "1")).strip().lower() not in ("0", "false", "off", "no")
 
 
 _GEX_REGIME_ANALYSIS_TTL_SEC = 180.0  # 未知周期时的兜底

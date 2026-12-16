@@ -16,7 +16,33 @@ logger = logging.getLogger("tq_service")
 TQ_API_INIT_TIMEOUT_SEC = max(5.0, float(os.environ.get("TQ_API_INIT_TIMEOUT_SEC", "120")))
 TQ_SUB_IDLE_TTL_SEC = max(60, int(os.environ.get("TQ_SUB_IDLE_TTL_SEC", "1800")))
 TQ_SUB_MAX_COUNT = max(1, int(os.environ.get("TQ_SUB_MAX_COUNT", "60")))
+# 订阅超时：并发冷订阅时任务要排队串行处理，25s 很容易被排队耗时吃满而误报 stage=queued
+TQ_SUB_WAIT_TIMEOUT_SEC = max(25.0, float(os.environ.get("TQ_SUB_WAIT_TIMEOUT_SEC", "60")))
+# 订阅就绪的 K 线下限：远月/低流动性合约历史条数本就远少于 data_length，
+# 不要求拉满 target_len，达到下限且首尾时间戳有效即放行，缺口交给增量继续补齐
+TQ_SUB_MIN_READY_BARS = max(20, int(os.environ.get("TQ_SUB_MIN_READY_BARS", "60")))
+# 新订阅后最多在行情线程里等多久让 K 线历史补齐（超过即先放行，缺口交给增量刷新；
+# 之前硬编码 6s，遇到表头占位行/冷门合约会一直等满，拖慢后续所有队列任务）
+TQ_SUB_READY_WAIT_SEC = max(0.5, min(10.0, float(os.environ.get("TQ_SUB_READY_WAIT_SEC", "2.0"))))
 TQ_SUB_PRUNE_INTERVAL_SEC = max(5, int(os.environ.get("TQ_SUB_PRUNE_INTERVAL_SEC", "30")))
+# 订阅池淘汰检查节流间隔（入队前/循环中都会节流调用，避免每任务加锁扫描）
+TQ_SUB_PRUNE_CHECK_MIN_SEC = 1.0
+# 队列深度超过该值时，开始丢弃排队中的后台/预热任务（用户请求保留），保留末尾少量后台任务
+TQ_QUEUE_SHED_THRESHOLD = max(8, int(os.environ.get("TQ_QUEUE_SHED_THRESHOLD", "24")))
+TQ_BG_SUB_KEEP_WHEN_CONGESTED = max(0, int(os.environ.get("TQ_BG_SUB_KEEP_WHEN_CONGESTED", "2")))
+# 后台/预热类订阅任务的等待上限（相对 TQ_SUB_WAIT_TIMEOUT_SEC 的比例），
+# 用户请求优先；后台任务等不到就放弃，不长时间钉在共享队列里
+TQ_BG_SUB_RESERVE_RATIO = min(0.95, max(0.1, float(os.environ.get("TQ_BG_SUB_RESERVE_RATIO", "0.5"))))
+# 逐笔序列(get_tick_serial) 一次拉 1 万笔，在行情线程里是同步阻塞 2~3s 的大操作。
+# 订阅刚完成（尤其是切品种时）先让 K 线请求返回，延迟一小段时间后再补 tick，
+# 避免每次 ensure 后立刻被 tick 拉取卡住后续排队任务（表现为“切几个品种后越来越慢”）。
+TQ_TICK_SUB_DELAY_SEC = max(0.0, float(os.environ.get("TQ_TICK_SUB_DELAY_SEC", "1.5")))
+# 每轮主循环最多补一次 tick，且两次 tick 拉取之间至少间隔这么久，避免连续订阅时
+# 每次循环都掉进 2~3s 的同步阻塞里。
+TQ_TICK_SUB_MIN_INTERVAL_SEC = max(0.0, float(os.environ.get("TQ_TICK_SUB_MIN_INTERVAL_SEC", "0.6")))
+# 队列/在途任务静止多久后才允许拉 tick（防止刚拉完 tick 又立刻来一个 ensure 被它挡住）；
+# 静止判定由 ensure 入队与任务完成时刷新 _last_busy_at 实现
+TQ_TICK_SUB_IDLE_GAP_SEC = max(0.05, float(os.environ.get("TQ_TICK_SUB_IDLE_GAP_SEC", "0.35")))
 
 
 def _classify_trade_side(price: float, bid: float, ask: float, last_price, last_side: int) -> int:
@@ -63,7 +89,15 @@ class TqKlineService:
         self._tasks: "queue.Queue[Optional[dict]]" = queue.Queue()
         self._running = False
         self._last_prune_at = 0.0
+        self._prune_in_progress = False
+        self._last_prune_check_at = 0.0
+        self._last_tick_sub_at = 0.0
+        self._tick_defer_since = 0.0
+        # 最近一次有任务入队/完成的时间：tick 拉取要等队列静止一小段后才进行
+        self._last_busy_at = 0.0
         self._rebuild_requested = False
+        # 在途订阅去重：同一 key 的并发请求共享同一个任务，避免重复入队
+        self._inflight: Dict[SubKey, dict] = {}
         # TqApi 创建（登录 + 建连）需要十几秒到几十秒，期间无法处理订阅任务；
         # 单独后台建连，避免首个订阅请求干等超时。
         self._api_ready = threading.Event()
@@ -101,6 +135,7 @@ class TqKlineService:
     def _submit_wait(self, timeout: float) -> None:
         """向任务线程插一个短 wait_update，用于在切换品种时让新数据链路尽快追平。"""
         try:
+            self._maybe_shed_queue(force=True)
             self._tasks.put({"type": "wait", "timeout": max(0.1, float(timeout))})
         except Exception:
             pass
@@ -125,7 +160,20 @@ class TqKlineService:
             self._api_error = str(exc)
             self._api_ready.set()
 
-    def ensure(self, symbol: str, bar_seconds: int, data_length: int = 2000) -> Tuple[object, object]:
+    def ensure(
+        self,
+        symbol: str,
+        bar_seconds: int,
+        data_length: int = 2000,
+        *,
+        background: bool = False,
+        data_length_min: int = 0,
+    ) -> Tuple[object, object]:
+        """确保 symbol/bar_seconds 的 K 线订阅就绪并返回 (klines, quote)。
+
+        background=True：后台/预热类任务，使用更短的等待上限，避免长时间占用共享队列。
+        data_length_min>0：容忍数据缺口（如历史缓存预热不太需要满长度时放宽等待）。
+        """
         sym = str(symbol or "").strip()
         if not sym:
             raise ValueError("symbol empty")
@@ -143,22 +191,58 @@ class TqKlineService:
         if not self._api_ready.wait(timeout=TQ_API_INIT_TIMEOUT_SEC):
             raise TimeoutError(f"行情连接初始化超时：{sym} {bs}s")
         _te = time.time()
-        task = {
-            "type": "ensure",
-            "key": key,
-            "symbol": sym,
-            "bar_seconds": bs,
-            "data_length": max(50, int(data_length)),
-            "event": threading.Event(),
-            "error": "",
-            "stage": "queued",
-            "enq_ts": time.time(),
-        }
-        self._tasks.put(task)
+        timeout = TQ_SUB_WAIT_TIMEOUT_SEC
+        if background:
+            # 后台/预热任务给更短的等待上限，避免长时间钉在共享队列里
+            timeout = max(10.0, TQ_SUB_WAIT_TIMEOUT_SEC * TQ_BG_SUB_RESERVE_RATIO)
+        # 入队前先做一次带节流的淘汰；队列确已积压时顺带丢弃一部分排队中的后台任务，
+        # 防止订阅池/队列持续膨胀到远超上限（之前实测曾涨到 90+）。
+        self._maybe_prune_in_thread(force=True)
+        self._maybe_shed_queue()
+        task = None
+        owner = True
+        with self._lock:
+            existing = self._inflight.get(key)
+            if existing is not None and not existing.get("cancel"):
+                # 同一 key 已有在途任务且未被取消：直接共享等待，不重复入队
+                task = existing
+                owner = False
+            else:
+                task = {
+                    "type": "ensure",
+                    "key": key,
+                    "symbol": sym,
+                    "bar_seconds": bs,
+                    "data_length": max(50, int(data_length)),
+                    "background": bool(background),
+                    "event": threading.Event(),
+                    "error": "",
+                    "stage": "queued",
+                    "enq_ts": time.time(),
+                    "enq_mono": time.monotonic(),
+                    "cancel": False,
+                }
+                self._inflight[key] = task
+        if owner:
+            self._tasks.put(task)
+            self._last_busy_at = time.time()
         # 等待订阅完成（不在调用线程里直接碰 TqApi，避免 event loop 冲突）
-        if not task["event"].wait(timeout=25.0):
-            raise TimeoutError(f"订阅超时：{sym} {bs}s stage={task.get('stage')}")
-        if task["error"]:
+        if not task["event"].wait(timeout=timeout):
+            waited_sec = time.time() - _te
+            # 标记取消，仅当任务尚未被行情线程取走（仍 queued）时生效：
+            # 出队时直接跳过；已在执行的无法中断，由 _run 在写入订阅池前丢弃结果。
+            with self._lock:
+                task["cancel"] = True
+                if self._inflight.get(key) is task:
+                    self._inflight.pop(key, None)
+            raise TimeoutError(
+                f"订阅超时：{sym} {bs}s stage={task.get('stage')} "
+                f"等待={timeout:.1f}s 实际={waited_sec:.1f}s"
+            )
+        with self._lock:
+            if self._inflight.get(key) is task:
+                self._inflight.pop(key, None)
+        if task.get("error"):
             raise RuntimeError(str(task["error"]))
         spent = time.time() - _te
         queue_delay = float(task.get("start_ts") or 0.0) - _te
@@ -166,7 +250,10 @@ class TqKlineService:
             logger.info("ensure %s %ss 花费=%.2fs 排队=%.2fs", sym, bs, spent, max(0.0, queue_delay))
         with self._lock:
             sub = self._subs.get(key)
-            if not sub:
+            if sub is None:
+                # 本任务在执行期间被取消、结果被丢弃：重来一次
+                if owner and task.get("cancel"):
+                    return self.ensure(symbol, bar_seconds, data_length, background=background, data_length_min=data_length_min)
                 raise RuntimeError(f"订阅失败：{sym} {bs}s")
             self._touch_sub_locked(sub)
             return sub["klines"], sub["quote"]
@@ -221,6 +308,19 @@ class TqKlineService:
                         self._running = False
                     break
                 if isinstance(task, dict) and task.get("type") == "ensure":
+                    # 已超时取消的任务：出队直接跳过，不占用行情线程
+                    if task.get("cancel"):
+                        try:
+                            task["event"].set()
+                        except Exception:
+                            pass
+                        logger.info(
+                            "skip cancelled ensure %s %ss stage=%s",
+                            task.get("symbol"),
+                            task.get("bar_seconds"),
+                            task.get("stage"),
+                        )
+                        continue
                     task["start_ts"] = time.time()
                     task["stage"] = "start"
                     try:
@@ -246,29 +346,38 @@ class TqKlineService:
                                 ticks = other_sub["ticks"]
                                 break
                         target_len = max(30, int(task.get("data_length") or 0))
+                        min_ready = min(TQ_SUB_MIN_READY_BARS, target_len)
 
                         def _sub_ready() -> bool:
                             # 新订阅刚创建时表里是占位行（时间为 NaT/0），只看行数会误判为“已到齐”。
-                            # 必须行数达标且首尾时间戳都有效，才算历史数据真的到了。
-                            if len(klines) < target_len:
+                            # 但远月/通配合约的真实历史是写在占位行后面的（表头常残留几百行
+                            # datetime=0），只看首行会永远判定未就绪、白等满整个等待上限并堵住
+                            # 共享行情队列；这里统计“有效行数”（跳过 datetime<=0），有效行数
+                            # 达到下限且首尾有效就算就绪，缺口交给增量继续补齐。
+                            valid_cnt, first_ms, last_ms = _kline_valid_stats(klines)
+                            if valid_cnt < min_ready:
                                 return False
-                            first_ms, last_ms = _kline_span_ms(klines)
                             return first_ms > 0 and last_ms > 0
 
                         if not _sub_ready():
                             # 新订阅后 tqsdk 需要把这条 K 线链路的历史补齐。这里就在行情线程里
-                            # 用短 wait_update 推进，每轮都用“行数达标 + 首尾时间有效”判定，
-                            # 一旦够画图立刻返回，不做固定时长等待。
-                            _deadline = time.time() + 6.0
-                            while time.time() < _deadline and not _sub_ready():
+                            # 用短 wait_update 推进，每轮都用“有效行数达下限 + 首尾时间有效”判定，
+                            # 一旦够画图立刻返回，不做固定时长等待；期间被取消也立刻退出。
+                            _deadline = time.time() + max(0.8, float(TQ_SUB_READY_WAIT_SEC))
+                            while time.time() < _deadline and not _sub_ready() and not task.get("cancel"):
                                 api.wait_update(deadline=time.time() + 0.3)
                         task["stage"] = "ready"
+                        if task.get("cancel"):
+                            # 已超时：丢弃结果，不写入订阅池，避免超时任务残留堆积
+                            task["error"] = "cancelled"
+                            continue
                         now = time.time()
                         sub = {
                             "quote": quote,
                             "klines": klines,
                             "ticks": ticks,
                             "tick_pending": ticks is None,
+                            "tick_next_try_at": (now + float(TQ_TICK_SUB_DELAY_SEC)) if ticks is None else 0.0,
                             "tick_seed_done": 0,
                             "data_length": int(task["data_length"]),
                             "created_at": now,
@@ -287,13 +396,17 @@ class TqKlineService:
                             "tick_last_oi": None,
                         }
                         with self._lock:
-                            self._subs[key] = sub
-                            task["stage"] = "registered"
+                            if task.get("cancel"):
+                                task["error"] = "cancelled"
+                            else:
+                                self._subs[key] = sub
+                                task["stage"] = "registered"
                     except Exception as exc:
                         task["error"] = str(exc)
                     finally:
                         try:
                             task["event"].set()
+                            self._last_busy_at = time.time()
                         except Exception:
                             pass
                 elif isinstance(task, dict) and task.get("type") == "wait":
@@ -313,7 +426,23 @@ class TqKlineService:
                     time.sleep(0.2)
                     continue
                 _tl = time.time()
-                api.wait_update(deadline=time.time() + 1.0)
+                # 循环内也做节流淘汰/削峰：队列长时间有积压时也能推进淘汰，不会等到清空才做
+                try:
+                    self._maybe_prune_in_thread()
+                    self._maybe_shed_queue()
+                except Exception:
+                    pass
+                # 无积压时同步 pending tick 可能很耗时：先用短超时 wait_update 推进行情，
+                # 但队列里一有任务就立刻让出（不白等 1s），避免切品种时每次排队白丢 1 秒。
+                _wait_sec = 0.25
+                try:
+                    if self._tasks.qsize() > 0:
+                        _wait_sec = 0.01
+                except Exception:
+                    pass
+                # 主循环 wait_update 用短超时：tqsdk 会把 wait_update 硬等到 deadline 才返回，
+                # 之前固定 1.0s 会让我们在每轮任务之间白等满整秒，是“切几个品种后越来越慢”的主因。
+                api.wait_update(deadline=time.time() + _wait_sec)
                 self._last_loop = time.time() - _tl
                 try:
                     self._subscribe_pending_ticks_in_thread(api)
@@ -471,14 +600,14 @@ class TqKlineService:
             "end_ms": int(diag.get("last_dt") or 0),
         }
 
-    def ensure_tick_subscription(self, symbol: str, data_length: int = 10000) -> None:
+    def ensure_tick_subscription(self, symbol: str, data_length: int = 10000, *, background: bool = False) -> None:
         """为指定品种建立逐笔订阅（不依赖 K 线周期，使各周期共享同一份 tick 统计）。"""
         sym = str(symbol or "").strip()
         if not sym:
             raise ValueError("symbol empty")
         # tick 统计与 K 线周期无关，统一挂在 1m 订阅上，避免不同周期各建一份缓存
         key = SubKey(symbol=sym, bar_seconds=60)
-        self.ensure(sym, 60)
+        self.ensure(sym, 60, background=background)
         # ensure 后 tick 订阅可能还在 pending 队列，主循环会异步补齐；此处不阻塞
         with self._lock:
             sub = self._subs.get(key)
@@ -649,36 +778,79 @@ class TqKlineService:
         return result
 
     def _subscribe_pending_ticks_in_thread(self, api) -> None:
-        """为标记了 tick_pending 的订阅补订阅逐笔数据（延迟订阅，避免阻塞 K 线初始加载）。"""
+        """为标记了 tick_pending 的订阅补订阅逐笔数据（延迟订阅，避免阻塞 K 线初始加载）。
+
+        要点：
+        - get_tick_serial 在行情线程里是同步阻塞操作（实测单次 2~3s，拉 1 万笔）。
+          这里**每轮最多补一个**，并且两次拉取之间至少间隔 TQ_TICK_SUB_MIN_INTERVAL_SEC，
+          避免连续切换几个品种时每轮主循环都掉进同步阻塞、让后面的订阅排队越拖越长。
+        - 新建订阅的 tick 先延迟 TQ_TICK_SUB_DELAY_SEC 再拉，确保本次 ensure 早已返回。
+        """
+        now = time.time()
+        # 只有在“队列已清空且短时间内没有新的在途订阅”时才拉 tick：get_tick_serial 是同步
+        # 阻塞 2~3s 的大操作，拉完后紧接着又来一个 ensure 就会被它挡在队列里，造成“切几个
+        # 品种后越来越慢”。所以先看队列深度与在途任务，确认没人排队再拉。
+        try:
+            if self._tasks.qsize() > 0:
+                self._tick_defer_since = now
+                return
+            with self._lock:
+                inflight_n = len(self._inflight)
+            if inflight_n > 0:
+                self._tick_defer_since = now
+                return
+            # 刚有任务完成时 qsize/inflight 都可能瞬间为 0，紧接着下一个 ensure 入队；
+            # 这里要求自上次队列非空起至少静止一小段时间，才落定拉 tick。
+            last_busy = float(getattr(self, "_last_busy_at", 0.0) or 0.0)
+            if (now - last_busy) < float(TQ_TICK_SUB_IDLE_GAP_SEC):
+                return
+            self._last_busy_at = 0.0
+        except Exception:
+            pass
         with self._lock:
-            now = time.time()
+            last_tick_at = float(getattr(self, "_last_tick_sub_at", 0.0) or 0.0)
+            if (now - last_tick_at) < float(TQ_TICK_SUB_MIN_INTERVAL_SEC):
+                return
             pending = [
                 (k, s) for k, s in self._subs.items()
                 if s.get("tick_pending") and s.get("ticks") is None
                 and float(s.get("tick_next_try_at") or 0.0) <= now
             ]
-        for key, sub in pending:
+        if not pending:
             try:
-                # tick 历史上限约 10000 条（TqSdk 封顶），单独请求，不跟随 K 线 data_length
-                ticks = api.get_tick_serial(key.symbol, data_length=10000)
+                self._tick_defer_since = 0.0
+            except Exception:
+                pass
+            return
+        # 只在队列确实积压且刚过允许窗口时才推；清理 defer 标记后正常拉取
+        try:
+            self._tick_defer_since = 0.0
+        except Exception:
+            pass
+        # 只处理一个，其余留到下一轮（等间隔后）再补，怕把行情线程一次钉死几秒
+        key, sub = pending[0]
+        self._last_tick_sub_at = time.time()
+        try:
+            # tick 历史上限约 10000 条（TqSdk 封顶），单独请求，不跟随 K 线 data_length
+            ticks = api.get_tick_serial(key.symbol, data_length=10000)
+            with self._lock:
+                live = self._subs.get(key)
+                if live is not None:
+                    live["ticks"] = ticks
+                    live["tick_pending"] = False
+        except Exception:
+            # 订阅失败不影响 K 线主功能；保留 tick_pending 并指数退避，
+            # 避免每轮循环都重复拉 1 万笔（会持续占用行情线程）
+            try:
                 with self._lock:
                     live = self._subs.get(key)
                     if live is not None:
-                        live["ticks"] = ticks
-                        live["tick_pending"] = False
+                        n = int(live.get("tick_retry") or 0) + 1
+                        live["tick_retry"] = n
+                        # 2s, 4s, 8s ... 最多 30s 后再试
+                        live["tick_next_try_at"] = time.time() + min(30.0, 2.0 ** min(n, 4))
             except Exception:
-                # 订阅失败不影响 K 线主功能；保留 tick_pending 并指数退避，
-                # 避免每轮循环都重复拉 1 万笔（会持续占用行情线程）
-                try:
-                    with self._lock:
-                        live = self._subs.get(key)
-                        if live is not None:
-                            n = int(live.get("tick_retry") or 0) + 1
-                            live["tick_retry"] = n
-                            # 2s, 4s, 8s ... 最多 30s 后再试
-                            live["tick_next_try_at"] = time.time() + min(30.0, 2.0 ** min(n, 4))
-                except Exception:
-                    pass
+                pass
 
     def _process_tick_updates_in_thread(self) -> None:
         with self._lock:
@@ -980,12 +1152,22 @@ class TqKlineService:
     def _touch_sub_locked(self, sub: Dict[str, object]) -> None:
         sub["last_access_at"] = time.time()
 
-    def _maybe_prune_in_thread(self) -> None:
+    def _maybe_prune_in_thread(self, force: bool = False, force_check: bool = False) -> None:
         now = time.time()
-        if (now - float(self._last_prune_at or 0.0)) < float(TQ_SUB_PRUNE_INTERVAL_SEC):
-            return
+        if not force:
+            if self._prune_in_progress:
+                return
+            if (not force_check) and (now - float(self._last_prune_check_at or 0.0)) < float(TQ_SUB_PRUNE_CHECK_MIN_SEC):
+                return
+            self._last_prune_check_at = now
+            if (now - float(self._last_prune_at or 0.0)) < float(TQ_SUB_PRUNE_INTERVAL_SEC):
+                return
         self._last_prune_at = now
-        removed = self._prune_subs_locked(now)
+        self._prune_in_progress = True
+        try:
+            removed = self._prune_subs_locked(now)
+        finally:
+            self._prune_in_progress = False
         # 淘汰订阅无需重建 api（下次 ensure 会重新订阅）；重建 api 会清空所有已订阅品种，
         # 导致同品种换周期、切回旧品种全部重新等待历史 K 线
         _ = removed
@@ -1023,7 +1205,67 @@ class TqKlineService:
                 uniq_victims.append(key)
             for key in uniq_victims:
                 self._subs.pop(key, None)
+            if uniq_victims:
+                logger.info(
+                    "prune subs removed=%d remain=%d idle_ttl=%ss max=%d",
+                    len(uniq_victims),
+                    len(self._subs),
+                    TQ_SUB_IDLE_TTL_SEC,
+                    TQ_SUB_MAX_COUNT,
+                )
             return len(uniq_victims)
+
+    def _maybe_shed_queue(self, force: bool = False) -> None:
+        """队列积压时丢弃排队中的后台/预热任务，防止共享队列被灌爆。
+
+        用户请求（background=False）受保护；被丢弃的任务标记 cancel 并在在途表同步清理，
+        行情线程出队时直接跳过。仅在队列深度超过阈值（或 force 且队列非空）时生效。
+        """
+        q = self._tasks
+        try:
+            depth = q.qsize()
+        except Exception:
+            return
+        threshold = 1 if force else int(TQ_QUEUE_SHED_THRESHOLD)
+        if depth <= threshold:
+            return
+        victims = 0
+        shed_tasks = []
+        with q.mutex:
+            keep_n = int(TQ_BG_SUB_KEEP_WHEN_CONGESTED)
+            bg_seen = 0
+            items = list(q.queue)
+            q.queue.clear()
+            keep = []
+            # 从队尾（最新入队）往前扫：队尾的后台任务最先被丢弃，用户请求全部保留
+            for item in reversed(items):
+                if (
+                    isinstance(item, dict)
+                    and item.get("type") == "ensure"
+                    and item.get("background")
+                ):
+                    bg_seen += 1
+                    if bg_seen > keep_n:
+                        item["cancel"] = True
+                        item["error"] = "shed: 队列积压，后台订阅任务被丢弃"
+                        shed_tasks.append(item)
+                        victims += 1
+                        continue
+                keep.append(item)
+            keep.reverse()
+            q.queue.extend(keep)
+            q.unfinished_tasks -= victims
+            q.not_full.notify_all()
+        if victims:
+            with self._lock:
+                for task in shed_tasks:
+                    key = task.get("key")
+                    if self._inflight.get(key) is task:
+                        self._inflight.pop(key, None)
+                    ev = task.get("event")
+                    if isinstance(ev, threading.Event):
+                        ev.set()
+            logger.info("shed queued background ensures=%d depth=%d", victims, depth)
 
     def _rebuild_api_in_thread(self) -> None:
         with self._lock:
@@ -1118,24 +1360,68 @@ class TqKlineService:
             self._tick_profile_cache.clear()
 
 
-def _kline_span_ms(klines) -> Tuple[int, int]:
-    """返回 K 线表最早/最新一根的开盘时间（毫秒）；取不到返回 (0, 0)。
+def _kline_valid_stats(klines) -> Tuple[int, int, int]:
+    """统计 K 线表中真正有效的数据行。
 
-    注意：表未就绪时列可能是 NaN 或空表，这里全部按 0 处理，
-    避免 int(nan) 抛异常。
+    新订阅的 K 线表会先按 data_length 填满占位行（datetime=0 / NaN，且
+    dtype 可能是 float64 或 int64），真实历史随后从后部/前部逐步补齐。
+    如果只看 ``len(klines)`` 会误把占位行当成已就绪；只看首行时间则会
+    在占位行残留在表头（如 DCE.m2705 前 220 行 datetime=0）时永远判定
+    未就绪，白等满整个等待上限。
+
+    返回 (有效行数, 首个有效开盘时间 ms, 最后有效开盘时间 ms)。
     """
     try:
         col = klines["datetime"]
     except Exception:
-        return 0, 0
+        return 0, 0, 0
     try:
-        first = _coerce_dt_ms(col.iloc[0])
+        n = int(len(col))
     except Exception:
-        first = 0
+        return 0, 0, 0
+    if n <= 0:
+        return 0, 0, 0
+    # 常见情况：表头还有大量 datetime=0 占位行。用一次向量化筛选定位
+    # 有效掩码并缓存索引，避免等待循环里每 0.3s 重复扫描整张表。
     try:
-        last = _coerce_dt_ms(col.iloc[-1])
+        import numpy as _np
+
+        arr = col.to_numpy(dtype="float64", copy=False)
+        if arr.size == n:
+            mask = arr > 0
+            cnt = int(_np.count_nonzero(mask))
+            if cnt <= 0:
+                return 0, 0, 0
+            if cnt == n:
+                return n, _coerce_dt_ms(arr[0]), _coerce_dt_ms(arr[n - 1])
+            idx = _np.flatnonzero(mask)
+            first = _coerce_dt_ms(arr[int(idx[0])])
+            last = _coerce_dt_ms(arr[int(idx[-1])])
+            return cnt, first, last
     except Exception:
-        last = 0
+        pass
+    # numpy 不可用或列类型异常：逐段扫描，跳过 <=0 的占位行
+    cnt = 0
+    first = 0
+    last = 0
+    try:
+        values = col.tolist()
+    except Exception:
+        values = [col.iloc[i] for i in range(n)]
+    for v in values:
+        ms = _coerce_dt_ms(v)
+        if ms <= 0:
+            continue
+        cnt += 1
+        if first <= 0:
+            first = ms
+        last = ms
+    return cnt, first, last
+
+
+def _kline_span_ms(klines) -> Tuple[int, int]:
+    """返回 K 线表最早/最新一根有效开盘时间（毫秒）；取不到返回 (0, 0)。"""
+    _cnt, first, last = _kline_valid_stats(klines)
     return first, last
 
 

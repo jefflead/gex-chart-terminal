@@ -40,6 +40,7 @@ _hier.txt
 _t.js
 _tmp_*.js
 *.bak.*
+.env.bak*
 
 # WorkBuddy 本地工作区数据
 .workbuddy/
@@ -48,3 +49,11 @@ _tmp_*.js
 data/analysis_result.json
 data/api_series_*.json
 data/gex_*.json
+
+# 本地报告输出产物
+output/
+# 数据缓存备份备份
+*.json.bak*
+
+# 临时缓存（运行时生成）
+data/daily_picks_cache.json

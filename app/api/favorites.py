@@ -50,13 +50,31 @@ except Exception:
 
 router = APIRouter()
 
-from app.services.favorites import _load_favorites, _save_favorites
+from app.services.favorites import _load_favorites, _save_favorites, _load_watch_hits, _record_watch_hit, _flush_watch_hits
 from app.services.symbols import _resolve_chart_symbol
 from app.services.utils import _normalize_symbol
 
 @router.get("/api/favorites")
 def api_favorites():
-    return JSONResponse({"ok": True, "items": _load_favorites()})
+    return JSONResponse({"ok": True, "items": _load_favorites(), "hits": _load_watch_hits()})
+
+
+@router.get("/api/watch_hits")
+def api_watch_hits():
+    return JSONResponse({"ok": True, "hits": _load_watch_hits()})
+
+
+@router.post("/api/watch_hits/bump")
+def api_watch_hits_bump(symbol: str = Query(default="")):
+    """记录一次品种查看/点击：自选/主力池侧栏按访问次数自动排序。"""
+    try:
+        sym = _normalize_symbol(symbol)
+        if not sym:
+            return JSONResponse({"ok": False, "error": "symbol empty"}, status_code=400)
+        hits = _record_watch_hit(sym, 1)
+        return JSONResponse({"ok": True, "symbol": sym, "hits": hits})
+    except Exception as e:
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
 
 @router.post("/api/favorites/add")

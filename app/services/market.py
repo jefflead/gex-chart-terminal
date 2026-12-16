@@ -126,6 +126,7 @@ def compute_series(
     exchange: str = "AUTO",
     contract_mode: str = "main",
     include_gex: bool = True,
+    background: bool = False,
 ) -> dict:
     if _is_bitstamp(exchange, symbol):
         series = _fetch_bitstamp_series(symbol, int(bar_seconds), int(limit))
@@ -143,7 +144,12 @@ def compute_series(
     if cached_pair is not None:
         klines, quote = cached_pair
     else:
-        klines, quote = svc0.ensure(resolved_symbol, source_bar_seconds, data_length=need_len)
+        klines, quote = svc0.ensure(
+            resolved_symbol,
+            source_bar_seconds,
+            data_length=need_len,
+            background=bool(background),
+        )
     t_ms: List[int] = []
     o: List[float] = []
     h: List[float] = []

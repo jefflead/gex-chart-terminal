@@ -147,7 +147,7 @@ def healthz():
 
 
 @router.get("/api/runtime_stats")
-def api_runtime_stats():
+def api_runtime_stats(detail: int = Query(default=0)):
     try:
         with _RESOLVE_CACHE_LOCK:
             _prune_resolve_memory_cache_locked(time.time())
@@ -162,11 +162,36 @@ def api_runtime_stats():
             gex_warming_count = len(_GEX_WARMING)
         with _SERIES_WARMING_LOCK:
             series_warming_count = len(_SERIES_WARMING)
+        tq_stats = svc.stats()
+        # 排查用：detail=1 时展开当前订阅池的 (symbol, bar_seconds, 年龄) 明细，
+        # 便于判断是哪些品种/周期占满了 60 个槽位、是否被后台预热占用
+        if int(detail or 0) != 0:
+            try:
+                now_ms = int(time.time() * 1000)
+                entries = []
+                with svc._lock:  # type: ignore[attr-defined]
+                    for key, sub in svc._subs.items():  # type: ignore[attr-defined]
+                        ts = int(float((sub or {}).get("created_at") or 0.0) * 1000)
+                        la = float((sub or {}).get("last_access_at") or 0.0)
+                        entries.append(
+                            {
+                                "symbol": str(key.symbol),
+                                "bar_seconds": int(key.bar_seconds),
+                                "created_sec_ago": max(0.0, round((now_ms - ts) / 1000.0, 1)) if ts else 0.0,
+                                "idle_sec": max(0.0, round(time.time() - la, 1)) if la else 0.0,
+                                "has_ticks": (sub or {}).get("ticks") is not None,
+                                "tick_pending": bool((sub or {}).get("tick_pending")),
+                            }
+                        )
+                entries.sort(key=lambda e: e["idle_sec"])
+                tq_stats["entries"] = entries
+            except Exception as e:
+                tq_stats["entries_error"] = str(e)
         return JSONResponse(
             {
                 "ok": True,
                 "runtime": {
-                    "tq_service": svc.stats(),
+                    "tq_service": tq_stats,
                     "resolve_cache_count": int(resolve_cache_count),
                     "seat_net_cache_count": int(seat_net_cache_count),
                     "seat_net_last_success_count": int(seat_net_last_success_count),

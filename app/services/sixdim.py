@@ -59,6 +59,90 @@ from app.services.stream import svc
 from app.services.symbols import _resolve_chart_symbol
 from app.services.utils import _bar_date_key, _normalize_pool_symbol, _normalize_symbol, _num_or_zero, _safe_float, _sixdim_cache_entry_fresh, _sixdim_daily_seconds_until_next_run, _sixdim_implied_spot, _sixdim_product, _sixdim_safe_call, _sixdim_trend_summary, _sixdim_warehouse_latest_day, _sixdim_with_updated_at, _today_str
 
+# 每日精选用的日线缓存：键为解析后的合约代码（大写），值为六维算分时已拉取的 1d 日线
+# 最小子集（t_ms/open/high/low/close/volume/open_interest + bar_ms + updated_ms）。
+# 六维算分时在这里存一份，picks 做自动支撑阻力分析时直接读这里，不额外发任何行情请求；
+# 仅保留当天，并随 sixdim_cache.json 条目内的 `daily` 字段一起落盘/恢复
+# （重启后当天已算过的品种仍能恢复日线做结构分析，不用重新拉行情）。
+_SIXDIM_DAILY_SERIES: Dict[str, Dict[str, object]] = {}
+_SIXDIM_DAILY_LOCK = threading.Lock()
+_SIXDIM_DAILY_MAX = 512
+
+
+def _sixdim_daily_remember(resolved: str, series: Dict[str, object], bar_ms: object = None) -> Optional[Dict[str, object]]:
+    """记住某合约六维算分时拉到的 1d 日线（供 picks 复用做支撑阻力分析，零额外请求）。
+
+    返回存入的条目（含 series/bar_ms/day/t），无有效日线时返回 None。
+    """
+    try:
+        key = str(resolved or "").strip().upper()
+        if not key or not isinstance(series, dict):
+            return None
+        cols = {}
+        for name in ("t_ms", "open", "high", "low", "close", "volume", "open_interest"):
+            arr = series.get(name)
+            if isinstance(arr, (list, tuple)) and arr:
+                cols[name] = list(arr)
+        if len(cols.get("close") or []) < 2:
+            return None
+        now = time.time()
+        entry = {
+            "t": now,
+            "day": datetime.now().strftime("%Y-%m-%d"),
+            "bar_ms": int(bar_ms or 0),
+            "series": cols,
+        }
+        with _SIXDIM_DAILY_LOCK:
+            _SIXDIM_DAILY_SERIES[key] = entry
+            if len(_SIXDIM_DAILY_SERIES) > _SIXDIM_DAILY_MAX:
+                # 清掉跨天条目，仍超限则按最旧淘汰
+                today = datetime.now().strftime("%Y-%m-%d")
+                for k in [k for k, v in _SIXDIM_DAILY_SERIES.items() if str(v.get("day") or "") != today]:
+                    _SIXDIM_DAILY_SERIES.pop(k, None)
+                if len(_SIXDIM_DAILY_SERIES) > _SIXDIM_DAILY_MAX:
+                    for k in sorted(_SIXDIM_DAILY_SERIES, key=lambda x: float(_SIXDIM_DAILY_SERIES[x].get("t", 0.0)))[: max(1, len(_SIXDIM_DAILY_SERIES) - _SIXDIM_DAILY_MAX)]:
+                        _SIXDIM_DAILY_SERIES.pop(k, None)
+        return entry
+    except Exception:
+        return None
+
+
+def _sixdim_daily_get(resolved: str) -> Optional[Dict[str, object]]:
+    """取当天缓存的日线（无则 None）。只读内存，不拉行情。"""
+    key = str(resolved or "").strip().upper()
+    if not key:
+        return None
+    with _SIXDIM_DAILY_LOCK:
+        item = _SIXDIM_DAILY_SERIES.get(key)
+        if not isinstance(item, dict):
+            return None
+        if str(item.get("day") or "") != datetime.now().strftime("%Y-%m-%d"):
+            return None
+        return dict(item)
+
+
+def _sixdim_daily_restore(resolved: str, daily: object) -> None:
+    """启动恢复 sixdim_cache.json 时把条目里的当天日线摘要放回内存表。"""
+    try:
+        key = str(resolved or "").strip().upper()
+        if not key or not isinstance(daily, dict):
+            return
+        if str(daily.get("day") or "") != datetime.now().strftime("%Y-%m-%d"):
+            return
+        series = daily.get("series")
+        if not isinstance(series, dict) or len(series.get("close") or []) < 2:
+            return
+        with _SIXDIM_DAILY_LOCK:
+            _SIXDIM_DAILY_SERIES[key] = {
+                "t": float(daily.get("t") or 0.0),
+                "day": str(daily.get("day") or ""),
+                "bar_ms": int(daily.get("bar_ms") or 0),
+                "series": series,
+            }
+    except Exception:
+        pass
+
+
 def _sixdim_cache_load() -> None:
     """启动时从磁盘恢复评分缓存，便于重启后立即展示。"""
     try:
@@ -75,7 +159,14 @@ def _sixdim_cache_load() -> None:
                 payload = item.get("payload")
                 if not isinstance(payload, dict) or not payload.get("ok"):
                     continue
-                _SIXDIM_CACHE[str(key)] = {"t": float(item.get("t") or 0.0), "payload": payload}
+                entry = {"t": float(item.get("t") or 0.0), "payload": payload}
+                if isinstance(item.get("daily"), dict):
+                    entry["daily"] = item["daily"]
+                _SIXDIM_CACHE[str(key)] = entry
+                # 当天日线随缓存恢复：重启后当天已算过的品种也能直接做支撑阻力分析
+                resolved = str(payload.get("resolved_symbol") or "").strip()
+                if resolved:
+                    _sixdim_daily_restore(resolved, item.get("daily"))
         logger.info("sixdim cache loaded: %d entries", len(_SIXDIM_CACHE))
     except Exception as exc:
         logger.info("sixdim cache load failed: %s", exc)
@@ -751,6 +842,7 @@ def compute_sixdim_score(
     contract_mode: str = "main",
     force_refresh: bool = False,
     use_llm: bool = False,
+    background: bool = False,
 ) -> Dict[str, object]:
     """取日线序列 + GEX 快照 + 期限结构/仓单/席位，交给 sixdim_score 计算六维评分。
 
@@ -770,7 +862,11 @@ def compute_sixdim_score(
             # 规则结果（如模型调用失败后写入的降级结果）要等冷却期结束再重试，避免每次请求都卡满超时。
             is_llm_result = str(payload.get("engine") or "rule") == "llm"
             if (not use_llm) or is_llm_result or (now - float(cached.get("t", 0.0))) < SIXDIM_LLM_RETRY_COOLDOWN_SEC:
-                return payload
+                # 旧版缓存的当天条目没有随条目保存日线（daily）：每日精选的自动支撑阻力分析
+                # 没有日线数据可用。这里只在「缺 daily」时不予命中，往下重算一次补齐
+                # （升级后当日首次；重算后 daily 随缓存落盘，之后正常命中）。
+                if _sixdim_entry_has_daily(cached, payload):
+                    return payload
     try:
         raw = compute_series(
             svc,
@@ -780,6 +876,7 @@ def compute_sixdim_score(
             exchange=exchange,
             contract_mode=contract_mode,
             include_gex=True,
+            background=bool(background),
         )
     except Exception as exc:
         return {"ok": False, "symbol": sym, "error": str(exc)}
@@ -811,7 +908,19 @@ def compute_sixdim_score(
             llm_info = {"model": "", "error": str(exc)}
     t_ms = list(series.get("t_ms") or [])
     last_bar_ms = int(t_ms[-1]) if t_ms else None
+    # 记住这次六维实际拉到的 1d 日线，供每日精选做自动支撑阻力分析（不再二次请求）
+    _daily_entry = _sixdim_daily_remember(resolved, series, last_bar_ms)
     result = sixdim_score.aggregate(sym, dims, last_bar_ms=last_bar_ms, now_ms=int(now * 1000))
+    # 日线最新收盘价：做支撑阻力分析时作为现价基准（真实市场价，而非现货/估算价）
+    close = list(series.get("close") or [])
+    for v in reversed(close):
+        try:
+            cv = float(v)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(cv) and cv > 0:
+            result["lastClose"] = cv
+            break
     result["ok"] = True
     result["engine"] = engine
     result["llm"] = llm_info
@@ -845,14 +954,26 @@ def compute_sixdim_score(
     with _SIXDIM_CACHE_LOCK:
         # 同时写入本次键与解析后品种键，保证后台预计算与前端请求共享缓存
         resolved_key = f"{exchange}|{contract_mode}|{'llm' if use_llm else 'rule'}|{resolved.lower()}"
-        _SIXDIM_CACHE[cache_key] = {"t": now, "payload": result}
+        entry = {"t": now, "payload": result}
+        if isinstance(_daily_entry, dict):
+            # 日线摘要随条目落盘：重启后当天已算过的品种仍能直接做支撑阻力分析（零额外请求）
+            entry["daily"] = _daily_entry
+        _SIXDIM_CACHE[cache_key] = entry
         if resolved_key != cache_key:
-            _SIXDIM_CACHE[resolved_key] = {"t": now, "payload": result}
+            _SIXDIM_CACHE[resolved_key] = entry
         if len(_SIXDIM_CACHE) > 512:
             for k in sorted(_SIXDIM_CACHE, key=lambda x: float(_SIXDIM_CACHE[x].get("t", 0.0)))[:256]:
                 _SIXDIM_CACHE.pop(k, None)
     # 手动/按需计算的评分也立即落盘，保证重启后仍能从磁盘恢复（否则重启即丢失）
     threading.Thread(target=_sixdim_cache_save, name="sixdim-cache-save", daemon=True).start()
+    # 每日精选：任何一次真实重算（手动强制刷新 / 详情补算 / 自动轮次）都顺手用刚拉到的
+    # 1d 日线更新该品种的精选行（纯 CPU，只写内存+精选缓存，不订阅、不再请求行情）
+    try:
+        from app.services.picks import on_sixdim_scored
+
+        on_sixdim_scored(result, sym)
+    except Exception as exc:
+        logger.debug("sixdim: picks hook failed %s: %s", sym, exc)
     return result
 
 
@@ -1108,6 +1229,62 @@ def _sixdim_cache_fresh_for_daily(sym: str) -> bool:
     return False
 
 
+def _sixdim_entry_has_daily(cached: object, payload: object) -> bool:
+    """缓存条目是否带有「今天」可用于每日精选支撑阻力分析的 1d 日线。
+
+    旧版缓存当天条目没有 daily 字段（也没有 lastClose），直接命中会跳过重算，
+    导致 picks 拿不到日线、精选全变成无结构行。这里要求：
+    - entry 内的 daily 是今天且 close 至少 2 根；或
+    - payload.resolved_symbol 在内存日线表里可取到今天的条目（刚被别的键算过）。
+    否则视为「缺日线」，缓存不予命中，让调用方往下走一次真实重算补齐。
+    """
+    today = datetime.now().strftime("%Y-%m-%d")
+    if isinstance(cached, dict):
+        daily = cached.get("daily")
+        if isinstance(daily, dict) and str(daily.get("day") or "") == today:
+            series = daily.get("series")
+            if isinstance(series, dict) and len(series.get("close") or []) >= 2:
+                return True
+    if isinstance(payload, dict):
+        resolved = str(payload.get("resolved_symbol") or "").strip()
+        if resolved:
+            try:
+                if _sixdim_daily_get(resolved) is not None:
+                    return True
+            except Exception:
+                pass
+    return False
+
+
+def _sixdim_daily_ready(sym: str) -> bool:
+    """该品种今天的六维缓存是否已带「当日日线」可用于每日精选的支撑阻力分析。
+
+    升级到「精选用六维拉到的日线做结构分析」后，旧缓存的当天条目没有日线
+    （daily 字段），若直接当作新鲜就会让当天精选全是无结构行。这里要求
+    今天的 ok 条目带 daily（或该 resolved 已在内存日线表），否则判定未就绪，
+    启动/每日轮次会重新算一次（与原本每日 07:30 全量同代价，只发生一次）。
+    """
+    today = datetime.now().strftime("%Y-%m-%d")
+    norm = _normalize_pool_symbol(sym).lower()
+    with _SIXDIM_CACHE_LOCK:
+        for mode in ("llm", "rule"):
+            for key in (f"AUTO|main|{mode}|{norm}", f"{mode}|{norm}"):
+                cached = _SIXDIM_CACHE.get(key)
+                if not cached or not (cached.get("payload") or {}).get("ok"):
+                    continue
+                if str(cached.get("daily", {}).get("day") if isinstance(cached.get("daily"), dict) else "") == today:
+                    return True
+                payload = cached.get("payload") or {}
+                resolved = str(payload.get("resolved_symbol") or "").strip()
+                if resolved:
+                    try:
+                        if _sixdim_daily_get(resolved) is not None:
+                            return True
+                    except Exception:
+                        pass
+    return False
+
+
 def _sixdim_cache_update_payload(sym: str, vol_metrics: Dict[str, object]) -> bool:
     """把隐波指标补进已有评分缓存条目（不改变分数，只补展示字段）。返回是否有更新。
 
@@ -1302,15 +1479,24 @@ def _sixdim_auto_round(queue: List[str], prewarm: bool) -> None:
                 contract_mode="main",
                 force_refresh=False,
                 use_llm=SIXDIM_AUTO_USE_LLM,
+                background=bool(prewarm),
             )
             if res.get("ok"):
                 # 只写列表用的规则缓存键：详情（llm=1）必须自己调用大模型，
                 # 否则规则结果覆盖 llm 键会让基本面维度永远显示“未检索”。
+                auto_key = f"AUTO|main|rule|{sym.lower()}"
+                resolved_r = str(res.get("resolved_symbol") or sym or "").strip().upper()
+                daily_r = None
+                if resolved_r:
+                    try:
+                        daily_r = _sixdim_daily_get(resolved_r)
+                    except Exception:
+                        daily_r = None
                 with _SIXDIM_CACHE_LOCK:
-                    _SIXDIM_CACHE[f"AUTO|main|rule|{sym.lower()}"] = {
-                        "t": time.time(),
-                        "payload": res,
-                    }
+                    auto_entry = {"t": time.time(), "payload": res}
+                    if isinstance(daily_r, dict):
+                        auto_entry["daily"] = daily_r
+                    _SIXDIM_CACHE[auto_key] = auto_entry
                 logger.info(
                     "sixdim auto: %s score=%s bias=%s engine=%s",
                     sym,
@@ -1318,12 +1504,29 @@ def _sixdim_auto_round(queue: List[str], prewarm: bool) -> None:
                     res.get("bias"),
                     res.get("engine"),
                 )
+                # 每日精选：把刚算完的这份六维结果顺带压成精选行（纯内存，不订阅、不拉 K 线）
+                try:
+                    from app.services.picks import on_sixdim_scored
+
+                    on_sixdim_scored(res, sym)
+                except Exception as exc:
+                    logger.debug("sixdim auto: picks hook failed %s: %s", sym, exc)
             else:
                 logger.info("sixdim auto: %s failed: %s", sym, res.get("error"))
         except Exception as exc:
             logger.info("sixdim auto: %s error: %s", sym, exc)
         _sixdim_cache_save()
         _SIXDIM_AUTO_STOP.wait(timeout=SIXDIM_AUTO_SYMBOL_GAP_SEC)
+
+
+def _sixdim_after_round_picks() -> None:
+    """六维自动线程一轮结束：池子变化/跨天时按六维缓存重聚合每日精选（纯内存 + 落盘，零订阅）。"""
+    try:
+        from app.services.picks import after_sixdim_round
+
+        after_sixdim_round()
+    except Exception as exc:
+        logger.debug("sixdim after-round picks failed: %s", exc)
 
 
 def _run_sixdim_auto_loop() -> None:
@@ -1343,6 +1546,7 @@ def _run_sixdim_auto_loop() -> None:
                 _SIXDIM_AUTO_QUEUE.clear()
             if queued:
                 _sixdim_auto_round(queued, prewarm=False)
+                _sixdim_after_round_picks()
                 continue
             # 2) 启动后的首轮全量预热；延迟期间有补算要立刻处理，所以分片等待
             if pending_startup and startup_delay > 0:
@@ -1353,20 +1557,22 @@ def _run_sixdim_auto_loop() -> None:
                 continue
             if pending_startup:
                 pending_startup = False
-                todo = [s for s in _sixdim_auto_targets() if not _sixdim_cache_fresh_for_daily(s)]
+                todo = [s for s in _sixdim_auto_targets() if not _sixdim_cache_fresh_for_daily(s) or not _sixdim_daily_ready(s)]
                 if todo:
                     logger.info("sixdim auto: startup prewarm %d symbols", len(todo))
                     _sixdim_auto_round(todo, prewarm=True)
+                _sixdim_after_round_picks()
                 continue
             # 3) 每日定时全量重算
             wait_sec = _sixdim_daily_seconds_until_next_run()
             logger.info("sixdim auto: next daily round in %ds (%s)", wait_sec, SIXDIM_AUTO_DAILY_TIME)
             if _SIXDIM_AUTO_STOP.wait(timeout=wait_sec):
                 break
-            todo = [s for s in _sixdim_auto_targets() if not _sixdim_cache_fresh_for_daily(s)]
+            todo = [s for s in _sixdim_auto_targets() if not _sixdim_cache_fresh_for_daily(s) or not _sixdim_daily_ready(s)]
             if todo:
                 logger.info("sixdim auto: daily round %d symbols", len(todo))
                 _sixdim_auto_round(todo, prewarm=True)
+            _sixdim_after_round_picks()
             # 跨天后的第一次每日轮次：隐波分位也跟着刷新一次（当天内不再重复拉取）
             _sixdim_backfill_vol_metrics(_sixdim_auto_targets())
         except Exception as exc:
