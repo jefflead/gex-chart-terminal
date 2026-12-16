@@ -3048,6 +3048,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       //   统一由设置面板中的“15m 及以上显示 VWAP 带”开关控制
       // - EMA 趋势线：15m 及以上周期默认不显示，可单独勾选“EMA 趋势线”恢复
       const normInterval = (interval) => String(interval || "").trim().toLowerCase();
+      // 日内交易档：2m / 5m。独立成档，用于会话锚定与日内专用指标口径，
+      // 不再因"秒数小于阈值"被隐式归入小周期而降级掉持仓指标。
+      const isIntradayInterval = (interval) => {
+        const itv = normInterval(interval);
+        return itv === "2m" || itv === "5m";
+      };
       const isMainHighInterval = (interval) => {
         // 15m 及以上（按分钟数判断，兼容 1h/4h/1d 等写法）
         const itv = normInterval(interval);
@@ -3071,8 +3077,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         return !showVwapStdevOnPricePane(interval);
       };
       // 主图持仓均价线（多头均价 / 空头均价）：独立开关，默认开启。
-      // 15m 及以上周期显示——15m 以下小周期 ΔOI 噪音过大，均价线参考价值低。
-      const isPosAvgInterval = (interval) => orderFlowBarSeconds(interval) >= 900;
+      // 15m 及以上显示存量成本重心；日内档（2m/5m）也解锁，但改用更严格的置信度口径：
+      // 小周期裸 ΔOI 噪音大，均价线须以 tick 四象限主导方向做降噪后才画（见 collectPerBar）。
+      const isPosAvgInterval = (interval) => isIntradayInterval(interval) || orderFlowBarSeconds(interval) >= 900;
       const showPosAvgOnPricePane = (interval) => isPosAvgInterval(interval) && readMainOverlayToggle("posavg");
       let __syncMainActive = false;
       let pendingViewRange = null;
@@ -4034,10 +4041,15 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const anchorIndex = volumeAnchored
           ? window.VwapStdevBands.findVolumeAnchorIndex(priceBars, anchorLookback)
           : -1;
+        // 日内档（2m/5m）：VWAP 按独立交易时段锚定，日盘/夜盘各自重置、夜盘跨零点归次日；
+        // 其余周期维持自然日口径。会话键由品种时段模板算出，无模板品种退回自然日。
+        const vwapSessionKey = isIntradayInterval(lastInterval)
+          ? (bar) => resolveHistorySessionKey(symbol, Number(bar && bar.time), false) || orderFlowSessionDay(symbol, bar)
+          : (bar) => orderFlowSessionDay(symbol, bar);
         vwapStdevState = window.VwapStdevBands.compute(priceBars, readVwapStdevSettings(), {
           anchorIndex,
           timezoneOffsetMinutes: /^BITSTAMP\./i.test(String(symbol || "")) ? 0 : 480,
-          getDayKey: (bar) => orderFlowSessionDay(symbol, bar),
+          getDayKey: vwapSessionKey,
         });
         const toScaleData = (values) => (Array.isArray(values) ? values : [])
           .map((value, index) => ({ time: Number(priceBars[index]?.time), value: Number(value) }))
@@ -4449,14 +4461,18 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
         steps.sort((a, b) => a - b);
         const stepSec = steps.length ? steps[Math.floor(steps.length / 2)] : 900;
+        const isIntraday = stepSec > 0 && stepSec < 600;      // 2m / 5m 日内档
         const is15m = stepSec >= 600 && stepSec < 2700;
         const is1h = stepSec >= 2700 && stepSec < 10800;
         // V2: slow market context + fast turning trigger + confidence filter.
-        const profile = is15m
-          ? { trendLen: 8, contextLen: 32, momentumLen: 3, zLookback: 64, smoothPeriod: 4, enter: 22, minConfidence: 0.78, observeConfidence: 0.72, exit: 5, confirm: 2, exitBars: 3, weights: [0.30, 0.25, 0.16, 0.14, 0.10, 0.05] }
-          : (is1h
-            ? { trendLen: 5, contextLen: 20, momentumLen: 2, zLookback: 48, smoothPeriod: 4, enter: 11, exit: 3, confirm: 2, exitBars: 3, weights: [0.32, 0.23, 0.13, 0.14, 0.12, 0.06] }
-            : { trendLen: 6, contextLen: 24, momentumLen: 2, zLookback: 50, smoothPeriod: 5, enter: 11, exit: 3, confirm: 2, exitBars: 3, weights: [0.30, 0.24, 0.15, 0.14, 0.11, 0.06] });
+        // 日内档：窗口更短、进出更快，但恢复置信门槛与分层过滤，避免 2m/5m 噪声误触发。
+        const profile = isIntraday
+          ? { trendLen: 5, contextLen: 18, momentumLen: 2, zLookback: 48, smoothPeriod: 3, enter: 14, minConfidence: 0.74, observeConfidence: 0.68, exit: 4, confirm: 2, exitBars: 2, weights: [0.29, 0.25, 0.17, 0.13, 0.09, 0.07] }
+          : (is15m
+            ? { trendLen: 8, contextLen: 32, momentumLen: 3, zLookback: 64, smoothPeriod: 4, enter: 22, minConfidence: 0.78, observeConfidence: 0.72, exit: 5, confirm: 2, exitBars: 3, weights: [0.30, 0.25, 0.16, 0.14, 0.10, 0.05] }
+            : (is1h
+              ? { trendLen: 5, contextLen: 20, momentumLen: 2, zLookback: 48, smoothPeriod: 4, enter: 11, exit: 3, confirm: 2, exitBars: 3, weights: [0.32, 0.23, 0.13, 0.14, 0.12, 0.06] }
+              : { trendLen: 6, contextLen: 24, momentumLen: 2, zLookback: 50, smoothPeriod: 5, enter: 11, exit: 3, confirm: 2, exitBars: 3, weights: [0.30, 0.24, 0.15, 0.14, 0.11, 0.06] }));
 
         const trendReturns = new Array(xs.length).fill(NaN);
         const contextReturns = new Array(xs.length).fill(NaN);
@@ -4555,8 +4571,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             .filter((value) => Number.isFinite(value) && direction * value >= 0.35).length;
           const optionCoverage = Number(Number.isFinite(skewZ)) + Number(Number.isFinite(ivZ));
           const confidence = Math.min(1, 0.68 + confirmations * 0.07 + optionCoverage * 0.05);
-          // The layered filter is validated for 15m only. On 1h the score remains contextual.
-          if (is15m) {
+          // 分层过滤：15m 与日内档均启用（日内档是专门为快进快出校准的参数），1h 仅作上下文。
+          if (is15m || isIntraday) {
             if (strongContext && contextAlignment < 0) score *= (Number.isFinite(turnZ) && direction * turnZ >= 0.55) ? 0.78 : 0.52;
             else if (contextAlignment > 0.25) score *= 1.08;
             if (Number.isFinite(volatilityZ) && volatilityZ >= 1.2 && confirmations < 2) score *= 0.68;
@@ -4576,7 +4592,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         let exitConfirm = 0;
         for (const point of raw) {
           smooth += alpha * ((Number(point.value) || 0) - smooth);
-          const confidenceQualified = !is15m || Number(point.confidence || 0) >= Number(profile.minConfidence || 0);
+          const confidenceQualified = (!is15m && !isIntraday) || Number(point.confidence || 0) >= Number(profile.minConfidence || 0);
           bullConfirm = smooth >= profile.enter && confidenceQualified ? bullConfirm + 1 : 0;
           bearConfirm = smooth <= -profile.enter && confidenceQualified ? bearConfirm + 1 : 0;
           if (regime === 0) {
@@ -4604,12 +4620,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             time: point.time,
             value,
             state: regime,
-            model: is15m ? "15m-layered" : (is1h ? "1h-context" : "layered-turn"),
+            model: isIntraday ? "intraday" : (is15m ? "15m-layered" : (is1h ? "1h-context" : "layered-turn")),
             confidence: Number(point.confidence || 0),
             context: Number(point.context || 0),
             ivPercentile: Number(point.ivPercentile || NaN),
             ivExtreme: !!point.ivExtreme,
-            color: is15m
+            color: (isIntraday || is15m)
               ? (Math.abs(value) < 16 || Number(point.confidence || 0) < Number(profile.observeConfidence || 0)
                 ? "rgba(150,150,150,0.50)"
                 : (value > 0
@@ -4926,8 +4942,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       };
 
       // 总持仓变化柱（叠在主图底部）：按多空归属上色。
-      // 零轴之上=增仓，之下=减仓；颜色按多空主导区分：
-      // 增仓蓝=多头增仓、增仓红=空头增仓；减仓蓝=多头减仓、减仓红=空头减仓。
+      // 零轴之上=增仓，之下=减仓；常规配色与 K 线一致：绿=多头主导、红=空头主导。
       // 数据源优先级：tick 口径逐 bar 增/减仓（能区分开平仓）> K 线 ΔOI 差分（覆盖全历史）。
       const buildOiChangeHistogram = (bars) => {
         const xs = Array.isArray(bars) ? bars : [];
@@ -4953,7 +4968,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             barSec = diffs[Math.floor(diffs.length / 2)] || 0;
           }
         }
-        // 聚合 1m tick → 主图周期：key=主图bar起始秒 → {open, close}
+        // 聚合 1m tick → 主图周期：key=主图bar起始秒。
+        // 六路口径：[增仓, 减仓, 开多, 开空, 买平空, 卖平多]；旧缓存仅两路时后四路为 0。
         let tickAgg = null;
         if (tickOi && barSec > 0) {
           tickAgg = new Map();
@@ -4964,9 +4980,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             const ms = Number(k);
             if (!Number.isFinite(ms)) continue;
             const bucketSec = Math.floor(ms / stepMs) * barSec;
-            const cur = tickAgg.get(bucketSec) || [0, 0];
-            cur[0] += Number(arr[0]) || 0;
-            cur[1] += Number(arr[1]) || 0;
+            const cur = tickAgg.get(bucketSec) || [0, 0, 0, 0, 0, 0];
+            for (let j = 0; j < 6; j += 1) cur[j] += Number(arr[j]) || 0;
             tickAgg.set(bucketSec, cur);
           }
         }
@@ -4981,10 +4996,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           // 优先取 tick 口径聚合值
           let dOi = 0;
           let usedTick = false;
+          let quad = null;   // [开多, 开空, 买平空, 卖平多]
           if (tickAgg) {
             const agg = tickAgg.get(time);
             if (agg) {
               dOi = (Number(agg[0]) || 0) - (Number(agg[1]) || 0);
+              quad = [Number(agg[2]) || 0, Number(agg[3]) || 0, Number(agg[4]) || 0, Number(agg[5]) || 0];
               usedTick = true;
             }
           }
@@ -4996,18 +5013,29 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             dOi = oi - prevOi;
           }
           if (dOi === 0) continue;
-          // tick 口径（精确开/平仓）用饱和亮色；ΔOI 回退用稍暗的实色，仍保持可辨识
-          const blue = usedTick ? "rgba(45,196,255,1)" : "rgba(40,120,180,0.75)";
-          const red = usedTick ? "rgba(255,72,60,1)" : "rgba(200,80,70,0.75)";
-          // 与画面口径一致的多空语义：蓝=多头主导、红=空头主导；增仓向上、减仓向下。
-          // 用于 GX 按钮分析，让模型读懂逐根柱的多空增减（含空头回补/多头离场）。
+          // tick 口径（精确开/平仓）用饱和亮色；ΔOI 回退用稍暗的实色，仍保持可辨识。
+          // 绿=多头主导、红=空头主导（与 K 线涨跌配色一致）。
+          const green = usedTick ? "rgba(38,194,129,1)" : "rgba(34,140,100,0.8)";
+          const red = usedTick ? "rgba(240,84,106,1)" : "rgba(190,72,90,0.8)";
+          // 多空主导：四路齐备时用真实开平方向（多头力量=开多+买平空，空头力量=开空+卖平多），
+          // 否则退回价格方向硬猜。这样"价涨减仓"能区分是空头回补(偏多)还是多头获利兑现(偏空)。
+          let bullDominant = priceUp;
           let nature;
-          if (priceUp) nature = dOi > 0 ? "多头增仓" : "多头减仓";
-          else nature = dOi > 0 ? "空头增仓" : "空头减仓";
+          const quadTotal = quad ? quad.reduce((a, b) => a + b, 0) : 0;
+          if (quadTotal > 0) {
+            const bullForce = quad[0] + quad[2];   // 开多 + 买平空(空头回补)
+            const bearForce = quad[1] + quad[3];   // 开空 + 卖平多(多头离场)
+            bullDominant = bullForce >= bearForce;
+            const dom = quad.indexOf(Math.max(...quad));
+            // 真实机制标签，比价格方向更精确
+            nature = ["多头主动增仓", "空头主动增仓", "空头回补", "多头离场"][dom];
+          } else {
+            nature = priceUp ? (dOi > 0 ? "多头增仓" : "多头减仓") : (dOi > 0 ? "空头增仓" : "空头减仓");
+          }
           out.push({
             time,
             value: dOi,
-            color: priceUp ? blue : red,
+            color: bullDominant ? green : red,
             nature,
             source: usedTick ? "tick" : "oi_diff",
           });
@@ -7602,6 +7630,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         } catch {}
         __keyLevelPriceLines = [];
         __autoAnalysisKey = "";
+        __autoAnalysisDataRetry = 0;
         __autoAnalysisSeq += 1;
         // 注意：不要清空 __lastRegimeAnalysis。
         // 它只跟随「合约 / 周期 / 最新K线」变化，与图表实例无关；清空后 buildCharts 末尾
@@ -9322,6 +9351,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let __autoAnalysisKey = "";         // 自动分析去重：同一 合约|周期|最新K线|交易时段 只自动跑一次
       let __autoAnalysisSeq = 0;          // 自动分析请求序号，切合约/周期时递增使其失效
       let __autoAnalysisInflight = false; // 自动分析请求在途（避免恢复旧结论打断进行中的请求）
+      let __autoAnalysisDataRetry = 0;    // 首屏数据未就绪时的重试次数：确保关键位线最终能自动画出来
       let __autoRegimeReanalysisTimer = 0; // 新K线触发重新解读的去抖定时器
       let __autoGexIdleHandle = 0;         // 首屏空闲后自动分析的调度句柄（去抖）
       let __autoGexIdleCanceler = null;    // 切合约/周期时取消未执行的空闲调度
@@ -9612,7 +9642,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
         const multiDay = bars.length ? bars.map((b) => `${b.date} ${b.nature}`).join("；") : "";
 
-        // K 线下方「总持仓变化柱」：逐根多空增减，蓝=多头主导 / 红=空头主导，向上增仓 / 向下减仓。
+        // K 线下方「总持仓变化柱」：逐根多空增减，绿=多头主导 / 红=空头主导，向上增仓 / 向下减仓。
         // 与画面同一口径（tick 精确开平仓优先，回退 ΔOI 差分），供模型识别空头回补、多头离场等信号。
         const oiChange = [];
         try {
@@ -9941,7 +9971,17 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           }
         }
         const payload = buildRegimeAnalysisPayload();
-        if (!payload) return;
+        if (!payload) {
+          // 首屏时序：GEX 回调可能早于 K 线/持仓数据就绪，此时 payload 为空。
+          // 直接 return 会让关键位线一直不出现（只能手动点 GX 才画），这里有限次短延迟重试，
+          // 数据一到就自动补画，避免用户误以为必须点按钮。
+          if (__autoAnalysisDataRetry < 10) {
+            __autoAnalysisDataRetry += 1;
+            setTimeout(() => { try { scheduleAutoGexAnalysisIdle(); } catch {} }, 400);
+          }
+          return;
+        }
+        __autoAnalysisDataRetry = 0;
         const key = _regimePayloadKey();
         __autoAnalysisKey = key;
         const mySeq = ++__autoAnalysisSeq;
@@ -10591,14 +10631,19 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       // 主图多空均价曲线已改为不分桶直接加权（buildPosAvgFromPerBar），不再复用本函数；
       // 本函数产出的分桶 netV/buyV/sellV 只服务于左侧持仓分布的柱形与厚堆峰值。
       // 返回 netV / buyV / sellV / yangV / yinV（每桶累积量）；换月与异常 ΔOI 的过滤逻辑见内注释。
-      const accumulateOiBuckets = (bars, interval, lo, hi, step, BUCKETS, bucketIdxOf) => {
+      const accumulateOiBuckets = (bars, interval, lo, hi, step, BUCKETS, bucketIdxOf, opts) => {
         const netV = new Float64Array(BUCKETS);
         const buyV = new Float64Array(BUCKETS);
         const sellV = new Float64Array(BUCKETS);
         const yangV = new Float64Array(BUCKETS);
         const yinV = new Float64Array(BUCKETS);
+        // 日内档可选增强：sessionKeyOf 按交易时段分段（跨段首根不计 ΔOI），
+        // spreadRange 把单根 ΔOI 按其 high~low 覆盖的桶摊开，而非全压在典型价一个桶。
+        const sessionKeyOf = opts && typeof opts.sessionKeyOf === "function" ? opts.sessionKeyOf : null;
+        const spreadRange = !!(opts && opts.spreadRange);
         let prevOi = null;
         let prevBarMs = 0;
+        let prevSession = null;
         // 换月/合约切换检测：同价格量级下若 OI 跳变幅度异常，视为换月，重置 prevOi 不跨合约求差
         const SWITCH_OI_RATIO = 0.5;
         const srcBars = Array.isArray(bars) ? bars : [];
@@ -10627,6 +10672,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             if (gapMs > 0 && gapMs > Math.max(2 * barSec * 1000, 4 * 3600 * 1000)) switched = true;
             else if (Math.abs(oi - prevOi) / prevOi > SWITCH_OI_RATIO) switched = true;
           }
+          // 交易时段切换（日盘↔夜盘/隔夜）：跨段第一根的 OI 差分不代表真实建仓，丢弃且不承接
+          if (sessionKeyOf) {
+            const sk = sessionKeyOf(b);
+            if (sk && prevSession !== null && sk !== prevSession) switched = true;
+            if (sk) prevSession = sk;
+          }
           if (switched) { prevOi = oi; prevBarMs = barMs; continue; }
           const dOi = (Number.isFinite(oi) && Number.isFinite(prevOi)) ? (oi - prevOi) : 0;
           if (Number.isFinite(oi)) prevOi = oi;
@@ -10640,18 +10691,39 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             else if (ratio < 0.01) conf = ratio / 0.01;  // 增量过小：按比例衰减
           }
           if (conf <= 0) continue;
-          const idx = bucketIdxOf(anchor);
+          // 摊桶目标：日内档按本根 high~low 覆盖的桶均摊权重；其余周期仍用典型价单点。
+          const targets = [];
+          if (spreadRange && Number.isFinite(h) && Number.isFinite(l) && h >= l) {
+            const iLo = Math.max(0, Math.min(BUCKETS - 1, bucketIdxOf(l)));
+            const iHi = Math.max(0, Math.min(BUCKETS - 1, bucketIdxOf(h)));
+            for (let bi = iLo; bi <= iHi; bi += 1) targets.push(bi);
+          }
+          if (!targets.length) targets.push(bucketIdxOf(anchor));
+          const wEach = conf / targets.length;
           // 方案A：按 K 线涨跌分块累计原始 |ΔOI·conf|，阳线块 / 阴线块各自独立
-          if (up) yangV[idx] += Math.abs(dOi) * conf;
-          else yinV[idx] += Math.abs(dOi) * conf;
           // 净持仓流量口径（与主图均价线一致）：价涨记多(+)、价跌记空(−)，不区分增减仓。
-          // 旧写法 ((dOi>0)===up) 与下方注释矛盾：减仓时被反向记账，导致峰值严重偏移。
-          const signed = (up ? Math.abs(dOi) : -Math.abs(dOi)) * conf;
-          netV[idx] += signed;
-          if (signed > 0) buyV[idx] += signed;
-          else sellV[idx] += -signed;
+          const signed = (up ? Math.abs(dOi) : -Math.abs(dOi)) * wEach;
+          for (const idx of targets) {
+            if (up) yangV[idx] += Math.abs(dOi) * wEach;
+            else yinV[idx] += Math.abs(dOi) * wEach;
+            netV[idx] += signed;
+            if (signed > 0) buyV[idx] += signed;
+            else sellV[idx] += -signed;
+          }
         }
         return { netV, buyV, sellV, yangV, yinV };
+      };
+
+      // 日内档持仓分布增强选项：按交易时段分段 + 按 K 线高低区间摊桶。
+      // 无 symbol/无时段模板时只启用摊桶，会话分段退化为不生效（不误切正常序列）。
+      const intradayProfileOpts = (interval, symbol) => {
+        if (!isIntradayInterval(interval)) return null;
+        const sym = String(symbol || lastResolvedSymbol || lastRequestedSymbol || "").trim();
+        const hasTpl = sym ? !!getHistorySessionTemplate(sym) : false;
+        return {
+          spreadRange: true,
+          sessionKeyOf: hasTpl ? (bar) => resolveHistorySessionKey(sym, Number(bar && bar.time), false) : null,
+        };
       };
 
       // 厚堆峰值价（左侧黄线口径）：按每桶总绝对量 buyV+sellV 取最厚桶的中心价，全零返回 NaN。
@@ -10788,7 +10860,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             if (idx < 0) idx = 0; else if (idx >= rawB) idx = rawB - 1;
             return idx;
           };
-          const acc = accumulateOiBuckets(bars, interval, lo, hi, step, rawB, idxOf);
+          const acc = accumulateOiBuckets(bars, interval, lo, hi, step, rawB, idxOf, intradayProfileOpts(interval));
           // 与 buildPositionProfile 一致：底层净额做 3 点平滑，小周期噪声不喂给模型
           const sm = new Float64Array(rawB);
           for (let i = 0; i < rawB; i += 1) {
@@ -11164,7 +11236,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         if (useOi) {
           // —— 底层存量：K 线 ΔOI 累积（右图口径）——
           // 复用公共累积函数，保证与主图多空均价曲线口径一致
-          const acc = accumulateOiBuckets(bars, lastInterval, lo, hi, step, BUCKETS, bucketIdxOf);
+          const acc = accumulateOiBuckets(bars, lastInterval, lo, hi, step, BUCKETS, bucketIdxOf, intradayProfileOpts(lastInterval));
           netV.set(acc.netV);
           buyV.set(acc.buyV);
           sellV.set(acc.sellV);

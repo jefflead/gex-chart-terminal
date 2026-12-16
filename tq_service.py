@@ -686,7 +686,11 @@ class TqKlineService:
         if isinstance(oi_buckets_ref, dict):
             for tm, ob in list(oi_buckets_ref.items()):
                 try:
-                    oi_bars[int(tm)] = [float(ob[0]), float(ob[1])]
+                    vals = [float(x) for x in ob[:6]]
+                    # 兼容旧缓存/旧快照里的两路数据：缺的四路补 0，前端按长度识别
+                    while len(vals) < 6:
+                        vals.append(0.0)
+                    oi_bars[int(tm)] = vals
                 except Exception:
                     continue
         if not raw:
@@ -1005,14 +1009,26 @@ class TqKlineService:
                             else:
                                 cell[6] += close_qty  # 主动卖平 → 多头平仓
                         # 逐 K 线持仓变化：按 bar 时间桶累计真实开/平仓量（tick 口径）
+                        # [0]/[1] 保留旧口径（增仓量/减仓量），兼容既有前端与运行时缓存；
+                        # [2..5] = 开多/开空/买平空/卖平多四路，供日内档按真实主导方降噪与背离预警。
                         ob = oi_buckets.get(bucket_ms)
                         if ob is None:
-                            ob = [0.0, 0.0]
+                            ob = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
                             oi_buckets[bucket_ms] = ob
+                        while len(ob) < 6:
+                            ob.append(0.0)
                         if oi_delta > 0:
                             ob[0] += open_qty
+                            if side > 0:
+                                ob[2] += open_qty   # 主动买开多
+                            else:
+                                ob[3] += open_qty   # 主动卖开空
                         elif oi_delta < 0:
                             ob[1] += close_qty
+                            if side > 0:
+                                ob[4] += close_qty  # 主动买平空（空头回补）
+                            else:
+                                ob[5] += close_qty  # 主动卖平多（多头离场）
                         if dt_ms > int(cell[2] or 0):
                             cell[2] = dt_ms
                         last_side = side
