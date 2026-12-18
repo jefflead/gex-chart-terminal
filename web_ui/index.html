@@ -9408,9 +9408,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         resetRightLabelRows();
         ctx.clearRect(0, 0, w, h);
         if (isSeatInterval(lastRawInterval)) {
-          // 1d-seat：不再在 K 线上画任何分布（价格分布/机构分布都不画），
-          // 机构持仓分布改到右侧栏「席位」页签展示；这里只负责按需拉数。
+          // 1d-seat：机构持仓横条改到右侧栏「席位」页签展示，K 线上只画会员成本价参考线。
           try { ensureSeatProfile(false); } catch {}
+          try { drawSeatCostLines(ctx, candleSeries, w, h); } catch {}
         } else {
           // 持仓分布：与右图一致——底层 K 线 ΔOI 累积存量，上层细亮条用 tick 新开仓净额
           try { drawPositionProfile(ctx, candleSeries, priceBars, lastTick, w, h, __posTickStoreOpen.bins, __mainPosCache, "oi", lastInterval); } catch {}
