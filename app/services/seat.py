@@ -55,7 +55,7 @@ from app.services.gex import _get_gex_pool_items
 from app.services.market import compute_series
 from app.services.stream import svc
 from app.services.symbols import _resolve_prewarm_symbols
-from app.services.utils import _bar_date_key, _coerce_float, _looks_like_contract_code, _normalize_pool_symbol, _normalize_symbol, _ranking_date_key, _safe_float
+from app.services.utils import _bar_date_key, _coerce_float, _looks_like_contract_code, _normalize_pool_symbol, _normalize_symbol, _ranking_date_key, _safe_float, _series_from_klines
 
 class _SeatRankingService:
     def __init__(self) -> None:
@@ -730,12 +730,17 @@ def _stop_seat_net_prewarm_thread() -> None:
 # ============================================================================
 
 def _seat_price_by_date(exchange: str, variety: str, date_key: str, contract_sym: str = ""):
-    """取该品种日线收盘价映射 {YYYY-MM-DD: close}（用于席位成本估算）。"""
+    """取该品种日线收盘价映射 {YYYY-MM-DD: close}（用于席位成本估算）。
+
+    只读 svc 已有日线缓存；缺缓存直接返回空，绝不主动订阅/预热行情。
+    席位成本线是附加信息，不能为它往单线程行情队列插入日线订阅——否则会
+    把切品种要用的主图 K 线订阅堵在队列后面，表现为"切品种切不动"。
+    主图主动切到 1d 周期看过该品种后，日线缓存存在，这里自然就能显示成本线。
+    """
     try:
         ex = str(exchange or "AUTO").strip().upper()
         sym = f"{ex}.{variety.lower()}" if ex and ex != "AUTO" else variety.lower()
         bar_seconds = int(INTERVAL_TO_BAR_SECONDS.get("1d") or 86400)
-        data = None
         if contract_sym:
             # 指定了具体合约（如次主力 rb2703）时直接用它取价，和席位聚合口径保持一致
             cand = f"{ex}.{contract_sym.lower()}" if ex and ex != "AUTO" else contract_sym.lower()
@@ -747,13 +752,13 @@ def _seat_price_by_date(exchange: str, variety: str, date_key: str, contract_sym
             except Exception:
                 resolved = ""
             cand = resolved if (resolved and "." in resolved) else sym
-        try:
-            data = compute_series(svc, cand, bar_seconds, limit=2000, exchange=exchange or "AUTO", contract_mode="main", include_gex=False)
-        except Exception:
-            data = None
-        ser = (data or {}).get("series") or {}
-        tms = ser.get("t_ms") or []
-        closes = ser.get("close") or []
+        # 只读已缓存日线：没有订阅就返回空，绝不为成本线主动订阅行情（会堵切品种）。
+        # 用户主动看过该品种日线后缓存自然存在，成本线下次即可显示。
+        cached = svc.cached_klines(cand, bar_seconds)
+        if cached is None:
+            return {}
+        klines, _quote = cached
+        tms, _o, _h, _l, closes, _v, _oi = _series_from_klines(klines, 2000)
         out: Dict[str, float] = {}
         for t, c in zip(tms, closes):
             try:
