@@ -79,6 +79,8 @@ from app.services.gex import _score_wall_entry
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # uvicorn 的 dictConfig 会重建日志配置，这里重新压低第三方 DEBUG 洪水
+    config.apply_log_level_policy()
     _bootstrap_main_pool_from_disk()
     _start_gex_background_thread()
     _start_gex_hit_monitor()
@@ -151,4 +153,14 @@ if __name__ == "__main__":
     import uvicorn
 
     port = int(os.environ.get("PORT", "8012"))
-    uvicorn.run("main:app", host="0.0.0.0", port=port, reload=False)
+    # 日志默认安静：访问日志可由 ACCESS_LOG=1 打开；级别由 LOG_LEVEL 控制（默认 WARNING）
+    log_level = os.environ.get("LOG_LEVEL", "WARNING").strip().lower()
+    access_log = os.environ.get("ACCESS_LOG", "0").strip().lower() in ("1", "true", "yes", "on")
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=port,
+        reload=False,
+        access_log=access_log,
+        log_level=log_level,
+    )

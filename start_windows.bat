@@ -19,11 +19,20 @@ if defined ENV_PORT set "ENV_PORT=%ENV_PORT:"=%"
 if not defined PORT if defined ENV_PORT set "PORT=%ENV_PORT%"
 if not defined PORT set "PORT=8012"
 
+rem 2.1) Logging: quiet by default. Override by setting these before running, e.g.
+rem        set LOG_LEVEL=INFO && set ACCESS_LOG=1 && start_windows.bat
+rem      LOG_LEVEL  : CRITICAL/ERROR/WARNING/INFO/DEBUG (default WARNING)
+rem      ACCESS_LOG : 1 = print one line per HTTP/WS request (default 0 = off)
+if not defined LOG_LEVEL set "LOG_LEVEL=WARNING"
+if not defined ACCESS_LOG set "ACCESS_LOG=0"
+
 echo ================================================
 echo   GEX Chart Terminal
-echo   Python : %PY%
-echo   Port   : %PORT%
-echo   URL    : http://localhost:%PORT%/
+echo   Python    : %PY%
+echo   Port      : %PORT%
+echo   URL       : http://localhost:%PORT%/
+echo   Log level : %LOG_LEVEL%
+echo   Access log: %ACCESS_LOG%
 echo ================================================
 echo.
 

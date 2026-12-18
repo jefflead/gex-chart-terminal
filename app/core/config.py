@@ -95,8 +95,14 @@ configure_outbound_proxy()
 
 logger = logging.getLogger("gex-terminal")
 
+# 日志级别可通过环境变量 LOG_LEVEL 调整（如 WARNING/ERROR）；默认 INFO 保持原有行为。
+_LOG_LEVEL_NAME = str(os.environ.get("LOG_LEVEL", "WARNING") or "WARNING").strip().upper()
+_LOG_LEVEL = getattr(logging, _LOG_LEVEL_NAME, logging.INFO)
+if not isinstance(_LOG_LEVEL, int):
+    _LOG_LEVEL = logging.INFO
+
 if not logging.getLogger().handlers:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    logging.basicConfig(level=_LOG_LEVEL, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 # uvicorn 的日志配置（dictConfig）会替换 root handlers，把第三方 INFO 日志（tq_service 等）静默掉；
 # 给根 logger 兜底一个 stderr handler，让 ensure 排队/prune/shed 这类日志能落进服务日志。
 _root_logger = logging.getLogger()
@@ -105,8 +111,32 @@ if not any(getattr(h, "_gex_root_fallback", False) for h in _root_logger.handler
     _fallback.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
     _fallback._gex_root_fallback = True  # type: ignore[attr-defined]
     _root_logger.addHandler(_fallback)
-    if _root_logger.level == logging.NOTSET or _root_logger.level > logging.INFO:
-        _root_logger.setLevel(logging.INFO)
+
+
+def apply_log_level_policy() -> None:
+    """把全局及第三方 logger 统一到 LOG_LEVEL。
+
+    天勤 SDK 的 TqApi.TqConnect 每帧收发都会打 DEBUG；子 logger 的记录冒泡到
+    根 handler 时不经过根 logger 的级别过滤，handler.level 才是最后闸门。
+    uvicorn 启动时会用 dictConfig 重配日志，故在 lifespan 里再调用一次兜底。
+    """
+    _level = _LOG_LEVEL
+    root = logging.getLogger()
+    root.setLevel(_level)
+    for h in root.handlers:
+        if getattr(h, "_gex_root_fallback", False):
+            h.setLevel(_level)
+    # 天勤 SDK 及底层 websocket 的 DEBUG 洪水，统一压到目标级别。
+    # 遍历所有已注册 logger：子 logger（如 TqApi.TqConnect）可能被单独设成 DEBUG，
+    # 只压顶层 TqApi 不够；后续新建的子 logger 未单独设级时会继承这里的父级设置。
+    for _name in ("TqApi", "tqsdk", "websockets", "websocket"):
+        logging.getLogger(_name).setLevel(_level)
+    for _name, _obj in list(logging.Logger.manager.loggerDict.items()):
+        if _name.startswith(("TqApi", "tqsdk", "websockets", "websocket")) and isinstance(_obj, logging.Logger):
+            _obj.setLevel(_level)
+
+
+apply_log_level_policy()
 
 AUTH_COOKIE_MAX_AGE_SEC = 24 * 60 * 60
 
@@ -397,6 +427,11 @@ OPENVLAB_CLIENT_TICKET_URL = str(
 
 
 _OPENVLAB_CLIENT_ID = "gex-chart-terminal-8012"
+
+
+# 日线 K 线拉取根数上限：按「根数」拉取时日线跨度极大（600 根≈2.5 年，5000 根≈20 年），
+# 不加封顶会把 MA 主连等品种一路回溯到 2017 年甚至更早。仅作用于 1d 周期，其它周期不受影响。
+DAILY_SERIES_LIMIT_CAP = max(100, int(os.environ.get("DAILY_SERIES_LIMIT_CAP", "600")))
 
 
 SERIES_CACHE_TTL_SEC = max(1.0, float(os.environ.get("SERIES_CACHE_TTL_SEC", "30") or 30))

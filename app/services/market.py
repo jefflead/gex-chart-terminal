@@ -50,6 +50,7 @@ except Exception:
 
 from app.core.config import (
     BITSTAMP_INTERVAL_STEPS,
+    DAILY_SERIES_LIMIT_CAP,
     INTERVAL_TO_BAR_SECONDS,
     SERIES_CACHE_BAR_TTL_SEC,
     SERIES_CACHE_TTL_SEC,
@@ -134,6 +135,10 @@ def compute_series(
     resolved_symbol = _resolve_chart_symbol(symbol, exchange=exchange, contract_mode=contract_mode)
     limit2 = max(50, min(5000, int(limit)))
     target_bar_seconds = int(bar_seconds)
+    # 日线封顶：1d 按根数拉取跨度极大，limit 选到 2000/4000/5000 时会回溯到 2017 甚至更早，
+    # 统一截到 DAILY_SERIES_LIMIT_CAP（默认 600 根≈2.5 年）。其它周期保持原逻辑。
+    if target_bar_seconds == INTERVAL_TO_BAR_SECONDS["1d"]:
+        limit2 = min(limit2, DAILY_SERIES_LIMIT_CAP)
     source_bar_seconds = INTERVAL_TO_BAR_SECONDS["1m"] if target_bar_seconds == INTERVAL_TO_BAR_SECONDS["2m"] else target_bar_seconds
     source_limit = limit2 * 2 + 40 if source_bar_seconds != target_bar_seconds else limit2 + 20
     # 订阅 K 线时只拉取必要长度，避免 1d 下默认 2000 根导致首屏等待过久/超时
