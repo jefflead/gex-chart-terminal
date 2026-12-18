@@ -1,9 +1,11 @@
-"""六维评分：与 opvlab `futures-analysis` skill 保持一致的打分口径。
+"""维度评分：只看基本面 / 库存仓单 / 期限结构三个维度。
 
-维度与权重（build_report.py `_DIM_WEIGHTS`）
+维度与权重（相对权重，聚合时按有效维度归一化）
 --------------------------------------------
-trend 趋势 0.25 / term_structure 期限结构 0.15 / position 持仓 0.15 /
-inventory 库存仓单 0.15 / options 期权情绪 0.10 / fundamental 基本面 0.20
+fundamental 基本面 0.40 / inventory 库存仓单 0.30 / term_structure 期限结构 0.30
+
+原六维打分口径来自 opvlab `futures-analysis` skill；本项目已收敛为上述三维度，
+趋势 / 持仓 / 期权情绪不再参与评分。归一化后权重之和为 1.0，前端可直接展示百分比。
 
 单维阈值 `_DIM_THRESHOLD` = 0.3：|score| >= 0.3 才给出方向，否则 neutral。
 信号四态：bull(+1) / bear(-1) / neutral(0) / missing(缺失不参与加权)。
@@ -21,24 +23,20 @@ from __future__ import annotations
 import math
 from typing import Any, Dict, List, Mapping, Optional, Sequence
 
-DIM_ORDER = ("trend", "term_structure", "position", "inventory", "options", "fundamental")
+DIM_ORDER = ("fundamental", "inventory", "term_structure")
 
 DIM_LABELS = {
-    "trend": "趋势",
-    "term_structure": "期限结构",
-    "position": "持仓",
-    "inventory": "库存仓单",
-    "options": "期权情绪",
     "fundamental": "基本面",
+    "inventory": "库存仓单",
+    "term_structure": "期限结构",
 }
 
+# 归一化权重（和为 1.0）：基本面 0.40 / 库存仓单 0.30 / 期限结构 0.30
+# 由原六维相对权重 fundamental 0.20 / inventory 0.15 / term_structure 0.15 归一化而来
 DIM_WEIGHTS = {
-    "trend": 0.25,
-    "term_structure": 0.15,
-    "position": 0.15,
-    "inventory": 0.15,
-    "options": 0.10,
-    "fundamental": 0.20,
+    "fundamental": 0.40,
+    "inventory": 0.30,
+    "term_structure": 0.30,
 }
 
 # 与 opvlab 一致：|score| >= 0.3 才给出方向
@@ -459,19 +457,15 @@ def rule_dimensions(
     fundamental: Optional[Mapping[str, Any]] = None,
     spot: Optional[float] = None,
 ) -> Dict[str, Dict[str, Any]]:
-    """本地规则对各维度做预填（大模型可在此基础上修订）。"""
-    closes = list(series.get("close") or [])
-    highs = list(series.get("high") or [])
-    lows = list(series.get("low") or [])
-    volumes = list(series.get("volume") or [])
-    oi_series = list(series.get("open_interest") or [])
+    """本地规则对三个维度做预填（大模型可在此基础上修订）。
+
+    只看基本面 / 库存仓单 / 期限结构；其余入参（series/gex/seat_net）为兼容
+    调用方而保留，不再产出维度。
+    """
     return {
-        "trend": _trend_dim(closes, highs, lows),
-        "term_structure": _term_structure_dim(term_structure, spot),
-        "position": _position_dim(seat_net, oi_series, closes),
-        "inventory": _inventory_dim(warehouse),
-        "options": _options_dim(gex),
         "fundamental": _fundamental_dim(fundamental),
+        "inventory": _inventory_dim(warehouse),
+        "term_structure": _term_structure_dim(term_structure, spot),
     }
 
 
@@ -481,7 +475,7 @@ def aggregate(
     last_bar_ms: Optional[int] = None,
     now_ms: Optional[int] = None,
 ) -> Dict[str, Any]:
-    """按权重聚合六维信号，缺失/过期维度按剩余权重归一化。"""
+    """按权重聚合三个维度信号，缺失/过期维度按剩余权重归一化。"""
     stale = _is_stale(last_bar_ms, now_ms)
     normalized: Dict[str, Dict[str, Any]] = {}
     for key in DIM_ORDER:

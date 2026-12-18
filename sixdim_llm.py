@@ -1,4 +1,4 @@
-"""六维评分的大模型层。
+"""三维度评分的大模型层（基本面 / 库存仓单 / 期限结构）。
 
 复用 opvlab 相同的 OpenAI 兼容协议（`POST {base_url}/chat/completions`），
 配置优先级：
@@ -6,8 +6,8 @@
 2. 沿用 `OPENVLAB_LLM_*`（与 opvlab 共用同一套模型配置）
 3. opvlab 目录下的 `.env` 兜底读取（只读）
 
-职责：把本地采集到的六维原始数据交给模型，让模型检索基本面并逐维给出
-score(-1..1) + evidence，然后由 sixdim_score.aggregate 按 opvlab 权重聚合。
+职责：把本地采集到的三个维度原始数据交给模型，让模型检索基本面并逐维给出
+score(-1..1) + evidence，然后由 sixdim_score.aggregate 按权重聚合。
 模型不可用时抛 `LLMError`，调用方自动降级为纯规则结果。
 """
 from __future__ import annotations
@@ -187,7 +187,7 @@ def _search_endpoint() -> str:
 
 
 def _search_enabled() -> bool:
-    """是否对六维判读开启联网检索（tools/function-calling 方案）。
+    """是否对维度判读开启联网检索（tools/function-calling 方案）。
 
     - 配了 SIXDIM_SEARCH_URL → 调该搜索接口（如 Tavily）；
     - 未配 URL 但 SIXDIM_WEB_SEARCH=free → 用免费网页搜索兜底；
@@ -604,7 +604,7 @@ def chat(
     """
     chain = _candidate_configs()
     if not chain:
-        raise LLMError("未配置六维评分模型（SIXDIM_LLM_* / OPENVLAB_LLM_*）")
+        raise LLMError("未配置维度评分模型（SIXDIM_LLM_* / OPENVLAB_LLM_*）")
     last_exc: Optional[BaseException] = None
     # 优先从上次成功的候选开始，避免主通道持续故障时每次都先撞一次超时；
     # 但每隔 FALLBACK_PROBE_SEC 强制回到主模型探一次，主通道恢复后能自动切回来。
@@ -690,7 +690,7 @@ def _chat_once(
                 }
             )
     # 工具轮次耗尽：追加要求直接给出结论，并禁用工具调用，强制输出正文（推理模型需留足 token）
-    msgs.append({"role": "user", "content": "请基于已检索到的研报信息，直接输出最终六维 JSON，不要继续调用工具。"})
+    msgs.append({"role": "user", "content": "请基于已检索到的研报信息，直接输出最终三个维度（fundamental/inventory/term_structure）的 JSON，不要继续调用工具。"})
     payload = {"model": cfg["model"], "messages": msgs, "temperature": temperature, "max_tokens": max_tokens}
     if use_tools:
         payload["tools"] = [_SEARCH_TOOL_SCHEMA]
@@ -782,20 +782,6 @@ def _compact_context(ctx: Mapping[str, Any]) -> Dict[str, Any]:
         if ctx.get(key) not in (None, ""):
             out[key] = ctx[key]
 
-    trend = ctx.get("trend") or {}
-    if trend:
-        out["trend"] = {
-            "close": trend.get("close"),
-            "ma20": trend.get("ma20"),
-            "ma60": trend.get("ma60"),
-            "atr14": trend.get("atr14"),
-            "chg_5d_pct": trend.get("chg_5d_pct"),
-            "chg_20d_pct": trend.get("chg_20d_pct"),
-            "range20_pos": trend.get("range20_pos"),
-            "high60": trend.get("high60"),
-            "low60": trend.get("low60"),
-        }
-
     term = ctx.get("term_structure") or {}
     exps = term.get("exps") if isinstance(term, Mapping) else None
     if isinstance(exps, Mapping):
@@ -834,14 +820,6 @@ def _compact_context(ctx: Mapping[str, Any]) -> Dict[str, Any]:
             {"expiry": code, "days": days, "price": price, "oi": oi} for code, days, price, oi in sample
         ]
 
-    seat = ctx.get("seat_net") or {}
-    if seat:
-        out["seat_net"] = {
-            k: seat.get(k)
-            for k in ("institution_net", "institution_net_change", "retail_net", "retail_net_change", "day")
-            if seat.get(k) is not None
-        }
-
     wh = ctx.get("warehouse") or {}
     if wh:
         out["warehouse"] = {
@@ -849,32 +827,6 @@ def _compact_context(ctx: Mapping[str, Any]) -> Dict[str, Any]:
             for k in ("product_name", "source", "latest", "week_change", "increaseNumber", "increaseRatio", "trading_day", "asof", "type")
             if wh.get(k) is not None
         }
-
-    # GEX 期权链缺失时，规则层用东方财富同品种期货持仓/成交作资金参与度兜底
-    options_fallback = ctx.get("options_fallback")
-    if isinstance(options_fallback, Mapping) and options_fallback:
-        out["options_fallback"] = {
-            k: options_fallback.get(k) for k in ("score", "label", "evidence") if options_fallback.get(k) is not None
-        }
-
-    gex = ctx.get("gex") or {}
-    vol_metrics = ctx.get("vol_metrics")
-    if gex or isinstance(vol_metrics, Mapping):
-        pcr = gex.get("oi_pcr") if isinstance(gex, Mapping) else None
-        pcr_val = pcr.get("value") if isinstance(pcr, Mapping) else pcr
-        opt = {
-            "oi_pcr": pcr_val,
-            "net_ratio": gex.get("net_ratio") if isinstance(gex, Mapping) else None,
-            "spot": gex.get("spot") if isinstance(gex, Mapping) else None,
-            "net_gex": gex.get("net_gex") if isinstance(gex, Mapping) else None,
-        }
-        if isinstance(vol_metrics, Mapping) and vol_metrics:
-            opt["atm_iv"] = vol_metrics.get("atmv_current")
-            opt["atm_iv_percentile"] = vol_metrics.get("atmv_percentile")
-            opt["rv22"] = vol_metrics.get("rv22")
-            opt["iv_skew"] = vol_metrics.get("skew_current")
-            opt["iv_skew_percentile"] = vol_metrics.get("skew_percentile")
-        out["options"] = {k: v for k, v in opt.items() if v is not None}
 
     rule_dims = ctx.get("rule_dims") or {}
     if rule_dims:
@@ -899,58 +851,128 @@ def _compact_context(ctx: Mapping[str, Any]) -> Dict[str, Any]:
     return out
 
 
-_SYSTEM_PROMPT = """你是大宗商品期货的六维评分引擎。请基于给定的量化数据，对六个维度分别给出 -1 到 +1 的分数与依据。你可调用 search_research_reports 工具联网检索期货公司研报，请务必用于 fundamental 维度的研报观点收集。
+_SYSTEM_PROMPT = """你是大宗商品期货的三维评分引擎。请基于给定的量化数据，对三个维度分别给出 -1 到 +1 的分数与依据。你可调用 search_research_reports 工具联网检索期货公司研报，请务必用于 fundamental 维度的研报观点收集。
 
-六个维度：
-1. trend 趋势：价格相对均线、ATR 偏离、区间位置
-2. term_structure 期限结构：分析整条远期曲线（近端主力/次月、中段远月、近月与最远月整体斜率），backwardation 偏多 / contango 偏空，注意曲线形态是否单调倾斜或局部背离；临近交割（散户无法参与）或持仓极低的月份已剔除，不应据此判断流动性差
-3. position 持仓：机构与散户净持仓变化、总持仓与价格配合
-4. inventory 库存仓单：累库偏空、去库偏多。优先用上下文的 warehouse（仓单存量/周变化/单日变化）判断；**若 warehouse 缺失或无有效数值，则从 research_reports（各期货公司研报）中提取与库存/仓单相关的观点（如“冷库库存创同期新高”“社会库存去化”“仓单大幅增加”等）作为替代依据给出方向**，evidence 注明来自研报；若研报也未提及库存，才判为缺失
-5. options 期权情绪：综合 OI PCR、净 Gamma 偏向与平值隐波指标（atmv_current 平值隐波、atmv_percentile 隐波历史百分位、rv22 20日实际波动、iv_skew 偏度、iv_skew_percentile 偏度分位）判断情绪。隐波高位(百分位高)且下拐偏空、低位企稳偏多；IV 明显高于 RV22 说明情绪偏谨慎/恐慌，反向亦然；负偏(put 隐波>call)体现下行避险需求偏空，正偏偏多。若仅有 options_fallback，则为东方财富期货持仓/成交，属资金参与度，不能作为方向依据
-6. fundamental 基本面：**必须基于各期货公司最新研报观点**（如中信期货、国泰君安期货、永安期货、南华期货、银河期货、方正中期等，优先最近 30 天），综合这些机构对供需、库存、政策、季节性、宏观的判断得出方向。若上下文提供了 research_reports，则以其为研报依据；若开启了 search_research_reports 工具则先检索再判断；evidence 写明引用来源。
+三个维度：
+1. fundamental 基本面：**必须基于各期货公司最新研报观点**（如中信期货、国泰君安期货、永安期货、南华期货、银河期货、方正中期等，优先最近 30 天），综合这些机构对供需、库存、政策、季节性、宏观的判断得出方向。若上下文提供了 research_reports，则以其为研报依据；若开启了 search_research_reports 工具则先检索再判断；evidence 写明引用来源。
+2. inventory 库存仓单：累库偏空、去库偏多。优先用上下文的 warehouse（仓单存量/周变化/单日变化）判断；**若 warehouse 缺失或无有效数值，则从 research_reports（各期货公司研报）中提取与库存/仓单相关的观点（如“冷库库存创同期新高”“社会库存去化”“仓单大幅增加”等）作为替代依据给出方向**，evidence 注明来自研报；若研报也未提及库存，才判为缺失。
+3. term_structure 期限结构：分析整条远期曲线（近端主力/次月、中段远月、近月与最远月整体斜率），backwardation 偏多 / contango 偏空，注意曲线形态是否单调倾斜或局部背离；临近交割（散户无法参与）或持仓极低的月份已剔除，不应据此判断流动性差。
 
 要求：
 - 分数区间 [-1, 1]，0 表示中性；|score| >= 0.3 才算给出方向。
 - 数据缺失（null 或未提供）的维度，score 置为 null，并在 evidence 写明缺失原因，禁止编造数值。
-- options 维度：优先结合 OI PCR、净 Gamma 与平值隐波指标综合判断；即使 PCR/Gamma 缺失，只要有 atm_iv / atm_iv_percentile / iv_skew 也应据此给出方向；仅当全部期权指标都没有、只剩 options_fallback 时，score 置为 0，并在 evidence 说明“仅有期货持仓，缺少期权指标”。
 - fundamental 维度：若检索到期货公司研报观点，参考其方向与理由后给出评分，并在 `sources` 中列出引用来源（机构名、观点标题或要点、发布日期）；若检索不到任何研报，score 置为 null 且 `sources` 为空数组，禁止编造机构与观点。
+- 预测价格抽取：当研报中有明确的机构预测价/运行区间/目标位（如“运行区间2900-3100”“上方压力位3200”“目标价看至XX”“预计XX-XX”）时，在该条 source 里附带 `"range":[low, high]`（数值型，low<high，单位同品种报价）。**只有研报明确给出了数字才写**；研报只有定性方向（如“偏弱震荡”“承压”）时不要写 range，也不要自行推算或编造。没有机构给出区间时不输出 `price_forecast`。
 - evidence 用中文，一句话讲清判断依据，引用具体数值或机构观点。
+- 只输出这三个维度，不要输出 trend / position / options 等其他维度。
 - 只输出 JSON，不要输出任何解释或 markdown。
 
 输出格式：
-{"dims":{"trend":{"score":0.5,"evidence":"..."},"term_structure":{"score":...,"evidence":"..."},"position":{...},"inventory":{...},"options":{...},"fundamental":{"score":...,"evidence":"...","sources":[{"firm":"中信期货","title":"观点标题或要点","date":"2026-12-01"}]}},"summary":"一句话总体判断"}"""
+{"dims":{"fundamental":{"score":...,"evidence":"...","sources":[{"firm":"南华期货","title":"观点标题或要点","date":"2026-12-01","range":[2900,3100]}],"price_forecast":{"low":2900,"high":3100,"basis":"南华期货"}},"inventory":{"score":...,"evidence":"..."},"term_structure":{"score":...,"evidence":"..."}},"summary":"一句话总体判断"}"""
 
 
-def _clean_sources(raw: Any) -> List[Dict[str, str]]:
-    """规整模型返回的研报来源列表，最多保留 5 条，缺字段的丢弃。"""
+def _clean_range(raw: Any) -> Optional[List[float]]:
+    """规整研报里的预测区间：接受 [low, high] / "2900-3100" / {"low":..,"high":..}。
+
+    返回 [low, high]（保留两位小数，low < high）；无效/单值/颠倒时返回 None。
+    只做格式校验不猜数值，模型没给就返回空，禁止补造。
+    """
+    low = high = None
+    if isinstance(raw, Mapping):
+        low, high = raw.get("low"), raw.get("high")
+    elif isinstance(raw, (list, tuple)) and len(raw) >= 2:
+        low, high = raw[0], raw[1]
+    elif isinstance(raw, str):
+        # 先按常见分隔符切分（2900-3100 / 2900~3100 / 2900至3100），避免把连字符误当负号
+        parts = re.split(r"[-~～至到,，/]+", raw)
+        nums = [p.strip() for p in parts if re.fullmatch(r"\d+(?:\.\d+)?", (p or "").strip())]
+        if len(nums) >= 2:
+            low, high = nums[0], nums[1]
+    try:
+        lo = float(low)
+        hi = float(high)
+    except (TypeError, ValueError):
+        return None
+    if lo != lo or hi != hi or lo <= 0 or hi <= 0:
+        return None
+    if lo > hi:
+        lo, hi = hi, lo
+    if lo == hi:
+        return None
+    # 区间过宽视为异常（>5 倍价差），不采纳
+    if hi > lo * 5:
+        return None
+    return [round(lo, 2), round(hi, 2)]
+
+
+def _clean_sources(raw: Any) -> List[Dict[str, Any]]:
+    """规整模型返回的研报来源列表，最多保留 5 条，缺字段的丢弃。
+
+    每条可携带预测区间 range=[low, high]（来自研报中的运行区间/目标价表述）。
+    """
     if not isinstance(raw, list):
         return []
-    out: List[Dict[str, str]] = []
+    out: List[Dict[str, Any]] = []
     for entry in raw:
         if isinstance(entry, Mapping):
             firm = str(entry.get("firm") or entry.get("source") or "").strip()
             title = str(entry.get("title") or entry.get("point") or "").strip()
             date = str(entry.get("date") or "").strip()
             url = str(entry.get("url") or "").strip()
+            raw_range = entry.get("range") if entry.get("range") is not None else entry.get("price_range")
         else:
             firm, title, date, url = "", str(entry or "").strip(), "", ""
+            raw_range = None
         if not firm and not title:
             continue
-        item = {"firm": firm[:40], "title": title[:120], "date": date[:20]}
+        item: Dict[str, Any] = {"firm": firm[:40], "title": title[:120], "date": date[:20]}
         if url:
             item["url"] = url[:300]
+        rng = _clean_range(raw_range)
+        if rng:
+            item["range"] = rng
         out.append(item)
         if len(out) >= 5:
             break
     return out
 
 
+def _clean_forecast(sources: List[Mapping[str, Any]], raw: Any = None) -> Optional[Dict[str, Any]]:
+    """汇总研报预测区间：优先用模型给的 price_forecast，再从 sources 的区间兜底合成。
+
+    返回 {"low": min, "high": max, "firms": 来源机构列表} 或 None（无任何区间）。
+    """
+    pairs: List[List[float]] = []
+    firms: List[str] = []
+    for s in sources or []:
+        if not isinstance(s, Mapping):
+            continue
+        rng = _clean_range(s.get("range"))
+        if rng:
+            pairs.append(rng)
+            firm = str(s.get("firm") or s.get("title") or "").strip()
+            if firm and firm not in firms:
+                firms.append(firm)
+    if not pairs and isinstance(raw, Mapping):
+        rng = _clean_range(raw)
+        if rng:
+            pairs.append(rng)
+            firm = str(raw.get("basis") or raw.get("firm") or "").strip()
+            if firm:
+                firms.append(firm)
+    if not pairs:
+        return None
+    low = min(p[0] for p in pairs)
+    high = max(p[1] for p in pairs)
+    return {"low": round(low, 2), "high": round(high, 2), "firms": firms[:5]}
+
+
 def analyze(ctx: Mapping[str, Any], timeout: float = DEFAULT_TIMEOUT_SEC) -> Dict[str, Any]:
-    """调用大模型判读六维，返回 {"dims": {...}, "summary": str, "model": str}。
+    """调用大模型判读三个维度，返回 {"dims": {...}, "summary": str, "model": str}。
 
     优先级：
     1. 配置了 SIXDIM_SEARCH_URL → 模型通过 tools 调用研报检索；
-    2. 未配置 → 用模型额度先整理一份研报观点（fundamental 参考），再判读六维。
+    2. 未配置 → 用模型额度先整理一份研报观点（fundamental 参考），再判读三个维度。
     """
     compact = _compact_context(ctx)
     # 判读前先预取一份研报观点，供 fundamental 与 inventory（库存仓单缺失时）共用。
@@ -999,11 +1021,14 @@ def analyze(ctx: Mapping[str, Any], timeout: float = DEFAULT_TIMEOUT_SEC) -> Dic
             "score": score_val,
             "evidence": str(val.get("evidence") or "").strip()[:400],
         }
-        # 基本面维度：解析模型引用的期货公司研报来源
+        # 基本面维度：解析模型引用的期货公司研报来源与预测区间
         if str(key) == "fundamental":
             sources = _clean_sources(val.get("sources"))
             if sources:
                 item["sources"] = sources
+            forecast = _clean_forecast(sources, val.get("price_forecast"))
+            if forecast:
+                item["price_forecast"] = forecast
         clean[str(key)] = item
     if not clean:
         raise LLMError("模型未给出任何维度")
@@ -1034,5 +1059,8 @@ def merge_dims(rule_dims: Mapping[str, Mapping[str, Any]], llm: Mapping[str, Any
                 sources = _clean_sources(upd.get("sources"))
                 if sources:
                     item["sources"] = sources
+                forecast = _clean_forecast(sources, upd.get("price_forecast"))
+                if forecast:
+                    item["price_forecast"] = forecast
         merged[key] = item
     return merged

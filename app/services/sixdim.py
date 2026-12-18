@@ -894,8 +894,6 @@ def compute_sixdim_score(
         warehouse=ctx.get("warehouse"),
         spot=ctx.get("spot"),
     )
-    if not dims.get("options", {}).get("available") and isinstance(ctx.get("options_fallback"), dict):
-        dims["options"] = dict(ctx["options_fallback"])
     engine = "rule"
     llm_info: Dict[str, object] = {}
     if use_llm:
@@ -1043,8 +1041,6 @@ def _sixdim_compute_cached_gex(sym: str, exchange: str, contract_mode: str, use_
         warehouse=ctx.get("warehouse"),
         spot=ctx.get("spot"),
     )
-    if not dims.get("options", {}).get("available") and isinstance(ctx.get("options_fallback"), dict):
-        dims["options"] = dict(ctx["options_fallback"])
     t_ms = list(series.get("t_ms") or [])
     result = sixdim_score.aggregate(sym, dims, last_bar_ms=(int(t_ms[-1]) if t_ms else None), now_ms=int(time.time() * 1000))
     result["ok"] = True
@@ -1088,21 +1084,16 @@ def _sixdim_collect_context(sym: str, resolved: str, series: Dict[str, object], 
     ctx["product"] = product
     exchange_id = str(resolved.split(".", 1)[0] if "." in resolved else "").strip().upper()
 
-    # 期限结构 / 仓单 / 席位排名都是网络请求：席位查询首次较慢，
-    # 放到独立线程并发执行，避免串行叠加导致单个品种要等 20 秒以上。
-    bar_times = list(series.get("t_ms") or [])
+    # 评分只看基本面 / 库存仓单 / 期限结构三个维度，只需并发采集期限结构与仓单。
+    # 席位排名、期权资金参与度兜底不再参与评分，已停止采集（席位查询首次较慢，可省约 20 秒）。
     term_fut = _SIXDIM_CTX_POOL.submit(_sixdim_safe_call, _openvlab_term_structure, product)
     wh_fut = _SIXDIM_CTX_POOL.submit(_sixdim_safe_call, _openvlab_warehouse_for_product, product)
-    seat_fut = _SIXDIM_CTX_POOL.submit(_sixdim_safe_call, _sixdim_seat_net, product, bar_times, resolved)
     # 东方财富兜底只作为「OpenVLab 缺数据」时的补充，不能和主链路抢线程池：
     # 它放在独立的小线程池里，取不到就直接跳过，绝不影响主评分。
     em_wh_fut = _SIXDIM_EM_POOL.submit(_sixdim_safe_call, _em_warehouse_for_product, product)
-    # 平值隐波(ATMV)/偏度指标：来自 OpenVLab 波动率数据，用于「期权情绪」维度。
-    # 与席位/期限结构并发执行，超时按缺失处理，不拖慢主评分。
+    # 平值隐波(ATMV)/偏度指标：来自 OpenVLab 波动率数据，前端自选/主力池列表展示隐波分位用到，
+    # 与期限结构并发执行，超时按缺失处理，不拖慢主评分。
     vol_fut = _SIXDIM_CTX_POOL.submit(_sixdim_safe_call, _match_openvlab_option_metrics, resolved)
-    em_opt_fut = None
-    if not isinstance(gex, dict) or not isinstance(gex.get("oi_pcr"), (dict, int, float)):
-        em_opt_fut = _SIXDIM_EM_POOL.submit(_sixdim_safe_call, _em_options_dim_payload, product)
 
     try:
         term = term_fut.result(timeout=SIXDIM_CTX_WAIT_SEC)
@@ -1132,12 +1123,6 @@ def _sixdim_collect_context(sym: str, resolved: str, series: Dict[str, object], 
     elif ctx.get("spot") is not None:
         ctx["spot_source"] = ctx.get("spot_source") or "gex"
     try:
-        seat = seat_fut.result(timeout=SIXDIM_CTX_WAIT_SEC)
-    except Exception:
-        seat = None
-    if seat:
-        ctx["seat_net"] = seat
-    try:
         vol_metrics = vol_fut.result(timeout=SIXDIM_CTX_WAIT_SEC)
     except Exception:
         vol_metrics = None
@@ -1165,20 +1150,10 @@ def _sixdim_collect_context(sym: str, resolved: str, series: Dict[str, object], 
                 "skew_current": _safe_float(ctamap_item.get("skew_current")),
                 "skew_percentile": _safe_float(ctamap_item.get("skew_percentile")),
             }
-    if em_opt_fut is not None:
-        # GEX 期权链缺失时，用东方财富同品种期货持仓/成交作资金参与度兜底。
-        # 该兜底只是辅助参考，最多等 2 秒，超时直接跳过，绝不拖慢主评分。
-        try:
-            em_opt = em_opt_fut.result(timeout=2.0)
-        except Exception:
-            em_opt = None
-        if isinstance(em_opt, dict) and em_opt.get("available"):
-            ctx["options_fallback"] = em_opt
     ctx["context_status"] = {
         "term_structure": bool(ctx.get("term_structure")),
-        "seat_net": bool(ctx.get("seat_net")),
         "warehouse": bool(ctx.get("warehouse")),
-        "options": bool(ctx.get("options_fallback")),
+        "vol_metrics": bool(ctx.get("vol_metrics")),
     }
     return ctx
 

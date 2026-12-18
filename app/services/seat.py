@@ -721,3 +721,498 @@ def _stop_seat_net_prewarm_thread() -> None:
     _update_seat_net_prewarm_status(running=False, thread_alive=False, current_raw="", current_resolved="")
     logger.info("seat_net_prewarm thread stopped")
 
+
+
+# ============================================================================
+# 1d-seat：机构席位持仓分布（按会员）
+# 数据源与调研脚本一致：tools/seat_data.py 的交易所会员排名（前20名），
+# 缓存 data/seat_daily/{EX}_{VAR}_{DATE}.json；本函数只做读缓存 + 轻量补齐。
+# ============================================================================
+
+def _seat_price_by_date(exchange: str, variety: str, date_key: str, contract_sym: str = ""):
+    """取该品种日线收盘价映射 {YYYY-MM-DD: close}（用于席位成本估算）。"""
+    try:
+        ex = str(exchange or "AUTO").strip().upper()
+        sym = f"{ex}.{variety.lower()}" if ex and ex != "AUTO" else variety.lower()
+        bar_seconds = int(INTERVAL_TO_BAR_SECONDS.get("1d") or 86400)
+        data = None
+        if contract_sym:
+            # 指定了具体合约（如次主力 rb2703）时直接用它取价，和席位聚合口径保持一致
+            cand = f"{ex}.{contract_sym.lower()}" if ex and ex != "AUTO" else contract_sym.lower()
+        else:
+            # 直接传品种代码会被 tq 服务拒（SHFE.rb 不存在），先解析成主力合约
+            try:
+                from app.services.symbols import _resolve_chart_symbol
+                resolved = _resolve_chart_symbol(variety, exchange=exchange or "AUTO", contract_mode="main")
+            except Exception:
+                resolved = ""
+            cand = resolved if (resolved and "." in resolved) else sym
+        try:
+            data = compute_series(svc, cand, bar_seconds, limit=2000, exchange=exchange or "AUTO", contract_mode="main", include_gex=False)
+        except Exception:
+            data = None
+        ser = (data or {}).get("series") or {}
+        tms = ser.get("t_ms") or []
+        closes = ser.get("close") or []
+        out: Dict[str, float] = {}
+        for t, c in zip(tms, closes):
+            try:
+                k = _bar_date_key(int(t))
+                v = float(c)
+            except Exception:
+                continue
+            if k and math.isfinite(v):
+                out[k] = v
+        return out
+    except Exception:
+        return {}
+
+
+def _seat_dates_back(exchange: str, variety: str, end_date: str, n: int = 20):
+    """从 end_date 往前收集 n 个有席位缓存文件的交易日（含 end_date），升序返回。"""
+    try:
+        cache_dir = _seat_daily_cache_dir()
+        ex_norm = str(exchange or "").strip().upper()
+        found = []
+        d = datetime.strptime(end_date, "%Y-%m-%d")
+        for _ in range(400):
+            if len(found) >= n:
+                break
+            d8 = d.strftime("%Y%m%d")
+            if (cache_dir / f"{ex_norm}_{variety}_{d8}.json").exists():
+                found.append(d.strftime("%Y-%m-%d"))
+            d -= timedelta(days=1)
+        found.reverse()
+        return found
+    except Exception:
+        return []
+
+
+# 席位历史缓存异步补齐：冷门品种 seat_daily 文件不足时，后台补最近交易日，
+# 不阻塞当前 seat_profile 响应；同一品种同一 end_date 只补一次，失败静默。
+_SEAT_BACKFILL_LOCK = threading.Lock()
+_SEAT_BACKFILL_BUSY = set()
+
+
+def _seat_history_backfill_async(exchange: str, variety: str, end_date: str, want: int = 5, lookback: int = 21):
+    key = f"{exchange}|{variety}|{end_date}"
+    with _SEAT_BACKFILL_LOCK:
+        if key in _SEAT_BACKFILL_BUSY:
+            return
+        _SEAT_BACKFILL_BUSY.add(key)
+
+    def _work():
+        try:
+            cache_dir = _seat_daily_cache_dir()
+            ex_norm = str(exchange or "").strip().upper()
+            end = datetime.strptime(end_date, "%Y-%m-%d")
+            missing = []
+            for i in range(lookback):
+                d = end - timedelta(days=i)
+                if d.weekday() >= 5:
+                    continue
+                d8 = d.strftime("%Y%m%d")
+                if not (cache_dir / f"{ex_norm}_{variety}_{d8}.json").exists():
+                    missing.append(d8)
+            # fetch_day 内部缓存命中会直接返回；只补最近若干工作日，控制网络开销
+            for d8 in missing[:max(want * 2, 6)]:
+                try:
+                    _seat_profile_records(exchange, variety, d8)
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        finally:
+            with _SEAT_BACKFILL_LOCK:
+                _SEAT_BACKFILL_BUSY.discard(key)
+
+    try:
+        threading.Thread(target=_work, daemon=True, name=f"seat-backfill-{variety}").start()
+    except Exception:
+        with _SEAT_BACKFILL_LOCK:
+            _SEAT_BACKFILL_BUSY.discard(key)
+
+
+def _seat_cost_estimates(exchange: str, variety: str, date_key: str, price_by_date: Dict[str, float], contract_sym: str = ""):
+    """按会员的每日持仓变化近似估算其当前多/空头寸成本。
+
+    原理：把会员每日「持仓变化量」当作在当日收盘价附近成交，
+        cost = Σ(Δ_t × close_t) / Σ(Δ_t)（只累计 Δ>0 的加仓日，减仓日不计入分母）
+    真实成交价未知，这里只给出趋势性参考值。
+    返回 {"members": {member: {"long_cost": float, "short_cost": float}}, "days": int}
+    """
+    try:
+        dates = _seat_dates_back(exchange, variety, date_key, 20)
+        if len(dates) < 3:
+            return {"members": {}, "days": 0}
+        long_sum: Dict[str, float] = {}
+        long_amt: Dict[str, float] = {}
+        short_sum: Dict[str, float] = {}
+        short_amt: Dict[str, float] = {}
+        used_days = 0
+        for d in dates:
+            price = price_by_date.get(d)
+            if not price:
+                continue
+            try:
+                recs, _ex = _seat_profile_records(exchange, variety, d.replace("-", ""))
+            except Exception:
+                continue
+            if not recs:
+                continue
+            used_days += 1
+            by_sym: Dict[str, float] = {}
+            for r in recs:
+                if r.get("rank") in (999, 9999):
+                    continue
+                s = str(r.get("symbol") or "").strip().upper()
+                if not s or s == variety or not any(ch.isdigit() for ch in s):
+                    continue
+                lo = _seat_num(r.get("long_open_interest"))
+                so = _seat_num(r.get("short_open_interest"))
+                by_sym[s] = by_sym.get(s, 0.0) + lo + so
+            main_sym = max(by_sym, key=lambda k: by_sym[k]) if by_sym else ""
+            if contract_sym and contract_sym in by_sym:
+                main_sym = contract_sym
+            if not main_sym:
+                continue
+            for r in recs:
+                if r.get("rank") in (999, 9999):
+                    continue
+                _rsym = str(r.get("symbol") or "").strip().upper()
+                if _rsym != main_sym:
+                    continue
+                ln = str(r.get("long_party_name") or "").strip()
+                sn = str(r.get("short_party_name") or "").strip()
+                ld = _seat_num(r.get("long_open_interest_chg"))
+                sd = _seat_num(r.get("short_open_interest_chg"))
+                if ln and ld > 0:
+                    long_sum[ln] = long_sum.get(ln, 0.0) + ld
+                    long_amt[ln] = long_amt.get(ln, 0.0) + ld * price
+                if sn and sd > 0:
+                    short_sum[sn] = short_sum.get(sn, 0.0) + sd
+                    short_amt[sn] = short_amt.get(sn, 0.0) + sd * price
+        out: Dict[str, Dict[str, float]] = {}
+        for nm, s in long_sum.items():
+            if s > 0 and long_amt.get(nm):
+                out.setdefault(nm, {})["long_cost"] = round(long_amt[nm] / s, 4)
+        for nm, s in short_sum.items():
+            if s > 0 and short_amt.get(nm):
+                out.setdefault(nm, {})["short_cost"] = round(short_amt[nm] / s, 4)
+        return {"members": out, "days": used_days}
+    except Exception:
+        return {"members": {}, "days": 0}
+
+
+def _seat_num(v):
+    try:
+        x = float(v)
+        return x if math.isfinite(x) else 0.0
+    except Exception:
+        return 0.0
+
+
+def _seat_profile_parse_symbol(symbol: str) -> Tuple[str, str]:
+    """把已解析的合约/品种代码拆成 (exchange, variety)。
+
+    接受 "SHFE.rb2701" / "RB2701" / "rb" 等写法；返回大写 exchange 与大写品种。
+    """
+    raw = str(symbol or "").strip()
+    if "." in raw:
+        ex, code = raw.split(".", 1)
+        ex = ex.strip().upper()
+        code = code.strip().upper()
+    else:
+        ex, code = "AUTO", raw.upper()
+    # 品种 = 去掉合约数字后的前缀（rb2701 -> rb）
+    m = re.match(r"^([A-Za-z]+)", code)
+    variety = (m.group(1) if m else code).upper()
+    return ex, variety
+
+
+def _seat_requested_contract(symbol: str) -> str:
+    """从已解析 symbol 中取具体合约代码（如 SHFE.rb2703 -> RB2703）；只给品种时返回空串。"""
+    raw = str(symbol or "").strip()
+    code = raw.split(".", 1)[1] if "." in raw else raw
+    code = code.strip().upper()
+    return code if re.match(r"^[A-Z]+\d+$", code) else ""
+
+
+def _seat_daily_cache_dir() -> Path:
+    return DATA_DIR.parent / "data" / "seat_daily"
+
+
+def _seat_profile_records(exchange: str, variety: str, date_key: str):
+    """读取某交易所/品种/日期的会员排名原始记录。
+
+    优先读 data/seat_daily 缓存（调研时落盘）；缓存缺失时用 tools/seat_data.py 的
+    fetch_day 补拉一次并写回缓存。
+    """
+    try:
+        import sys
+        tools_dir = str(DATA_DIR.parent / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import seat_data as _sd  # noqa: F401
+    except Exception:
+        return [], ""
+    ex = str(exchange or "AUTO").strip().upper()
+    d8 = str(date_key or "").replace("-", "")
+    if len(d8) != 8 or not d8.isdigit():
+        return [], ""
+    if ex == "AUTO":
+        # 交易所未知时按三所尝试（缓存命中即返回）
+        for cand in ("SHFE", "CZCE", "DCE"):
+            recs = _sd.fetch_day(cand, variety, d8)
+            if recs:
+                return recs, cand
+        return [], ""
+    try:
+        recs = _sd.fetch_day(ex, variety, d8)
+    except Exception as exc:
+        return [], str(exc)
+    return recs or [], ex
+
+
+def seat_profile(symbol: str, date_key: str = "", exchange: str = "AUTO") -> Dict[str, object]:
+    """按会员返回某合约某交易日的持仓分布（多头 / 空头 / 净头寸）。
+
+    - 只取「主力合约」当日排名（按多空持仓合计最大，跳过 rank=999 汇总行）
+    - member 为交易所原始会员简称（郑商所带「代客」后缀），另给 group 字段
+    - 返回按 |net| 降序的 members 列表
+    """
+    ex_raw, variety = _seat_profile_parse_symbol(symbol)
+    ex_force = str(exchange or "AUTO").strip().upper()
+    if ex_force and ex_force != "AUTO":
+        ex_raw = ex_force
+    if ex_raw == "AUTO" and "." in str(symbol or ""):
+        ex_raw = str(symbol).split(".", 1)[0].strip().upper()
+    if ex_raw == "AUTO":
+        ex_raw = ""
+    date_key = _ranking_date_key(date_key) or _ranking_date_key(datetime.now().strftime("%Y-%m-%d"))
+    date8 = date_key.replace("-", "")
+
+    recs, used_ex = _seat_profile_records(ex_raw or "AUTO", variety, date8)
+    # 收盘前当天排名尚未发布：回退到最近一个有缓存数据的交易日（最多往前找 10 天）
+    if not recs:
+        ex_try = ex_raw or "AUTO"
+        for back in range(1, 11):
+            prev = (datetime.strptime(date8, "%Y%m%d") - timedelta(days=back)).strftime("%Y%m%d")
+            recs_b, used_b = _seat_profile_records(ex_try, variety, prev)
+            if recs_b:
+                recs, used_ex = recs_b, used_b
+                date_key = f"{prev[:4]}-{prev[4:6]}-{prev[6:8]}"
+                date8 = prev
+                break
+    if not recs:
+        return {
+            "ok": False, "symbol": symbol, "exchange": ex_raw or "", "variety": variety,
+            "date": date_key, "members": [], "totals": {}, "error": "no_seat_data",
+        }
+    ex_used = str(used_ex or ex_raw or "").strip().upper()
+
+    try:
+        import sys
+        tools_dir = str(DATA_DIR.parent / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        from seat_data import member_group as _member_group, normalize_member as _norm_member  # noqa: F401
+    except Exception:
+        _member_group = lambda _x: None
+        _norm_member = lambda x: str(x or "")
+
+    def _num(v):
+        try:
+            x = float(v)
+            return x if math.isfinite(x) else 0.0
+        except Exception:
+            return 0.0
+
+    # 逐合约：按多空合计选主力合约（跳过品种汇总行，如郑商所的 symbol=="MA"）
+    by_sym: Dict[str, float] = {}
+    for r in recs:
+        if r.get("rank") in (999, 9999):
+            continue
+        s = str(r.get("symbol") or "").strip().upper()
+        if not s or s == variety or not any(ch.isdigit() for ch in s):
+            continue
+        lo = _num(r.get("long_open_interest"))
+        so = _num(r.get("short_open_interest"))
+        by_sym[s] = by_sym.get(s, 0.0) + lo + so
+    main_sym = max(by_sym, key=lambda k: by_sym[k]) if by_sym else ""
+    # 请求里带了具体合约（例如切到次主力 rb2703）时，按该合约聚合；
+    # 但若该合约当日没有交易所会员排名（交易所只公布前 20 名，合约未上榜），
+    # 不能静默回退到主力合约——否则切换合约后席位栏看起来「没跟着切」。
+    # 这里明确返回 contract_missing，由前端提示「该合约暂无排名数据」。
+    req_contract = _seat_requested_contract(symbol)
+    if req_contract:
+        if req_contract in by_sym:
+            main_sym = req_contract
+        elif by_sym:
+            return {
+                "ok": True,
+                "symbol": symbol,
+                "exchange": ex_raw or "",
+                "variety": variety,
+                "date": date_key,
+                "main_contract": main_sym,
+                "requested_contract": req_contract,
+                "available_contracts": sorted(by_sym.keys()),
+                "contract_missing": True,
+                "members": [],
+                "totals": {},
+            }
+
+    # 按会员聚合：同一会员可能出现在 long 榜或 short 榜（甚至同时出现）
+    agg: Dict[str, Dict[str, float]] = {}
+
+    def _add(name, key_long, key_short, long_val, short_val):
+        nm = str(name or "").strip()
+        if not nm or nm.lower() == "nan":
+            return
+        slot = agg.setdefault(nm, {"long": 0.0, "short": 0.0})
+        if key_long and long_val is not None:
+            slot["long"] += _num(long_val)
+        if key_short and short_val is not None:
+            slot["short"] += _num(short_val)
+
+    for r in recs:
+        if r.get("rank") in (999, 9999):
+            continue
+        _rsym = str(r.get("symbol") or "").strip().upper()
+        if not _rsym or _rsym == variety or not any(ch.isdigit() for ch in _rsym):
+            continue
+        if main_sym and _rsym != main_sym:
+            continue
+        ln = r.get("long_party_name")
+        sn = r.get("short_party_name")
+        _add(ln, "long", None, r.get("long_open_interest"), None)
+        _add(sn, None, "short", None, r.get("short_open_interest"))
+
+    # 某些所（大商所）一行里 long/short 可能是同一会员，上面按名分别入账已覆盖
+    members = []
+    totals = {"long": 0.0, "short": 0.0, "net": 0.0}
+    for nm, v in agg.items():
+        lo = float(v.get("long", 0.0))
+        so = float(v.get("short", 0.0))
+        net = lo - so
+        totals["long"] += lo
+        totals["short"] += so
+        totals["net"] += net
+        members.append({
+            "member": nm,
+            "group": _member_group(nm),
+            "long": round(lo, 1),
+            "short": round(so, 1),
+            "net": round(net, 1),
+        })
+    members.sort(key=lambda x: abs(x["net"]), reverse=True)
+
+    # 近似成本：把每日「持仓变化量」当作当日收盘价附近成交，加权得到会员当前多/空头寸成本。
+    cost_map = {}
+    try:
+        prices = _seat_price_by_date(ex_used, variety, date_key, main_sym)
+        if prices:
+            est = _seat_cost_estimates(ex_used, variety, date_key, prices, main_sym)
+            cost_map = est.get("members") or {}
+    except Exception:
+        cost_map = {}
+    for m in members:
+        c = cost_map.get(m.get("member") or "") or {}
+        m["long_cost"] = c.get("long_cost")
+        m["short_cost"] = c.get("short_cost")
+
+    # 最近一次净持仓变化：与前一个有席位数据的交易日相比的 net 差值
+    # （按会员名匹配；前一日不在榜的会员视为前值 0）
+    # 同时给每行附带近 5 个交易日（含当日）的 net 序列，用于迷你趋势
+    prev_date = ""
+    prev_net: Dict[str, float] = {}
+    try:
+        back_dates = _seat_dates_back(ex_used, variety, date_key, 2)
+        # back_dates 升序且含 date_key；取日期早于 date_key 的最近一天
+        cand = [d for d in back_dates if d < date_key]
+        if cand:
+            prev_date = cand[-1]
+            prev_recs, _pe = _seat_profile_records(ex_used, variety, prev_date.replace("-", ""))
+            for r in prev_recs:
+                if r.get("rank") in (999, 9999):
+                    continue
+                _rs = str(r.get("symbol") or "").strip().upper()
+                if main_sym and _rs != main_sym:
+                    continue
+                for key in ("long", "short"):
+                    nm = str(r.get(f"{key}_party_name") or "").strip()
+                    if not nm or nm.lower() == "nan":
+                        continue
+                    sign = 1.0 if key == "long" else -1.0
+                    prev_net[nm] = prev_net.get(nm, 0.0) + sign * _seat_num(r.get(f"{key}_open_interest"))
+    except Exception:
+        prev_date = ""
+        prev_net = {}
+
+    # 近 5 个交易日（含当日）的 net 序列（升序：最早→当日）。
+    # 某会员在某日未上榜（前 20 名之外）则该日留 None，前端只画真实上榜的点，
+    # 不再用最早值补齐——否则补齐出来的平直线会被误读成"真的有 5 天数据"。
+    net5: Dict[str, Dict[str, float]] = {}
+    # 当日净持仓变化（交易所公布的当日增减）：long_chg - short_chg，
+    # 与 net5 同日期对齐，供前端柱状图画「当日变化」而非持仓存量。
+    net5_chg: Dict[str, Dict[str, float]] = {}
+    d5_dates: List[str] = []
+    try:
+        d5_dates = _seat_dates_back(ex_used, variety, date_key, 5)
+        # 历史缓存不足 5 天：后台异步补拉最近缺失交易日，不阻塞本次响应，
+        # 下次查询即可拿到更完整的 net5（交易所接口可能有历史下限，失败静默）。
+        if len(d5_dates) < 5:
+            _seat_history_backfill_async(ex_used, variety, date_key)
+        for dd in d5_dates:
+            d_recs, _de = _seat_profile_records(ex_used, variety, dd.replace("-", ""))
+            acc: Dict[str, float] = {}
+            acc_chg: Dict[str, float] = {}
+            for r in d_recs:
+                if r.get("rank") in (999, 9999):
+                    continue
+                _rs = str(r.get("symbol") or "").strip().upper()
+                if main_sym and _rs != main_sym:
+                    continue
+                for key in ("long", "short"):
+                    nm = str(r.get(f"{key}_party_name") or "").strip()
+                    if not nm or nm.lower() == "nan":
+                        continue
+                    sign = 1.0 if key == "long" else -1.0
+                    acc[nm] = acc.get(nm, 0.0) + sign * _seat_num(r.get(f"{key}_open_interest"))
+                    acc_chg[nm] = acc_chg.get(nm, 0.0) + sign * _seat_num(r.get(f"{key}_open_interest_chg"))
+            for nm, v in acc.items():
+                net5.setdefault(nm, {})[dd] = round(v, 1)
+                net5_chg.setdefault(nm, {})[dd] = round(acc_chg.get(nm, 0.0), 1)
+    except Exception:
+        net5 = {}
+        net5_chg = {}
+        d5_dates = []
+
+    for m in members:
+        nm = m.get("member") or ""
+        m["net_chg"] = round(float(m.get("net") or 0.0) - float(prev_net.get(nm, 0.0)), 1)
+        # 按日期精确对齐：某会员某日未上榜（前 20 名之外）则该日留 None，
+        # 前端只画真实上榜的点；不再用最早值补齐（补齐会造出平直线，误以为真有 5 天数据）。
+        by_date = net5.get(nm) or {}
+        chg_by_date = net5_chg.get(nm) or {}
+        m["net5"] = [by_date.get(dd) for dd in d5_dates]
+        # 当日净持仓变化序列（多增减 - 空增减），与 net5 同日期对齐，供柱状图画"当日变化"
+        m["net5_chg"] = [chg_by_date.get(dd) for dd in d5_dates]
+        # 该会员在近 5 个交易日里真实上榜的天数（用于"4/5日"之类标注）
+        m["net5_days"] = sum(1 for dd in d5_dates if dd in by_date)
+
+    return {
+        "ok": True,
+        "symbol": str(symbol),
+        "resolved_symbol": f"{ex_used}.{main_sym.lower()}" if main_sym else str(symbol),
+        "exchange": ex_used,
+        "variety": variety,
+        "date": date_key,
+        "prev_date": prev_date,
+        "main_contract": main_sym,
+        "members": members,
+        "totals": {k: round(float(v), 1) for k, v in totals.items()},
+        "error": "",
+        "net5_dates": d5_dates,
+    }

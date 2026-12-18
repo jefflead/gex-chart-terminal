@@ -247,6 +247,22 @@
       .settings-actions label {
         min-height: 30px;
       }
+      .chart-style-switch {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .chart-style-switch button {
+        height: 30px;
+        padding: 0 8px;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+      .chart-style-switch button.is-active {
+        color: var(--fg-strong);
+        border-color: rgba(91, 140, 255, 0.62);
+        background: linear-gradient(180deg, rgba(91, 140, 255, 0.28), rgba(91, 140, 255, 0.10));
+      }
       .settings-hint {
         display: block;
         margin-top: 9px;
@@ -1008,7 +1024,7 @@
         height: 37px;
         flex: 0 0 37px;
         display: grid;
-        grid-template-columns: 1fr 1fr 1fr;
+        grid-template-columns: 1fr 1fr 1fr 1fr;
         border-bottom: 1px solid var(--border);
       }
       .sidebar-tab {
@@ -1427,7 +1443,7 @@
           border-left: 0;
           border-top: 1px solid var(--border);
         }
-        .sidebar-tabs { grid-template-columns: 1fr 1fr 1fr 34px; }
+        .sidebar-tabs { grid-template-columns: 1fr 1fr 1fr 1fr 34px; }
         .sidebar-tab-collapse { display: flex; }
         /* 移动端折叠：只保留「自选|主力池|▾」tab 栏一行，内容隐藏 */
         .workbench.sidebar-collapsed {
@@ -1767,7 +1783,7 @@ button.primary{
 .gex-metric-label{color:var(--muted);font-size:11px;letter-spacing:.2px;}
 .gex-metric-value{color:var(--fg-strong);font-family:var(--mono);font-size:11.5px;font-weight:600;letter-spacing:.2px;}
 
-/* --- 六维评分：头部做成分数徽章 */
+/* --- 三维评分：头部做成分数徽章 */
 .sixdim-report{border-top:1px solid var(--border);}
 .sixdim-head{margin:14px 0 10px;}
 .sixdim-title{color:var(--muted-2);font-size:9.5px;letter-spacing:1.4px;font-weight:700;}
@@ -2085,7 +2101,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 .gex-metric.put .gex-metric-value{color:#ff7b8b;}
 .gex-metric.flip .gex-metric-value{color:var(--gex);}
 
-/* --- 六维评分（侧栏 + 弹窗统一到同一色系） --- */
+/* --- 三维评分（侧栏 + 弹窗统一到同一色系） --- */
 .sixdim-report{border-top:1px solid var(--line);}
 .sixdim-title{color:var(--muted-2);font-size:10px;letter-spacing:1.2px;}
 .sixdim-total{
@@ -2168,7 +2184,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
   .tool-button.is-active::before{display:none;}
 }
 /* ==========================================================================
-   NEXUS v2.1 — 图内面板精修：GX 分析卡片 / 六维分析面板
+   NEXUS v2.1 — 图内面板精修：GX 分析卡片 / 三维分析面板
    ========================================================================== */
 
 /* --- GX 三线共振状态条：从"贴在图上的文字"改为结构化卡片 --- */
@@ -2276,7 +2292,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
   .regime-summary-strip{padding:2px 8px;font-size:11.5px;}
 }
 
-/* --- 六维分析：侧栏行与弹窗行统一为可读的"指标卡" --- */
+/* --- 三维分析：侧栏行与弹窗行统一为可读的"指标卡" --- */
 .sixdim-head{margin:14px 0 10px;}
 .sixdim-dims{gap:3px;margin:8px 0;}
 .sixdim-dim{padding:8px 8px;margin-bottom:0;border:1px solid transparent;border-radius:8px;}
@@ -2334,7 +2350,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
   *{transition-duration:.01ms !important;animation-duration:.01ms !important;}
 }
 
-/* 移动端：六维分析收敛为紧凑浮层，避免弹窗撑满整屏、内容密度仍按桌面规格 */
+/* 移动端：三维分析收敛为紧凑浮层，避免弹窗撑满整屏、内容密度仍按桌面规格 */
 @media (max-width:600px){
   .sixdim-modal-backdrop{background:rgba(3,6,11,.76);backdrop-filter:blur(4px);}
   .sixdim-modal{
@@ -2389,7 +2405,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
   #sidebarWatchlist .watchlist-head{grid-template-columns:minmax(0,1fr) 50px 40px 20px;column-gap:6px;}
 }
 
-/* 侧栏「精选」：今日精选行（合约 / 六维评分 / 支撑阻力结构方向），列宽与自选/主力池对齐 */
+/* 侧栏「精选」：今日精选行（合约 / 三维评分 / 支撑阻力结构方向），列宽与自选/主力池对齐 */
 #sidebarPicks .watchlist-head,
 .watchlist-row[data-mode="picks"]{grid-template-columns:minmax(0,1fr) 46px 34px;column-gap:6px;}
 .watchlist-row[data-mode="picks"]{display:grid;grid-template-columns:minmax(0,1fr) 46px 34px;align-items:center;column-gap:6px;}
@@ -2400,6 +2416,57 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 .watchlist-row[data-mode="picks"] .watchlist-dir.is-short{color:var(--negative);background:rgba(240,67,90,.14);}
 .watchlist-row[data-mode="picks"] .watchlist-score.is-bull{color:var(--positive);border-color:rgba(34,197,94,.34);background:rgba(34,197,94,.13);}
 .watchlist-row[data-mode="picks"] .watchlist-score.is-bear{color:var(--negative);border-color:rgba(240,67,90,.34);background:rgba(240,67,90,.13);}
+
+/* 侧栏「席位」：机构持仓分布（净多=蓝 / 净空=黄；近5日变化柱=绿增/红减，不画在 K 线上） */
+#sidebarSeat .seat-head{padding:8px 10px 6px;border-bottom:1px solid rgba(255,255,255,.05);flex:0 0 auto;}
+#sidebarSeat .seat-title-row{display:flex;align-items:center;gap:6px;}
+#sidebarSeat .seat-title{font-size:12px;font-weight:600;color:var(--fg-strong);letter-spacing:.2px;}
+#sidebarSeat .seat-date{margin-left:auto;font-size:10px;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}
+#sidebarSeat .seat-refresh{border:0;background:transparent;color:var(--muted);font-size:12px;line-height:1;padding:2px 3px;border-radius:4px;cursor:pointer;}
+#sidebarSeat .seat-refresh:hover{color:var(--fg-strong);background:rgba(255,255,255,.06);}
+#sidebarSeat .seat-sub{margin-top:2px;font-size:10px;color:var(--muted);}
+#sidebarSeat .seat-missing-tip{display:block;margin-top:6px;font-size:10.5px;line-height:1.5;color:var(--muted);opacity:.85;}
+#sidebarSeat .seat-sums{display:flex;gap:10px;margin-top:5px;font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;}
+#sidebarSeat .seat-sum.is-long{color:#5b8cff;}
+#sidebarSeat .seat-sum.is-short{color:#f0c24b;}
+#sidebarSeat .seat-legend{display:flex;gap:10px;margin-top:5px;font-size:10px;color:var(--muted);}
+#sidebarSeat .seat-leg{display:inline-flex;align-items:center;gap:4px;}
+#sidebarSeat .seat-leg::before{content:"";width:8px;height:4px;border-radius:1px;background:rgba(255,255,255,.16);}
+#sidebarSeat .seat-leg.is-long::before{background:#5b8cff;}
+#sidebarSeat .seat-leg.is-short::before{background:#f0c24b;}
+#sidebarSeat .seat-leg.is-cost::before{background:transparent;border-top:1px dashed var(--muted);height:0;border-radius:0;}
+#sidebarSeat .seat-leg.is-chg::before{background:rgba(255,255,255,.35);width:7px;height:7px;border-radius:50%;}
+#sidebarSeat .seat-leg.is-spark::before{background:linear-gradient(90deg,#26c281,#f0546a);width:14px;height:2px;border-radius:1px;}
+#sidebarSeat .seat-list{flex:1 1 auto;min-height:0;overflow-y:auto;padding:2px 0 8px;}
+#sidebarSeat .seat-row{padding:4px 10px 4px;}
+#sidebarSeat .seat-row:nth-child(odd){background:rgba(255,255,255,.018);}
+#sidebarSeat .seat-line1{display:flex;align-items:baseline;gap:6px;}
+#sidebarSeat .seat-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--fg);}
+#sidebarSeat .seat-net{flex:0 0 auto;font-size:10.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);}
+#sidebarSeat .seat-net.is-long{color:#5b8cff;}
+#sidebarSeat .seat-net.is-short{color:#f0c24b;}
+#sidebarSeat .seat-chg{flex:0 0 auto;width:50px;text-align:right;font-size:10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);white-space:nowrap;}
+#sidebarSeat .seat-chg.is-up{color:#26c281;}
+#sidebarSeat .seat-chg.is-down{color:#f0546a;}
+#sidebarSeat .seat-days{flex:0 0 auto;font-size:9px;color:var(--muted);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.72;white-space:nowrap;}
+#sidebarSeat .seat-sparkline{margin-top:3px;height:34px;position:relative;}
+#sidebarSeat .seat-spark-empty{display:block;font-size:9.5px;color:var(--muted);opacity:.62;line-height:34px;white-space:nowrap;}
+#sidebarSeat .seat-spark{display:block;width:100%;height:34px;border-radius:3px;background:rgba(255,255,255,.045);}
+#sidebarSeat .seat-spark .zero{fill:none;stroke:rgba(255,255,255,.14);stroke-width:1;stroke-dasharray:2 3;}
+#sidebarSeat .seat-spark .miss{stroke:rgba(255,255,255,.2);stroke-width:1.5;}
+#sidebarSeat .seat-spark path{fill:none;stroke-width:1.3;stroke-linejoin:round;stroke-linecap:round;}
+#sidebarSeat .seat-spark circle{fill:currentColor;stroke:none;}
+#sidebarSeat .seat-spark.is-long{color:#26c281;}
+#sidebarSeat .seat-spark.is-short{color:#f0546a;}
+#sidebarSeat .seat-spark.is-flat{color:var(--muted);}
+#sidebarSeat .seat-spark.is-long path{stroke:#26c281;}
+#sidebarSeat .seat-spark.is-short path{stroke:#f0546a;}
+#sidebarSeat .seat-spark.is-flat path{stroke:var(--muted);}
+#sidebarSeat .seat-bar{position:relative;margin-top:4px;height:6px;border-radius:3px;background:rgba(255,255,255,.045);overflow:hidden;}
+#sidebarSeat .seat-bar-zero{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.18);}
+#sidebarSeat .seat-bar-in{position:absolute;top:0;bottom:0;border-radius:2px;}
+#sidebarSeat .seat-bar-in.is-long{background:#5b8cff;opacity:.85;}
+#sidebarSeat .seat-bar-in.is-short{background:#f0c24b;opacity:.85;}
 
 /* 精选行的支撑阻力结构副行：结构确定性 + 关键位 + 共振状态 */
 .watchlist-row[data-mode="picks"] .picks-sub{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:0 0 4px 0;margin-top:-2px;color:var(--muted);font-size:9.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
@@ -2489,7 +2556,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
     color:var(--fg-strong,#f3f6fb);
   }
 
-  /* 工具胶囊：收藏 / 六维 / 设置，取消中间留白并连成一体 */
+  /* 工具胶囊：收藏 / 三维 / 设置，取消中间留白并连成一体 */
   .topbar-spacer{display:none;}
   #btnFavQuick,#btnSixDim,#btnMore{
     width:28px;height:30px;flex:0 0 28px;
@@ -2551,9 +2618,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             <option value="5m">5m</option>
             <option value="15m">15m</option>
             <option value="30m">30m</option>
-            <option value="1h" selected="">1h</option>
+            <option value="1h">1h</option>
             <option value="4h">4h</option>
-            <option value="1d">1d</option>
+            <option value="1d" selected="">1d</option>
           </select>
           <button id="btnSplitView" class="icon-button" type="button" title="切换双图布局" aria-label="切换双图布局"><i data-lucide="columns-2"></i></button>
           <button id="btnFavQuick" class="icon-button" type="button" title="收藏当前合约" aria-label="收藏当前合约"><i data-lucide="star"></i></button>
@@ -2563,7 +2630,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             <span class="live-label">实时</span>
           </button>
           <span class="topbar-spacer"></span>
-          <button id="btnSixDim" class="icon-button" type="button" title="六维分析" aria-label="打开六维分析" aria-expanded="false"><i data-lucide="radar"></i></button>
+          <button id="btnSixDim" class="icon-button" type="button" title="三维分析" aria-label="打开三维分析" aria-expanded="false"><i data-lucide="radar"></i></button>
           <button id="btnMore" class="icon-button" type="button" title="图层与设置" aria-label="打开图层与设置" aria-expanded="false"><i data-lucide="settings"></i></button>
         </div>
         <span id="hint" class="hint load-hint" aria-live="polite"></span>
@@ -2605,9 +2672,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
                   <option value="5m">5m</option>
                   <option value="15m">15m</option>
                   <option value="30m">30m</option>
-                  <option value="1h" selected="">1h</option>
+                  <option value="1h">1h</option>
                   <option value="4h">4h</option>
-                  <option value="1d">1d</option>
+                  <option value="1d" selected="">1d</option>
                 </select>
               </label>
               <label class="settings-field">
@@ -2626,6 +2693,14 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           <section class="settings-section" aria-labelledby="settingsViewTitle">
             <div id="settingsViewTitle" class="settings-section-title">视图与收藏</div>
             <div class="settings-grid">
+              <div class="settings-field settings-field-wide">
+                <span>主图样式</span>
+                <div class="chart-style-switch" id="chartStyleSwitch" role="group" aria-label="主图样式">
+                  <button type="button" data-chart-style="candlestick" class="is-active" aria-pressed="true" title="使用 K 线图">K 线</button>
+                  <button type="button" data-chart-style="area" aria-pressed="false" title="使用面积图">面积图</button>
+                </div>
+                <span class="hint settings-hint" style="margin-top:0">面积图按收盘价绘制；Delta K 线变色仅在 K 线样式下生效。</span>
+              </div>
               <label class="settings-field settings-field-wide">
                 <span>收藏合约</span>
                 <select id="favSel"><option value="">选择收藏</option><option value="SHFE.sp2611">SHFE.sp2611</option><option value="INE.sc2609">INE.sc2609</option><option value="DCE.jm2609">DCE.jm2609</option><option value="SHFE.fu2609">SHFE.fu2609</option><option value="CZCE.AP610">CZCE.AP610</option></select>
@@ -2678,9 +2753,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
                 </select>
               </label>
               <div class="order-flow-checks">
-                <label class="settings-checkbox"><input id="ofCandOn" type="checkbox" checked=""> Delta K 线</label>
-                <label class="settings-checkbox" title="已停用：DIVERGENCE / ABSORB 不再绘制延伸指示线"><input id="ofLineGlow" type="checkbox" checked="" disabled=""> 水平位辉光</label>
-                <label class="settings-checkbox"><input id="ofMarkOn" type="checkbox" checked=""> 事件标签</label>
+                <label class="settings-checkbox"><input id="ofCandOn" type="checkbox"> Delta K 线</label>
+                <label class="settings-checkbox" title="已停用：DIVERGENCE / ABSORB 不再绘制延伸指示线"><input id="ofLineGlow" type="checkbox" disabled=""> 水平位辉光</label>
+                <label class="settings-checkbox"><input id="ofMarkOn" type="checkbox"> 事件标签</label>
                 <label class="settings-checkbox"><input id="ofShowHud" type="checkbox"> Order Flow 仪表盘</label>
               </div>
             </div>
@@ -2708,6 +2783,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
                 <label class="settings-checkbox" title="作用于 2m/5m 及 15m 以上周期的主图，默认不展示"><input id="mainHighVwapToggle" type="checkbox"> 15m 及以上显示 VWAP 带（含 2m/5m）</label>
                 <label class="settings-checkbox" title="作用于 2m/5m 及 15m 以上周期的主图，默认不展示"><input id="mainHighEmaToggle" type="checkbox"> 15m 及以上显示 EMA 趋势线（含 2m/5m）</label>
                 <label class="settings-checkbox" title="在主图 K 线上叠加持仓分布的多头均价/空头均价曲线，15m 及以上周期生效，默认开启"><input id="mainHighPosAvgToggle" type="checkbox"> 主图显示持仓均价线（多头/空头均价，15m 及以上）</label>
+                <label class="settings-checkbox" title="价格越过当时的持仓分布带边缘达滚动分位时，标注回归压力/支撑。触发后再看 2 根 K 线持仓流量：实心+✓=持仓配合该方向，空心=未配合，浅色空心=确认中。统计上 ✓ 不代表更高命中率，仅为位置风险提示，非买卖信号"><input id="mainHighCostZToggle" type="checkbox"> 主图标注均价偏离 2σ 回归信号（位置提示，非买卖点）</label>
               </div>
             </div>
           </section>
@@ -2748,6 +2824,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       <div class="workbench">
         <aside class="left-rail" aria-label="图表工具">
           <button id="btnWorkbenchCrosshair" class="tool-button is-active" type="button" title="显示或隐藏十字光标" aria-label="显示或隐藏十字光标" aria-pressed="true"><i data-lucide="crosshair"></i></button>
+          <button id="btnWorkbenchIv" class="tool-button" type="button" title="显示或隐藏主图平值隐波（15m 及以上周期生效，默认关闭）" aria-label="显示或隐藏主图平值隐波" aria-pressed="false"><i data-lucide="activity"></i></button>
           <span class="rail-divider" aria-hidden="true"></span>
           <button id="btnWorkbenchZoomIn" class="tool-button" type="button" title="放大图表" aria-label="放大图表"><i data-lucide="zoom-in"></i></button>
           <button id="btnWorkbenchZoomOut" class="tool-button" type="button" title="缩小图表" aria-label="缩小图表"><i data-lucide="zoom-out"></i></button>
@@ -2780,9 +2857,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
               <select id="compareInterval" title="右图周期">
                 <option value="2m">2m</option>
                 <option value="5m">5m</option>
-                <option value="15m" selected="">15m</option>
+                <option value="15m">15m</option>
                 <option value="30m">30m</option>
-                <option value="1h">1h</option>
+                <option value="1h" selected="">1h</option>
                 <option value="1d">1d</option>
               </select>
             </div>
@@ -2808,19 +2885,23 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             <button class="sidebar-tab is-active" type="button" role="tab" aria-selected="true" data-sidebar-tab="watchlist">自选</button>
             <button class="sidebar-tab" type="button" role="tab" aria-selected="false" data-sidebar-tab="pool">主力池</button>
             <button class="sidebar-tab" type="button" role="tab" aria-selected="false" data-sidebar-tab="picks">精选</button>
+            <button class="sidebar-tab" type="button" role="tab" aria-selected="false" data-sidebar-tab="seat">席位</button>
             <button id="sidebarTabCollapse" class="sidebar-tab-collapse" type="button" title="收起侧栏" aria-label="收起侧栏" aria-expanded="true"><span aria-hidden="true">▾</span></button>
           </div>
           <div id="sidebarWatchlist" class="sidebar-pane is-active" role="tabpanel">
-            <div class="watchlist-head"><span>合约</span><span title="六维评分">评分</span><span title="平值隐波历史百分位（atmv_percentile，每日更新一次）">隐波</span></div>
+            <div class="watchlist-head"><span>合约</span><span title="三维评分">评分</span><span title="平值隐波历史百分位（atmv_percentile，每日更新一次）">隐波</span></div>
             <div id="workbenchWatchlist"></div>
           </div>
           <div id="sidebarPool" class="sidebar-pane" role="tabpanel">
-            <div class="watchlist-head"><span>合约</span><span title="六维评分">评分</span><span title="平值隐波历史百分位（atmv_percentile，每日更新一次）">隐波</span></div>
+            <div class="watchlist-head"><span>合约</span><span title="三维评分">评分</span><span title="平值隐波历史百分位（atmv_percentile，每日更新一次）">隐波</span></div>
             <div id="workbenchPool"></div>
           </div>
           <div id="sidebarPicks" class="sidebar-pane" role="tabpanel">
-            <div class="watchlist-head picks-head"><span>今日精选</span><span title="六维评分">评分</span><span title="方向">方向</span></div>
+            <div class="watchlist-head picks-head"><span>今日精选</span><span title="三维评分">评分</span><span title="方向">方向</span></div>
             <div id="workbenchPicks"></div>
+          </div>
+          <div id="sidebarSeat" class="sidebar-pane" role="tabpanel">
+            <div id="seatPaneRoot"></div>
           </div>
         </aside>
       </div>
@@ -2828,16 +2909,16 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       <div id="sixdimModalBackdrop" class="sixdim-modal-backdrop" aria-hidden="true"></div>
       <div id="sixdimModal" class="sixdim-modal" role="dialog" aria-modal="true" aria-labelledby="sixdimModalTitle" aria-hidden="true">
         <div class="sixdim-modal-hd">
-          <div id="sixdimModalTitle" class="sixdim-modal-title">六维分析</div>
-          <button id="btnSixDimClose" class="sixdim-modal-close" type="button" title="关闭" aria-label="关闭六维分析">&times;</button>
+          <div id="sixdimModalTitle" class="sixdim-modal-title">三维分析</div>
+          <button id="btnSixDimClose" class="sixdim-modal-close" type="button" title="关闭" aria-label="关闭三维分析">&times;</button>
         </div>
         <div class="sixdim-modal-body">
           <div class="sixdim-report" id="sixdimReportModal">
             <div class="sixdim-head">
-              <span class="sixdim-title">六维评分</span>
+              <span class="sixdim-title">三维评分</span>
               <span class="sixdim-head-right">
                 <span class="sixdim-total" id="sixdimTotalModal">--</span>
-                <button class="sixdim-refresh" id="sixdimRefreshBtnModal" type="button" title="手动刷新六维评分（重新联网检索研报并重算）" aria-label="刷新六维评分">
+                <button class="sixdim-refresh" id="sixdimRefreshBtnModal" type="button" title="手动刷新三维评分（重新联网检索研报并重算）" aria-label="刷新三维评分">
                   <span class="sixdim-refresh-icon" aria-hidden="true">↻</span>
                 </button>
               </span>
@@ -3020,11 +3101,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       // 图表叠加/刷新开关
       // ======================
       // 平值隐波叠加到主图（参考 purple line overlay）
-      const SHOW_IV_ON_PRICE_PANE = true;
+      // 默认关闭，由左侧工具栏的「隐波」按钮（btnWorkbenchIv）开关控制，状态持久化到 localStorage。
       // 仅 15m 及以上周期在主图显示平值隐波，15m 以下不显示
       const ATM_IV_MIN_INTERVAL_MINUTES = 15;
+      const mainIvOn = () => !!__workbenchIvOn;
       const shouldShowAtmIvOnPricePane = (interval) => {
-        if (!SHOW_IV_ON_PRICE_PANE) return false;
+        if (!mainIvOn()) return false;
         const itv = String(interval || "").trim().toLowerCase();
         const minutesByInterval = {
           "1m": 1, "2m": 2, "3m": 3, "5m": 5, "10m": 10, "15m": 15,
@@ -3081,8 +3163,45 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       // 小周期裸 ΔOI 噪音大，均价线须以 tick 四象限主导方向做降噪后才画（见 collectPerBar）。
       const isPosAvgInterval = (interval) => isIntradayInterval(interval) || orderFlowBarSeconds(interval) >= 900;
       const showPosAvgOnPricePane = (interval) => isPosAvgInterval(interval) && readMainOverlayToggle("posavg");
+      // 成本锚偏离信号（价格越过「当时的持仓分布带边缘」→ 反向靠近）：研究性叠加层，
+      // 依附于持仓均价线开关，主图与分屏右图各自独立计算，仅标注、不参与任何评分/买卖点判定。
+      // 口径（用户要求 2026-12-17）：极高/极低的位置必须处于「当时的持仓分布边缘」——
+      // 用截至该 K 线的滚动窗口 ΔOI 重建红蓝持仓分布（红柱=价涨 ΔOI=多头带，绿柱=价跌 ΔOI=空头带），
+      // 取显著持仓桶合并成带的上沿/下沿；价格越过上沿=极高、跌破下沿=极低，再叠加幅度分位过滤。
+      // 这样标注点必然落在持仓带之外，杜绝「价格还在分布内却标极端」。
+      const showCostZOnPricePane = (interval) => isPosAvgInterval(interval)
+        && readMainOverlayToggle("posavg") && readMainOverlayToggle("costz");
+      // 滚动窗口按周期自适应：统一「近期≈30天」口径，避免固定250根导致
+      // 15m 仅覆盖2.6天、1d 覆盖250天的语义不一致（调研見 tools/study_costz_params_by_interval.py）。
+      // 分位 q 对命中率影响很小，主要控制标注密度，故各周期统一 0.90。
+      const COST_Z_LOOKBACK_BY_INTERVAL = {
+        "5m": 6000, "15m": 2000, "30m": 1200, "1h": 600, "2h": 360, "4h": 180, "1d": 30, "1w": 30,
+      };
+      const costZLookbackFor = (interval) => COST_Z_LOOKBACK_BY_INTERVAL[interval] || 250;
+      const COST_DEV_Q = 0.90;       // 突破幅度的滚动分位阈值（90%）
+      const COST_Z_ATR_PERIOD = 14;  // ATR 周期，用于把价格偏离归一化为 ATR 倍数
+      const COST_BAND_BUCKETS = 48;  // 持仓带重建桶数（验证脚本 tools/study_costz_oi_band.py 同口径）
+      const COST_BAND_RATIO = 0.35;  // 显著桶阈值：gross >= 峰值×0.35，相邻合并成带
+      // 持仓变化二次确认窗口：触发后看 K 根四象限净流量。
+      // 方向经 tools/study_confirm_direction.py 验证后反转：极低需 bear>bull、极高需 bull>bear
+      // （原方向在 12 品种中 11 个命中率更差，1d 极低 -12pp p=0.002 显著有害）。
+      // 注意：反向规则只是回到「无确认」基准，没有真正增量预测力，✓ 不代表更高质量；
+      // 详见 tools/quality_of_confirmed_signals.py。K=2 为延迟最小口径。
+      const COST_CONFIRM_K = 2;
       let __syncMainActive = false;
       let pendingViewRange = null;
+      // 主图平值隐波叠加开关（默认关闭）：仅记录用户显式打开的偏好，缺省即关。
+      const WORKBENCH_IV_TOGGLE_KEY = "gex.workbench_iv_overlay.v1";
+      let __workbenchIvOn = (() => {
+        try { return localStorage.getItem(WORKBENCH_IV_TOGGLE_KEY) === "1"; } catch { return false; }
+      })();
+      // 主图默认样式：K 线 / 面积图。切换需要重建 series，偏好持久化到 localStorage。
+      const CHART_STYLE_STORAGE_KEY = "gex.chart_style.v1";
+      let __chartStyle = (() => {
+        try { return localStorage.getItem(CHART_STYLE_STORAGE_KEY) === "area" ? "area" : "candlestick"; }
+        catch { return "candlestick"; }
+      })();
+      const isAreaChart = () => __chartStyle === "area";
       // 15m 及以上周期的 VWAP/EMA 覆盖开关，默认关闭（不展示），可在设置面板中开启
       const MAIN_OVERLAY_TOGGLE_KEY = "gex.main_overlay_toggles.v1";
       const readMainOverlayToggle = (name) => {
@@ -3090,8 +3209,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           const saved = JSON.parse(localStorage.getItem(MAIN_OVERLAY_TOGGLE_KEY) || "null");
           if (saved && typeof saved === "object" && saved[name] !== undefined) return !!saved[name];
         } catch {}
-        // 持仓均价线默认开启（其余覆盖项默认关闭）
-        return name === "posavg";
+        // 持仓均价线、成本锚偏离回归信号默认开启（其余覆盖项默认关闭）
+        return name === "posavg" || name === "costz";
       };
       // High contrast is needed for trend overlays on the pure-black price pane.
       const EMA_TREND_LINE_ALPHA = 0.85;
@@ -3186,7 +3305,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let priceGexRefreshScheduled = false;
       let priceIvSkewSnapshot = null;
       let __atmMetrics = null; // 当前品种平值隐波指标（/api/atm_metrics）
-      // 各品种已拉到的平值隐波历史分位（切换过即留存），自选行优先用它，避免等六维评分才算出来
+      // 各品种已拉到的平值隐波历史分位（切换过即留存），自选行优先用它，避免等三维评分才算出来
       let __ivPctStore = {};
       let priceIvSkewError = "";
       let priceOrderBook = null; // {last_price,bid_price1,ask_price1,bid_volume1,ask_volume1}
@@ -3302,7 +3421,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let __mainHistoryRequestSeq = 0;
       let __compareHistoryRequestSeq = 0;
       let lastResolvedSymbol = "";
-      let lastInterval = "1h";
+      let lastInterval = "1d";
+      let lastRawInterval = "1d";   // 界面原始周期（可能为 1d-seat）：1d-seat 时左侧分布走机构持仓
       let lastTick = 0;
       let lastVolumeMultiple = 0;
       let lastRequestedSymbol = "";
@@ -3325,7 +3445,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let __watchHits = {};
       let __mainPool = [];
       let __mainPoolTimer = 0;
-      // 每日精选：跟随六维自动评分顺带生成，前端只读缓存渲染
+      // 每日精选：跟随三维自动评分顺带生成，前端只读缓存渲染
       let __picks = [];
       let __picksUpdatedAt = "";
       let __picksTimer = 0;
@@ -3348,6 +3468,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let __lastCompletedKey = "";    // 最近一次真正加载完成的 品种|周期（晚到的排队请求与之一致则丢弃）
       let __pendingResetMainView = false;
       let __pendingResetCompareView = false;
+      let __pendingKeyHint = "";      // 排队请求时的周期（含 1d-seat），用于判断排队请求是否已被后来的切换覆盖
       let __resetMainViewOnNextLoad = false;
       let __resetCompareViewOnNextLoad = false;
       let __symbolInputDirty = false;
@@ -3428,6 +3549,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       });
       const __posTickStore = __posTickBuckets();        // 主图：成交量口径
       const __posTickStoreOpen = __posTickBuckets();    // 右图增量：ΔOI 开仓口径
+      // 1d-seat 机构持仓分布：按会员的持仓（来自 /api/seat_profile）
+      let __seatProfileStore = { key: "", at: 0, data: null, inFlight: false, error: "", date: "" };
       let __compareSubchartLowLatencyTimer = 0;
       let __compareSubchartFollowupTimers = [];
       let __compareSubchartNewBarTimer = 0;
@@ -3457,7 +3580,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let compareSeatNetMode = false;
       let compareLastResolvedSymbol = "";
       let compareLastRequestedSymbol = "";
-      let compareLastInterval = "15m";
+      let compareLastInterval = "1h";
       let compareLastTick = 0;
       let __compareBarByTime = new Map();
       let __compareCvdByTime = new Map();
@@ -3491,6 +3614,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const MAIN_POOL_STORAGE_KEY = "gex.main_pool.v2";
       const SECONDARY_PREWARM_STORAGE_KEY = "gex.prewarm_secondary_main.v1";
       const ORDER_FLOW_STORAGE_KEY = "gex.order_flow.v1";
+      const ORDER_FLOW_DEFAULTS_OFF_MIGRATION_KEY = "gex.order_flow.defaults_off_v1";
       const VWAP_STDEV_STORAGE_KEY = "gex.vwap_stdev.v1";
       const RECENT_INTERVALS_STORAGE_KEY = "gex.recent_intervals.v1";
       const RECENT_INTERVALS_MAX = 3;
@@ -3909,6 +4033,22 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const loadOrderFlowSettings = () => {
         let saved = null;
         try { saved = JSON.parse(localStorage.getItem(ORDER_FLOW_STORAGE_KEY) || "null"); } catch {}
+        let migrated = false;
+        try { migrated = localStorage.getItem(ORDER_FLOW_DEFAULTS_OFF_MIGRATION_KEY) === "1"; } catch {}
+        if (!migrated) {
+          // 一次性迁移：旧版本把这四项默认开启并写入了 localStorage，这里统一改为默认关闭。
+          if (saved && typeof saved === "object") {
+            saved = {
+              ...saved,
+              candOn: false,
+              lineGlow: false,
+              markOn: false,
+              showHUD: false,
+            };
+            try { localStorage.setItem(ORDER_FLOW_STORAGE_KEY, JSON.stringify(saved)); } catch {}
+          }
+          try { localStorage.setItem(ORDER_FLOW_DEFAULTS_OFF_MIGRATION_KEY, "1"); } catch {}
+        }
         const value = window.OrderFlowIndicator
           ? window.OrderFlowIndicator.normalizeSettings(saved || {})
           : (saved || {});
@@ -3975,6 +4115,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         vwap: !!document.getElementById("mainHighVwapToggle")?.checked,
         ema: !!document.getElementById("mainHighEmaToggle")?.checked,
         posavg: !!document.getElementById("mainHighPosAvgToggle")?.checked,
+        costz: !!document.getElementById("mainHighCostZToggle")?.checked,
       });
 
       const syncMainOverlayToggleControls = (raw) => {
@@ -3983,6 +4124,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         setChecked("mainHighVwapToggle", value.vwap);
         setChecked("mainHighEmaToggle", value.ema);
         setChecked("mainHighPosAvgToggle", value.posavg);
+        setChecked("mainHighCostZToggle", value.costz);
       };
 
       const persistMainOverlayToggles = () => {
@@ -3991,9 +4133,17 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         return value;
       };
 
+      // 1d-seat 是 1d 的「席位模式」：K 线/图表周期仍是 1d，只是左侧分布换成机构持仓分布
+      const normalizeInterval = (interval) => {
+        const v = String(interval || "").trim().toLowerCase();
+        return v === "1d-seat" ? "1d" : v;
+      };
+      const isSeatInterval = (interval) => String(interval || "").trim().toLowerCase() === "1d-seat";
+      // 读取周期选择值并归一（1d-seat -> 1d）；需要区分「席位模式」时用 lastRawInterval / isSeatInterval
+      const getSelectedInterval = () => normalizeInterval(document.getElementById("interval")?.value || "1d") || "1d";
       const orderFlowBarSeconds = (interval) => ({
         "1m": 60, "2m": 120, "5m": 300, "15m": 900,
-        "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400,
+        "30m": 1800, "1h": 3600, "4h": 14400, "1d": 86400, "1d-seat": 86400,
       })[String(interval || "").toLowerCase()] || 3600;
 
       const orderFlowConfirmedCount = (bars, interval) => {
@@ -4088,6 +4238,39 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const xs = Array.isArray(bars) ? bars : [];
         if (state && state.settings && state.settings.candOn) return state.candleStyles;
         return xs.map(defaultFlowCandle);
+      };
+
+      // 面积图沿用同一份 OHLC 数据，但只取收盘价作为面积线的值。
+      const toAreaSeriesData = (bars) => (Array.isArray(bars) ? bars : [])
+        .map((b) => ({ time: b && b.time, value: Number(b && b.close) }))
+        .filter((p) => Number.isFinite(Number(p.time)) && Number.isFinite(p.value));
+
+      const setPriceSeriesData = (series, bars) => {
+        if (!series) return;
+        try { series.setData(isAreaChart() ? toAreaSeriesData(bars) : bars); } catch {}
+      };
+
+      const updatePriceSeries = (series, bar) => {
+        if (!series || !bar) return;
+        try {
+          if (isAreaChart()) {
+            const value = Number(bar.close);
+            if (Number.isFinite(value)) series.update({ time: bar.time, value });
+          } else {
+            series.update(bar);
+          }
+        } catch {}
+      };
+
+      const addPriceSeries = (chart, candleOptions) => {
+        if (!isAreaChart()) return chart.addCandlestickSeries(candleOptions);
+        return chart.addAreaSeries({
+          lineColor: "#9aa6b6",
+          topColor: "rgba(154, 166, 182, 0.32)",
+          bottomColor: "rgba(154, 166, 182, 0.02)",
+          lineWidth: 2,
+          priceFormat: candleOptions && candleOptions.priceFormat,
+        });
       };
 
       const orderFlowHudClass = (position) => ({
@@ -4256,7 +4439,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         orderFlowMainState = computeOrderFlowState(priceBars, lastResolvedSymbol || lastRequestedSymbol, lastInterval, lastTick);
         mainSignalMarkers = orderFlowMainState ? orderFlowMainState.markers : [];
         if (candleSeries) {
-          if (options.redrawCandles) candleSeries.setData(orderFlowCandleData(priceBars, orderFlowMainState));
+          if (options.redrawCandles) setPriceSeriesData(candleSeries, orderFlowCandleData(priceBars, orderFlowMainState));
           setSeriesMarkersSafe(candleSeries, mainSignalMarkers);
         }
         if (options.emitAlerts) emitOrderFlowAlerts(orderFlowMainState, lastResolvedSymbol || lastRequestedSymbol, priceBars);
@@ -4268,7 +4451,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         orderFlowCompareState = computeOrderFlowState(comparePriceBars, compareLastResolvedSymbol || compareLastRequestedSymbol, compareLastInterval, compareLastTick);
         compareMainSignalMarkers = orderFlowCompareState ? orderFlowCompareState.markers : [];
         if (compareSeries) {
-          if (options.redrawCandles) compareSeries.setData(orderFlowCandleData(comparePriceBars, orderFlowCompareState));
+          if (options.redrawCandles) setPriceSeriesData(compareSeries, orderFlowCandleData(comparePriceBars, orderFlowCompareState));
           setSeriesMarkersSafe(compareSeries, compareMainSignalMarkers);
         }
         scheduleOrderFlowDraw("compare");
@@ -5368,7 +5551,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         el.addEventListener("dblclick", () => onUserScale(), { passive: true });
       };
       const isSplitViewAllowed = () => !isPortraitCompact();
-      const getCompareInterval = () => String(document.getElementById("compareInterval")?.value || compareLastInterval || "15m").trim().toLowerCase() || "15m";
+      const getCompareInterval = () => String(document.getElementById("compareInterval")?.value || compareLastInterval || "1h").trim().toLowerCase() || "1h";
       const syncMainIntervalControls = (value) => {
         const v = String(value || "").trim().toLowerCase();
         if (!v) return;
@@ -5396,10 +5579,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const grid = document.querySelector(".grid");
         try { if (grid) grid.classList.toggle("split-mode", __splitViewOn); } catch {}
         if (__splitViewOn && resetIntervals) {
-          // 双屏默认周期：左图（主图）1h，右图（对比图）15m
-          syncMainIntervalControls("1h");
+          // 双屏默认周期：左图（主图）1d，右图（对比图）1h
+          syncMainIntervalControls("1d");
           const compareIntervalEl = document.getElementById("compareInterval");
-          try { if (compareIntervalEl) compareIntervalEl.value = "15m"; } catch {}
+          try { if (compareIntervalEl) compareIntervalEl.value = "1h"; } catch {}
         }
         if (!__splitViewOn) {
           closeCompareView();
@@ -5627,7 +5810,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 
       const prewarmSymbol = (symbol, interval, exchange = "AUTO", contractMode = "main", includeGex = true) => {
         const v = String(symbol || "").trim();
-        const itv = String(interval || "1h").trim().toLowerCase() || "1h";
+        const itv = String(interval || "1d").trim().toLowerCase() || "1d";
         const mode = String(contractMode || "main").trim().toLowerCase() || "main";
         if (!v) return;
         const qs = new URLSearchParams({
@@ -5637,6 +5820,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           contract_mode: mode,
           include_gex: includeGex ? "1" : "0",
         });
+        // 只有显式「主力」连续模式才需要顺带预热次主力；精确模式只关心解析出的具体合约。
         if (__prewarmSecondaryMain && mode === "main") qs.set("warm_secondary", "1");
         jget(`/api/prewarm?${qs.toString()}`, 4000).catch(() => {});
       };
@@ -5675,7 +5859,6 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const btn = document.getElementById("btnContractToggle");
         if (!btn) return;
         const mode = getSelectedContractMode();
-        // 精准合约下也允许切走：点一次先到次主力，再点回主力，之后在主力/次主力间循环。
         const toSecondary = mode !== "secondary";
         const label = toSecondary ? "切次主" : "切主力";
         const shortLabel = toSecondary ? "次" : "主";
@@ -5837,7 +6020,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         ).toUpperCase();
         const idx = cur ? xs.findIndex((x) => normalizeMainPoolSymbol(x).toUpperCase() === cur) : -1;
         if (idx < 0) return;
-        const interval = String(document.getElementById("interval")?.value || lastInterval || "1h").trim().toLowerCase() || "1h";
+        const interval = normalizeInterval(document.getElementById("interval")?.value || lastInterval || "1d") || "1d";
         const browseMode = getPoolBrowseContractMode();
         const targets = [];
         for (const delta of [1, -1]) {
@@ -5865,7 +6048,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
         if (!merged.length) return;
         __mainPoolBootPrewarmDone = true;
-        const interval = String(document.getElementById("interval")?.value || lastInterval || "1h").trim().toLowerCase() || "1h";
+        const interval = normalizeInterval(document.getElementById("interval")?.value || lastInterval || "1d") || "1d";
         const browseMode = getPoolBrowseContractMode();
         const targets = merged.slice(0, Math.max(1, Number(count) || MAIN_POOL_BOOT_PREWARM_COUNT));
         for (const sym of targets) {
@@ -6154,6 +6337,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           __pendingResetMainView = false;
           __pendingResetCompareView = false;
           __autoTimer = 0;
+          // 周期/模式（含 1d-seat）是用户显式动作：即使品种没变也必须真正重跑一次，
+          // 不能被 runSafe 里「排队请求与已完成 key 一致就丢弃」的优化吞掉。
+          try { __lastCompletedKey = ""; } catch {}
           runSafe(pendingRequested, { resetMainView: pendingResetMainView, resetCompareView: pendingResetCompareView }).catch((e) => showErr(String(e && e.message ? e.message : e)));
         }, Math.max(0, Number(ms) || 0));
         try {
@@ -6173,11 +6359,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 
       const inferContractModeFromInput = (raw) => {
         const s = String(raw || "").trim();
+        // 输入具体合约（如 jm2705 / SHFE.au2608）时自动切到「精确」只订阅该合约；
+        // 输入纯品种代码时按当前选择的模式（默认主力连续）。用户在设置里选的模式保留。
         const currentMode = getSelectedContractMode();
-        if (!s) return (currentMode === "secondary" ? "secondary" : "main");
-        if (s.includes(".")) return "exact";
-        if (/\d/.test(s)) return "exact";
-        return currentMode === "secondary" ? "secondary" : "main";
+        if (currentMode === "secondary") return "secondary";
+        if (/\./.test(s) || /^[A-Za-z]{1,4}\d{2,4}$/.test(s)) return "exact";
+        if (currentMode === "exact") return "exact";
+        return currentMode || "main";
       };
 
       const syncContractModeByInput = (raw) => {
@@ -6198,7 +6386,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           showErr("无法识别当前品种，请先输入品种代码，例如 au");
           return;
         }
-        // 精准合约下也允许切走：首次点「切次主」→ 次主力，再点 → 主力，之后在主力/次主力间循环。
+        // 主力 ↔ 次主力 循环切换；若当前是精确模式，点一次回到主力。
         const nextMode = currentMode === "secondary" ? "main" : "secondary";
         const sym = document.getElementById("sym");
         const modeEl = document.getElementById("contractMode");
@@ -6228,7 +6416,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       };
 
       const loadGexSnapshot = (requested, exchange, contractMode, gexSeq, pollRemaining = GEX_POLL_MAX_ATTEMPTS) => {
-        const gexInterval = String(document.getElementById("interval")?.value || "1h").trim().toLowerCase();
+        const gexInterval = normalizeInterval(document.getElementById("interval")?.value || "1d") || "1d";
         const gexQs = new URLSearchParams({
           symbol: requested,
           exchange,
@@ -6651,6 +6839,32 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
       };
 
+      // 同步右图隐波叠加层（与左侧开关联动；series 常驻，按开关决定填充或清空）
+      const syncCompareIvSeriesData = (bars = comparePriceBars) => {
+        if (!comparePriceIvSeries) return;
+        const on = shouldShowAtmIvOnPricePane(compareLastInterval);
+        const pts = on
+          ? (isAtmIvExpired(compareLastAtmIvFlow, bars, compareLastInterval) ? [] : compareLastAtmIvFlow)
+          : [];
+        try { if (comparePriceIvRawSeries) comparePriceIvRawSeries.setData(buildIvLineData(pts)); } catch {}
+        try { comparePriceIvSeries.setData(buildSmoothedIvLineData(pts)); } catch {}
+        decorateSkewIvComboTitle(document.getElementById("compareSkewChartTitle"), compareLastSkewFlow, pts);
+      };
+      // 主图平值隐波叠加层：按当前开关状态填充/清空（series 常驻，开关切换无需重建图表）
+      const syncMainIvOverlay = () => {
+        const bars = Array.isArray(priceBars) ? priceBars : [];
+        const on = shouldShowAtmIvOnPricePane(lastInterval);
+        const pts = on
+          ? (isAtmIvExpired(lastAtmIvFlow, bars, lastInterval) ? [] : lastAtmIvFlow)
+          : [];
+        try { if (priceIvRawSeries) priceIvRawSeries.setData(buildIvLineData(pts)); } catch {}
+        try { if (priceIvSeries) priceIvSeries.setData(buildSmoothedIvLineData(pts)); } catch {}
+        decorateSkewIvComboTitle(document.getElementById("skewChartTitle"), lastSkewFlow, pts);
+        if (__splitViewOn) {
+          try { syncCompareIvSeriesData(); } catch {}
+        }
+      };
+
       // ======================
       // 分钟周期边界刷新（偏度/IV）
       // ======================
@@ -6693,6 +6907,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
         return out;
       };
+      // 注意：平值隐波历史数据照常请求（/api/atmvol_history 同时带回隐波分位，
+      // 自选列表「隐波」列与右上角「隐波分位」chip 依赖它），与主图是否叠加隐波无关。
       const applyMainSkewIvHistory = (bars, skewPts, ivPts, ivLoaded = false) => {
         const barList = Array.isArray(bars) && bars.length ? bars : (Array.isArray(priceBars) ? priceBars : []);
         // A transient/failed history request returns an empty array. Keep the
@@ -6767,11 +6983,11 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       };
       const shouldRunMainSubchartLowLatency = () => {
         const liveOn = !!document.getElementById("live")?.checked;
-        return liveOn && !document.hidden && isLowLatencySubchartInterval(lastInterval) && !!String(lastResolvedSymbol || "").trim() && Array.isArray(priceBars) && priceBars.length >= 2;
+        return liveOn && !document.hidden && isLowLatencySubchartInterval(lastInterval) && shouldShowAtmIvOnPricePane(lastInterval) && !!String(lastResolvedSymbol || "").trim() && Array.isArray(priceBars) && priceBars.length >= 2;
       };
       const shouldRunCompareSubchartLowLatency = () => {
         const liveOn = !!document.getElementById("live")?.checked;
-        return liveOn && !document.hidden && __splitViewOn && isLowLatencySubchartInterval(compareLastInterval) && !!String(compareLastResolvedSymbol || "").trim() && Array.isArray(comparePriceBars) && comparePriceBars.length >= 2;
+        return liveOn && !document.hidden && __splitViewOn && isLowLatencySubchartInterval(compareLastInterval) && shouldShowAtmIvOnPricePane(compareLastInterval) && !!String(compareLastResolvedSymbol || "").trim() && Array.isArray(comparePriceBars) && comparePriceBars.length >= 2;
       };
       const refreshMainSubchartLowLatency = async ({ followup = false } = {}) => {
         if (__subchartLowLatencyInFlight || !shouldRunMainSubchartLowLatency()) return;
@@ -6941,9 +7157,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           const sixDimCls = sixDimScore > 0 ? "metric-green" : (sixDimScore < 0 ? "metric-red" : "");
           const sixDimText = `${sixDimScore > 0 ? "+" : ""}${sixDimScore}`;
           const biasText = sixDimHit.bias ? `（${escapeHtml(sixDimHit.bias)}）` : "";
-          out.push(`<span class="metric-chip ${sixDimCls}" title="六维评分">六维 ${escapeHtml(sixDimText)}${biasText}</span>`);
+          out.push(`<span class="metric-chip ${sixDimCls}" title="三维评分">三维 ${escapeHtml(sixDimText)}${biasText}</span>`);
         } else {
-          out.push(`<span class="metric-chip" title="六维评分计算中">六维 --</span>`);
+          out.push(`<span class="metric-chip" title="三维评分计算中">三维 --</span>`);
         }
         return out;
       };
@@ -6956,7 +7172,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         return hit && hit.ok && Number.isFinite(Number(hit.score)) ? Number(hit.score) : null;
       };
       // 隐波百分位取值：列表排序与行渲染共用同一套优先级，避免排序依据与显示值不一致。
-      // 顺序：六维摘要连带返回 → __ivPctStore 快照 → 当前品种的 __atmMetrics。
+      // 顺序：三维摘要连带返回 → __ivPctStore 快照 → 当前品种的 __atmMetrics。
       const ivPercentValue = (symbol) => {
         const hit = __sixDimScores[sixDimScoreKey(symbol)];
         let pct = NaN;
@@ -6977,9 +7193,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         return Number.isFinite(pct) ? pct : null;
       };
       // 自选列表排序：隐波百分位从大到小，取不到隐波排最后，
-      // 隐波相同退回六维评分绝对值从大到小。主力池改用 sortMainPoolItems（按六维评分降序）。
-      // 查看次数优先：自选/主力池都先按「访问次数」从高到低分组，次数相同才走各自原有排序
-      // （所以点得越频繁、看得越多的品种越靠前；排查/新加但没点过的品种仍按隐波/评分排）。
+      // 隐波相同退回三维评分绝对值从大到小。主力池改用 sortMainPoolItems（按三维评分降序）。
+      // 查看次数优先：仅自选栏先按「访问次数」从高到低分组，次数相同才走隐波排序；
+      // 主力池严格按三维评分排序，不受查看次数影响。
       const watchHitCount = (symbol) => {
         const key = String(symbol || "").trim().toUpperCase();
         const n = Number((__watchHits && __watchHits[key]) || 0);
@@ -7017,17 +7233,14 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           return 0;
         });
       };
-      // 主力池排序：按六维评分从高到低（数值降序）。未算出评分的排最后，
+      // 主力池排序：按三维评分从高到低（数值降序）。未算出评分的排最后，
       // 评分相同则维持原有序（稳定排序）。自选仍用 sortWatchlistItems（隐波优先）。
       // 侧栏渲染与「下一个」按钮共用本函数，保证按钮切换顺序与用户看到的顺序完全一致。
       const sortMainPoolItems = (items) => {
         const xs = Array.isArray(items) ? items.filter(Boolean) : [];
         if (!xs.length) return [];
         return xs.slice().sort((a, b) => {
-          // 访问次数优先：点得越频繁、看得越多的品种自动排前面
-          const ha = watchHitCount(a);
-          const hb = watchHitCount(b);
-          if (hb !== ha) return hb - ha;
+          // 严格按三维评分降序，不受访问次数影响（评分相同维持原有序，稳定排序）
           const sa = sixDimSortValue(a);
           const sb = sixDimSortValue(b);
           if (sa == null && sb == null) return 0;
@@ -7061,7 +7274,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           __picks = items;
           __picksUpdatedAt = String((r && r.updated_at) || "");
           renderPicksPane();
-          // 缓存还没被六维轮次填满：错开几秒自动再取一次
+          // 缓存还没被三维轮次填满：错开几秒自动再取一次
           if (r && r.rows_ready === false) {
             __picksTimer = setTimeout(() => { __picksTimer = 0; loadPicksSidebar(false); }, 8000);
           }
@@ -7078,13 +7291,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         root.innerHTML = "";
         const items = Array.isArray(__picks) ? __picks : [];
         if (!items.length) {
-          root.innerHTML = `<div class="empty-state">${escapeHtml(emptyText || "今日精选尚未生成：六维自动评分算完后会自动出现在这里（用六维拉到的日线做自动支撑阻力分析，不额外拉行情）")}</div>`;
+          root.innerHTML = `<div class="empty-state">${escapeHtml(emptyText || "今日精选尚未生成：三维自动评分算完后会自动出现在这里（用三维拉到的日线做自动支撑阻力分析，不额外拉行情）")}</div>`;
           return;
         }
         const meta = document.createElement("div");
         meta.className = "watchlist-picks-meta";
         const span = document.createElement("span");
-        span.textContent = `今日精选${__picksUpdatedAt ? ` · ${__picksUpdatedAt}` : ""} · 六维 × 日线支撑阻力`;
+        span.textContent = `今日精选${__picksUpdatedAt ? ` · ${__picksUpdatedAt}` : ""} · 三维 × 日线支撑阻力`;
         meta.appendChild(span);
         const refresh = document.createElement("button");
         refresh.type = "button";
@@ -7114,13 +7327,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           const resistances = Array.isArray(st.resistances) ? st.resistances : [];
           const fmtLvl = (v) => Number.isFinite(Number(v)) ? Number(v).toFixed(v >= 1000 ? 0 : (v >= 100 ? 1 : (v >= 10 ? 2 : 3))) : "--";
           row.title = [
-            `${symbol}${it && it.bias ? ` · 六维${it.bias}` : ""}`,
+            `${symbol}${it && it.bias ? ` · 三维${it.bias}` : ""}`,
             it && it.spot != null ? `现价 ${it.spot}` : "",
             it && it.atmv_percentile != null ? `隐波分位 ${Number(it.atmv_percentile).toFixed(0)}%` : "",
-            st.available ? `日线自动支撑阻力：${st.positionLabel || ""}·${st.actionLabel || ""}（确定性 ${certTxt}${grade ? " " + grade : ""}）` : "日线结构：暂无（退回六维方向）",
+            st.available ? `日线自动支撑阻力：${st.positionLabel || ""}·${st.actionLabel || ""}（确定性 ${certTxt}${grade ? " " + grade : ""}）` : "日线结构：暂无（退回三维方向）",
             supports.length ? `支撑 ${supports.map(fmtLvl).join(" / ")}` : "",
             resistances.length ? `阻力 ${resistances.map(fmtLvl).join(" / ")}` : "",
-            reso === "conflict" ? "与六维方向冲突（已降权）" : (reso === "aligned" ? "与六维方向共振" : ""),
+            reso === "conflict" ? "与三维方向冲突（已降权）" : (reso === "aligned" ? "与三维方向共振" : ""),
           ].filter(Boolean).join(" · ");
           row.innerHTML = '<span class="watchlist-symbol"></span><span class="watchlist-score"></span><span class="watchlist-dir"></span><span class="picks-sub"></span>';
           row.querySelector(".watchlist-symbol").textContent = symbol;
@@ -7145,7 +7358,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             spec.className = "picks-cert" + (grade === "A" ? " is-A" : "");
             spec.textContent = st.available
               ? `结构 ${certTxt}${grade ? " " + grade : ""}${posLabel ? " · " + posLabel : ""}${actionLabel ? " " + actionLabel : ""}`
-              : "结构 --（仅六维）";
+              : "结构 --（仅三维）";
             sub.appendChild(spec);
             if (supports.length) {
               const s = document.createElement("span");
@@ -7162,7 +7375,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             if (reso === "aligned" || reso === "conflict") {
               const rs = document.createElement("span");
               rs.className = "picks-reso " + (reso === "aligned" ? "is-aligned" : "is-conflict");
-              rs.textContent = reso === "aligned" ? "六维共振" : "六维冲突";
+              rs.textContent = reso === "aligned" ? "三维共振" : "三维冲突";
               sub.appendChild(rs);
             }
           }
@@ -7200,15 +7413,15 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             if (hit && hit.ok && Number.isFinite(Number(hit.score))) {
               const score = Number(hit.score);
               scoreEl.textContent = `${score > 0 ? "+" : ""}${score}`;
-              scoreEl.title = `六维评分 ${score}（${hit.bias || "--"}）`;
+              scoreEl.title = `三维评分 ${score}（${hit.bias || "--"}）`;
               if (score > 0) scoreEl.classList.add("is-bull");
               else if (score < 0) scoreEl.classList.add("is-bear");
             } else {
               scoreEl.textContent = "计算中";
               scoreEl.classList.add("is-pending");
-              scoreEl.title = "六维评分计算中，稍后自动刷新";
+              scoreEl.title = "三维评分计算中，稍后自动刷新";
             }
-            // 隐波百分位：与列表排序共用 ivPercentValue（六维摘要 → __ivPctStore → __atmMetrics），
+            // 隐波百分位：与列表排序共用 ivPercentValue（三维摘要 → __ivPctStore → __atmMetrics），
             // 保证「按隐波排序」的依据和这一列显示的数字完全一致。
             const ivEl = row.querySelector(".watchlist-iv");
             const ivPct = ivPercentValue(symbol);
@@ -7255,14 +7468,11 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
       };
       const SIXDIM_DIM_LABELS = {
-        trend: "趋势",
-        term_structure: "期限结构",
-        position: "持仓",
-        inventory: "库存仓单",
-        options: "期权情绪",
         fundamental: "基本面",
+        inventory: "库存仓单",
+        term_structure: "期限结构",
       };
-      const SIXDIM_DIM_ORDER = ["trend", "term_structure", "position", "inventory", "options", "fundamental"];
+      const SIXDIM_DIM_ORDER = ["fundamental", "inventory", "term_structure"];
       const SIXDIM_SIGNAL_TEXT = { "-1": "看空", "0": "中性", "1": "看多" };
       const renderSixDimReport = () => {
         renderSixDimReportInto("sixdimTotal", "sixdimSub", "sixdimDims");
@@ -7298,7 +7508,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         if (!data) {
           totalEl.textContent = "--";
           totalEl.className = "sixdim-total";
-          subEl.textContent = key ? "六维评分加载中…" : "等待评分数据";
+          subEl.textContent = key ? "三维评分加载中…" : "等待评分数据";
           dimsEl.innerHTML = "";
           return;
         }
@@ -7330,9 +7540,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         subEl.textContent = staleNote || `${symbolText} · ${engineText} · 有效权重 ${avail}${missing ? ` · 缺失 ${missing} 维` : ""}${updatedAt ? ` · 更新 ${updatedAt}` : ""}`;
         const dims = data.dims && typeof data.dims === "object" ? data.dims : {};
         if (!Object.keys(dims).length) {
-          // 只有摘要（来自列表缓存）时先给出总分，六维明细等后台算完再替换
+          // 只有摘要（来自列表缓存）时先给出总分，三维明细等后台算完再替换
           const summaryOnly = data.llm && data.llm.summary ? String(data.llm.summary) : "";
-          dimsEl.innerHTML = `${summaryOnly ? `<div class="sixdim-dim-desc" style="padding:4px 0 6px">${escapeHtml(summaryOnly)}</div>` : ""}<div class="sixdim-dim-desc" style="padding:4px 0 6px">六维明细计算中，完成后自动替换…</div>`;
+          dimsEl.innerHTML = `${summaryOnly ? `<div class="sixdim-dim-desc" style="padding:4px 0 6px">${escapeHtml(summaryOnly)}</div>` : ""}<div class="sixdim-dim-desc" style="padding:4px 0 6px">三维明细计算中，完成后自动替换…</div>`;
           return;
         }
         const order = SIXDIM_DIM_ORDER;
@@ -7362,8 +7572,15 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
                 const title = String(s && s.title || "").trim();
                 const date = String(s && s.date || "").trim();
                 const label = [firm, title].filter(Boolean).join(" · ");
-                return escapeHtml(label + (date ? `（${date}）` : ""));
+                const range = Array.isArray(s && s.range) && s.range.length === 2
+                  ? `｜区间 ${Number(s.range[0]).toFixed(0)}-${Number(s.range[1]).toFixed(0)}`
+                  : "";
+                return escapeHtml(label + (date ? `（${date}）` : "") + range);
               }).join("；")}</div>`
+            : "";
+          const fc = name === "fundamental" && d.price_forecast ? d.price_forecast : null;
+          const fcHtml = fc && Number.isFinite(Number(fc.low)) && Number.isFinite(Number(fc.high))
+            ? `<div class="sixdim-dim-src sixdim-forecast">机构预测区间：${Number(fc.low).toFixed(0)} - ${Number(fc.high).toFixed(0)}${Array.isArray(fc.firms) && fc.firms.length ? `（${escapeHtml(fc.firms.join("、"))}）` : ""}</div>`
             : "";
           return `<div class="sixdim-dim ${cls}">
             <div class="sixdim-dim-hd">
@@ -7373,6 +7590,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             </div>
             ${desc ? `<div class="sixdim-dim-desc">${escapeHtml(desc)}${weight != null ? ` · 权重 ${(weight * 100).toFixed(0)}%` : ""}${byLlm ? " · 模型判读" : ""}${escapeHtml(note)}</div>` : (note ? `<div class="sixdim-dim-desc">${escapeHtml(note.replace(/^（|）$/g, ""))}</div>` : "")}
             ${srcHtml}
+            ${fcHtml}
           </div>`;
         }).join("");
         const summary = data.llm && data.llm.summary ? String(data.llm.summary) : "";
@@ -7499,7 +7717,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
         if (Date.now() - __sixDimDetailAt > 5 * 60 * 1000) refreshSixDimDetail(false);
       };
-      // 六维评分面板的手动刷新按钮：强制重算当前品种（重新检索研报 + 重算六维）
+      // 三维评分面板的手动刷新按钮：强制重算当前品种（重新检索研报 + 重算三维）
       const bindSixDimRefresh = (btnId, subId) => {
         const btn = document.getElementById(btnId);
         if (!btn || btn.dataset.bound) return;
@@ -7511,7 +7729,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           btn.classList.add("is-busy");
           btn.disabled = true;
           const subEl = document.getElementById(subId);
-          if (subEl) subEl.textContent = "正在重新检索研报并重算六维评分…";
+          if (subEl) subEl.textContent = "正在重新检索研报并重算三维评分…";
           try {
             await refreshSixDimDetail(true);
           } finally {
@@ -7524,7 +7742,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         bindSixDimRefresh("sixdimRefreshBtn", "sixdimSub");
         bindSixDimRefresh("sixdimRefreshBtnModal", "sixdimSubModal");
       };
-      // 六维分析弹窗开关
+      // 三维分析弹窗开关
       const setSixDimModalOpen = (open, restoreFocus = false) => {
         const modal = document.getElementById("sixdimModal");
         const backdrop = document.getElementById("sixdimModalBackdrop");
@@ -7535,7 +7753,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         modal.setAttribute("aria-hidden", open ? "false" : "true");
         backdrop.setAttribute("aria-hidden", open ? "false" : "true");
         btn.setAttribute("aria-expanded", open ? "true" : "false");
-        btn.setAttribute("aria-label", open ? "关闭六维分析" : "打开六维分析");
+        btn.setAttribute("aria-label", open ? "关闭三维分析" : "打开三维分析");
         if (open) {
           initSixDimRefreshButton();
           renderSixDimReport();
@@ -7567,7 +7785,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         return fmtMetric(n, 2) || "--";
       };
       // GEX 快照面板已从侧栏移除（侧栏改为 自选/主力池 两栏）。
-      // 这里仅保留六维明细的刷新：列表评分与六维弹窗仍依赖这份缓存数据。
+      // 这里仅保留三维明细的刷新：列表评分与三维弹窗仍依赖这份缓存数据。
       const renderWorkbenchGex = () => {
         refreshSixDimReportSoon();
       };
@@ -7727,6 +7945,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         comparePosAvgLongSeries = null;
         comparePosAvgShortSeries = null;
         comparePosAvgPeakSeries = null;
+        __compareCostZState = null;
         compareCvdHist = null;
         compareCvdZeroLine = null;
         compareSkewHist = null;
@@ -9185,8 +9404,14 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         resetEdgeRows();
         resetRightLabelRows();
         ctx.clearRect(0, 0, w, h);
-        // 持仓分布：与右图一致——底层 K 线 ΔOI 累积存量，上层细亮条用 tick 新开仓净额
-        try { drawPositionProfile(ctx, candleSeries, priceBars, lastTick, w, h, __posTickStoreOpen.bins, __mainPosCache, "oi", lastInterval); } catch {}
+        if (isSeatInterval(lastRawInterval)) {
+          // 1d-seat：不再在 K 线上画任何分布（价格分布/机构分布都不画），
+          // 机构持仓分布改到右侧栏「席位」页签展示；这里只负责按需拉数。
+          try { ensureSeatProfile(false); } catch {}
+        } else {
+          // 持仓分布：与右图一致——底层 K 线 ΔOI 累积存量，上层细亮条用 tick 新开仓净额
+          try { drawPositionProfile(ctx, candleSeries, priceBars, lastTick, w, h, __posTickStoreOpen.bins, __mainPosCache, "oi", lastInterval); } catch {}
+        }
         if (showVwapStdevOnPricePane(lastInterval)) {
           try { drawVwapStdevBands(ctx, priceChart, candleSeries, priceBars, vwapStdevState, w, h); } catch {}
         }
@@ -9213,6 +9438,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         // 持仓均价线剧烈波动段的含义标注
         if (showPosAvgOnPricePane(lastInterval) && __posAvgAnnotations.length) {
           try { drawPosAvgAnnotations(ctx, priceChart, pricePosAvgLongSeries, __posAvgAnnotations, w, h); } catch {}
+        }
+        // 成本锚偏离 ±2σ 信号（位置提示，非买卖点）
+        if (showCostZOnPricePane(lastInterval)) {
+          try { drawCostAnchorZ(ctx, priceChart, pricePosAvgLongSeries, __costZState, w, h); } catch {}
         }
       };
 
@@ -9339,7 +9568,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         renderRegimeAnalysis(el, null, r);
       };
 
-      // ===== GX 按钮分析：持仓分布 + 期权信息 -> 后端六维大模型判读 =====
+      // ===== GX 按钮分析：持仓分布 + 期权信息 -> 后端三维大模型判读 =====
       let __regimeAnalysisCache = null;   // { key, result }
       let __regimeAnalysisSeq = 0;        // 防止旧请求覆盖新请求
       let __regimeLlmActive = false;      // 点击 GX 按钮后启用 LLM 判读，关闭则回到规则判读
@@ -9587,7 +9816,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       // 这样右图的关键位是按右图周期独立判读出来的，而不是复用主图周期的结论。
       const buildRegimeAnalysisPayload = (barsArg, intervalArg, symArg) => {
         const srcBars = Array.isArray(barsArg) ? barsArg : (Array.isArray(priceBars) ? priceBars : []);
-        const srcInterval = String(intervalArg || lastInterval || "1h");
+        const srcInterval = String(intervalArg || lastInterval || "1d");
         const pts = positionAvgSeriesFor(srcBars, srcInterval, symArg || undefined);
         const lastOf = (arr) => (Array.isArray(arr) && arr.length ? arr[arr.length - 1] : null);
         const lp = lastOf(pts && pts.long);
@@ -9916,7 +10145,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             symbol: String(lastResolvedSymbol || lastRequestedSymbol || "").trim(),
             exchange: String(lastExchange || "AUTO"),
             contract_mode: String(lastContractMode || "main"),
-            interval: String(lastInterval || "1h"),
+            interval: String(lastInterval || "1d"),
             force: !!force,
             lastBarTime: currentLastBarTime(),
             ...payload,
@@ -10028,7 +10257,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             symbol: String(lastResolvedSymbol || lastRequestedSymbol || "").trim(),
             exchange: String(lastExchange || "AUTO"),
             contract_mode: String(lastContractMode || "main"),
-            interval: String(lastInterval || "1h"),
+            interval: String(lastInterval || "1d"),
             force: barChanged,
             lastBarTime: currentLastBarTime(),
             ...payload,
@@ -10135,12 +10364,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         if (!__regimeAutoEnabled) return;
         if (!__splitViewOn) return;
         const sym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim();
-        const itv = String(compareLastInterval || "15m").trim().toLowerCase() || "15m";
+        const itv = String(compareLastInterval || "1h").trim().toLowerCase() || "1h";
         const bars = Array.isArray(comparePriceBars) ? comparePriceBars : [];
         if (!sym || bars.length < 2) return;
         const curBarForReuse = currentLastBarTime(bars);
         // 最优先：右图周期刚好等于左图、且左图已有一份同合约同周期的结论 -> 直接复用，零请求。
-        // 典型场景：双屏默认 1h+15m，把右图周期从 15m 改成 1h（或左图换成 15m），
+        // 典型场景：双屏默认 1d+1h，把右图周期从 1h 改成 1d（或左图换成 1h），
         // 此时左图那份结论对右图完全有效，没必要再调一次模型。
         const reuse = pickReusableMainAnalysisForCompare(sym, itv, curBarForReuse);
         if (reuse) {
@@ -10228,7 +10457,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const requestCompareGexRegimeAnalysisForce = async () => {
         if (!__splitViewOn) return;
         const sym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim();
-        const itv = String(compareLastInterval || "15m").trim().toLowerCase() || "15m";
+        const itv = String(compareLastInterval || "1h").trim().toLowerCase() || "1h";
         const bars = Array.isArray(comparePriceBars) ? comparePriceBars : [];
         if (!sym || bars.length < 2) return;
         const payload = buildRegimeAnalysisPayload(bars, itv, sym);
@@ -10325,7 +10554,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           return;
         }
         const sym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim().toUpperCase();
-        const itv = String(compareLastInterval || "15m").trim().toLowerCase();
+        const itv = String(compareLastInterval || "1h").trim().toLowerCase();
         const cached = __compareLastRegimeAnalysis && __compareLastRegimeAnalysis.ok
           && String(__compareLastRegimeAnalysis.symbol || "").trim().toUpperCase() === sym
           && String(__compareLastRegimeAnalysis.interval || "").trim().toLowerCase() === itv
@@ -10394,6 +10623,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 
         // 更新剧烈波动标注缓存，并触发覆盖层重绘
         __posAvgAnnotations = buildPosAvgAnnotations(pts.long, pts.short, lastInterval);
+        // 成本锚偏离信号：开关开启时基于同一条多头均价线计算滚动 z，关闭时清空缓存
+        try {
+          __costZState = showCostZOnPricePane(lastInterval)
+            ? buildCostAnchorZ(pts, priceBars, lastInterval, costZProfileDigest(priceBars), lastResolvedSymbol || lastRequestedSymbol)
+            : null;
+        } catch { __costZState = null; }
         // 刷新三线共振状态提示条
         updatePosAvgRegime(pts, priceBars);
         schedulePriceVpDraw();
@@ -11160,7 +11395,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       // 合并多空两条曲线的标注，并做时间去重（同一根只保留一条，优先多头）
       // interval 决定噪音档位：15m/30m 走宽松阈值，1h 及以上走原阈值
       const buildPosAvgAnnotations = (longPts, shortPts, interval) => {
-        const secs = orderFlowBarSeconds(interval || "1h");
+        const secs = orderFlowBarSeconds(interval || "1d");
         const opts = { loose: secs > 0 && secs < 3600 };
         const longs = detectPosAvgMoves(longPts, POS_AVG_LONG_COLOR, true, opts);
         const shorts = detectPosAvgMoves(shortPts, POS_AVG_SHORT_COLOR, false, opts);
@@ -11171,6 +11406,286 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const keep = opts.loose ? 8 : 6;
         return Array.from(byTime.values()).sort((a, b) => a.time - b.time).slice(-keep);
       };
+      // ===== 成本锚偏离信号（研究性叠加，非买卖点）=====
+      // 口径（双线夹逼）：用图上实际两根均价线（绿=多头 long、红=空头 short）。
+      //   上沿=max(long,short)，下沿=min(long,short)（哪根在上随行情变，不写死）。
+      //   突破幅度 brkUp=(价-上沿)/ATR，brkDn=(下沿-价)/ATR，带内为负。
+      //   阈值 = brkUp/brkDn 各自品种内滚动90分位（不含未来）。
+      //   价突破上沿且达阈值 → 极高·回归压力（箭头向下回到上沿）
+      //   价跌破下沿且达阈值 → 极低·回归支撑（箭头向上回到下沿）
+      //   夹在两线之间 → 常态。方向由价相对两线的位置定，标签永远自洽。
+      // 重要：历史研究已证明该效应是重叠样本的描述性统计，不可直接当择时信号，
+      // 因此这里只做位置标注，不做买卖点提示，不参与任何评分。
+      let __costZState = null; // { points:[{time,dev,z,price,longAvg(目标沿),dir}], current, lookback }
+      let __compareCostZState = null; // 右图（对比图）成本锚偏离信号，结构与主图一致，互不串用
+
+      // Wilder ATR(14)：与服务端 posavg.series_atr 同口径，逐根推进。
+      const computeAtrSeries = (bars, period) => {
+        const n = bars.length;
+        const out = new Array(n).fill(NaN);
+        if (n < 2) return out;
+        const P = Math.max(2, Number(period) || 14);
+        let prevClose = NaN;
+        let seed = 0;
+        let seeded = 0;
+        for (let i = 0; i < n; i += 1) {
+          const b = bars[i] || {};
+          const h = Number(b.high), l = Number(b.low), c = Number(b.close);
+          if (!Number.isFinite(h) || !Number.isFinite(l) || !Number.isFinite(c)) continue;
+          const tr = Number.isFinite(prevClose)
+            ? Math.max(h - l, Math.abs(h - prevClose), Math.abs(l - prevClose))
+            : (h - l);
+          prevClose = c;
+          if (seeded < P) {
+            seed += tr;
+            seeded += 1;
+            if (seeded === P) out[i] = seed / P;
+          } else {
+            out[i] = (out[i - 1] * (P - 1) + tr) / P;
+          }
+        }
+        return out;
+      };
+
+      // 滚动分位阈值：用当前点之前 lookback 根 values 的 q 分位数（不含未来、不取绝对值）。
+      // 传入的 brkUp/brkDn 带符号（带内为负），取高分位自然得到「突破上/下沿的正阈值」。
+      // 窗口不足 minPts 根时返回 NaN。
+      const rollingQuantile = (values, index, lookback, q, minPts) => {
+        const start = Math.max(0, index - lookback);
+        const hist = [];
+        for (let i = start; i < index; i += 1) {
+          const v = Number(values[i]);
+          if (Number.isFinite(v)) hist.push(v);
+        }
+        if (hist.length < (minPts || 20)) return NaN;
+        hist.sort((a, b) => a - b);
+        const pos = (hist.length - 1) * (q || 0.9);
+        const lo = Math.floor(pos), hi = Math.ceil(pos);
+        return lo === hi ? hist[lo] : (hist[lo] + (hist[hi] - hist[lo]) * (pos - lo));
+      };
+
+      // 近上方密集带距离阈值：仅作位置提示的辅助维度，不承诺提高胜率。
+      // 注：切到绝对偏离口径后，原 z 口径下「极低+近上带」三折正的结果不再成立
+      // （见 tools/study_abs_quantile.py），故这里只显示距离、不给「高价值」判断。
+      const COST_Z_NEAR_ZONE_ATR = 2;
+
+      // 供成本锚信号用的当前持仓分布摘要（只关心密集带 zones）。
+      // 主图传默认参数；右图显式传 intervalArg=compareLastInterval、cacheArg=__comparePosCache。
+      const costZProfileDigest = (bars, intervalArg, cacheArg) => {
+        if (!Array.isArray(bars) || !bars.length) return null;
+        const px = Number(bars[bars.length - 1] && bars[bars.length - 1].close);
+        try { return positionProfileDigest(bars, intervalArg || lastInterval, px, cacheArg || __mainPosCache); } catch { return null; }
+      };
+
+      // 逐根重建「当时的持仓分布带边缘」（无前视）：用截至该根的滚动窗口 ΔOI 分桶，
+      // 红柱=价涨 ΔOI（多头带）、绿柱=价跌 ΔOI（空头带），显著桶合并成带取上沿/下沿。
+      // 数据源为 positionAvgSeriesFor 已生成的 perBar（{time,dOi,conf,up,anchor}，与坐标系无关）。
+      // 返回 { edgeUp:[], edgeDn:[] }，与 bars 等长；无法重建处为 NaN。
+      // 口径与 tools/study_costz_oi_band.py 一致（12品种验证：方向自洽100%、触发率5-6%）。
+      const oiBandEdgesFor = (bars, interval, symbol) => {
+        const out = {
+          edgeUp: new Array(bars.length).fill(NaN),
+          edgeDn: new Array(bars.length).fill(NaN),
+          bull: new Array(bars.length).fill(0),  // 看多流量：up_add + down_reduce
+          bear: new Array(bars.length).fill(0),  // 看空流量：down_add + up_reduce
+        };
+        const n = bars.length;
+        if (n < 30) return out;
+        // perBar 由 positionAvgSeriesFor 生成并存于 store（调用本函数前必已生成）。
+        // 优先指定 symbol，其次主图/右图候选 key。
+        let perBar = null;
+        const keys = [];
+        if (symbol) keys.push(__posAvgAnchorKey(symbol, interval));
+        keys.push(__posAvgAnchorKey(lastResolvedSymbol || lastRequestedSymbol, interval));
+        keys.push(__posAvgAnchorKey(compareLastResolvedSymbol || compareLastRequestedSymbol, interval));
+        for (const k of keys) {
+          const r = __posAvgAnchorStore.get(k);
+          if (r && Array.isArray(r.perBar) && r.perBar.length >= 30) { perBar = r.perBar; break; }
+        }
+        if (!perBar) return out;
+        // 价格区间：取 bars 全距，与图上持仓分布一致
+        let lo = Infinity, hi = -Infinity;
+        for (const b of bars) {
+          const lv = Number(b && b.low), hv = Number(b && b.high);
+          if (Number.isFinite(lv)) lo = Math.min(lo, lv);
+          if (Number.isFinite(hv)) hi = Math.max(hi, hv);
+        }
+        if (!Number.isFinite(lo) || !Number.isFinite(hi) || !(hi > lo)) return out;
+        const BN = COST_BAND_BUCKETS, step = (hi - lo) / BN;
+        const win = Math.max(30, Math.min(costZLookbackFor(interval), Math.floor(n / 3)));
+        // 把 perBar 按 time 对齐到 bars 索引，逐根增量维护红/绿桶 + 根数滑动窗口
+        const pbAt = new Array(n).fill(null);
+        const timeIdx = new Map();
+        for (let i = 0; i < n; i += 1) timeIdx.set(Number(bars[i] && bars[i].time), i);
+        for (const r of perBar) {
+          const t = Number(r && r.time), a = Number(r && r.anchor), w = Number(r && r.dOi);
+          if (!Number.isFinite(t) || !Number.isFinite(a) || !(Math.abs(w) > 0)) continue;
+          const idx = timeIdx.get(t);
+          if (idx === undefined) continue;
+          const conf = Number(r && r.conf);
+          const ww = Math.abs(w) * (Number.isFinite(conf) && conf > 0 ? conf : 1);
+          if (ww > 0) pbAt[idx] = { anchor: a, w: ww, up: !!r.up, doi: Number(r && r.dOi) };
+        }
+        const yang = new Float64Array(BN), yin = new Float64Array(BN);
+        const bucketOf = (a) => {
+          let b = Math.floor((a - lo) / step);
+          if (b < 0) b = 0; else if (b >= BN) b = BN - 1;
+          return b;
+        };
+        const edgeOf = () => {
+          let peak = 0;
+          const gross = new Float64Array(BN);
+          for (let b = 0; b < BN; b += 1) { gross[b] = yang[b] + yin[b]; if (gross[b] > peak) peak = gross[b]; }
+          if (!(peak > 0)) return null;
+          const thr = peak * COST_BAND_RATIO;
+          let loIdx = -1, hiIdx = -1;
+          for (let b = 0; b < BN; b += 1) {
+            if (gross[b] >= thr) { if (loIdx < 0) loIdx = b; hiIdx = b; }
+          }
+          if (loIdx < 0) return null;
+          return { up: lo + (hiIdx + 1) * step, dn: lo + loIdx * step };
+        };
+        for (let i = 0; i < n; i += 1) {
+          const pb = pbAt[i];
+          if (pb) { const b = bucketOf(pb.anchor); if (pb.up) yang[b] += pb.w; else yin[b] += pb.w; }
+          // 滑出窗口：移除 i-win 那根
+          if (i - win >= 0) {
+            const old = pbAt[i - win];
+            if (old) { const b = bucketOf(old.anchor); if (old.up) yang[b] -= old.w; else yin[b] -= old.w; }
+          }
+          const e = edgeOf();
+          if (e) { out.edgeUp[i] = e.up; out.edgeDn[i] = e.dn; }
+          // 四象限流量（权重与持仓带一致：|ΔOI|×conf）：
+          //   看多 = 价涨增仓(up_add) + 价跌减仓(down_reduce)
+          //   看空 = 价跌增仓(down_add) + 价涨减仓(up_reduce)
+          // 供触发后 K 根的「二次确认」使用（tools/validate_costz_confirm_oos.py 同口径）。
+          if (pb) {
+            if (pb.up) { if (pb.doi > 0) out.bull[i] += pb.w; else out.bear[i] += pb.w; }
+            else { if (pb.doi > 0) out.bear[i] += pb.w; else out.bull[i] += pb.w; }
+          }
+        }
+        return out;
+      };
+
+      // 逐根计算成本锚偏离信号（持仓带边缘口径）。
+      const buildCostAnchorZ = (pts, bars, interval, profileDigest, symbol) => {
+        const empty = { points: [], current: null, lookback: costZLookbackFor(interval) };
+        if (!Array.isArray(bars) || bars.length < 30 || !pts || !Array.isArray(pts.long) || !pts.long.length) return empty;
+        const atr = computeAtrSeries(bars, COST_Z_ATR_PERIOD);
+        // 「当时的持仓分布带边缘」：逐根用截至该根的滚动 ΔOI 分布取上/下沿（无前视）。
+        const band = oiBandEdgesFor(bars, interval, symbol);
+        const brkUp = new Array(bars.length).fill(NaN);  // 越过上沿幅度：(价-上沿)/ATR，带内为负
+        const brkDn = new Array(bars.length).fill(NaN);  // 跌破下沿幅度：(下沿-价)/ATR，带内为负
+        const edgeUpAt = new Array(bars.length).fill(NaN);
+        const edgeDnAt = new Array(bars.length).fill(NaN);
+        // 多头均价（绿线）仅用于 dLong 兼容字段与兜底目标，不参与突破判定
+        const longMap = new Map();
+        for (const p of (Array.isArray(pts.long) ? pts.long : [])) {
+          const t = Number(p && p.time), v = Number(p && p.value);
+          if (Number.isFinite(t) && Number.isFinite(v)) longMap.set(t, v);
+        }
+        let lastLong = NaN;
+        const longAt = new Array(bars.length).fill(NaN);
+        for (let i = 0; i < bars.length; i += 1) {
+          const t = Number(bars[i] && bars[i].time), c = Number(bars[i] && bars[i].close);
+          if (longMap.has(t)) lastLong = Number(longMap.get(t));
+          longAt[i] = lastLong;
+          if (!Number.isFinite(t) || !Number.isFinite(c) || !Number.isFinite(atr[i]) || atr[i] <= 0) continue;
+          if (!Number.isFinite(band.edgeUp[i]) || !Number.isFinite(band.edgeDn[i])) continue;
+          edgeUpAt[i] = band.edgeUp[i];
+          edgeDnAt[i] = band.edgeDn[i];
+          // 越高越过红/绿持仓带上沿=极高；越低跌破下沿=极低
+          brkUp[i] = (c - edgeUpAt[i]) / atr[i];
+          brkDn[i] = (edgeDnAt[i] - c) / atr[i];
+        }
+        const targetLb = costZLookbackFor(interval);
+        // 数据不足时降级：窗口不超过 bars/3（保证至少2/3数据可用于阈值估计），
+        // 下限自适应（1d 目标仅30根，下限不能高于目标）。
+        const effectiveLb = Math.min(targetLb, Math.max(Math.min(30, targetLb), Math.floor(bars.length / 3)));
+        const minPts = Math.min(40, Math.max(10, Math.floor(effectiveLb / 4)));
+        const thrUpArr = new Array(bars.length).fill(NaN);
+        const thrDnArr = new Array(bars.length).fill(NaN);
+        for (let i = 0; i < bars.length; i += 1) {
+          thrUpArr[i] = rollingQuantile(brkUp, i, effectiveLb, COST_DEV_Q, minPts);
+          thrDnArr[i] = rollingQuantile(brkDn, i, effectiveLb, COST_DEV_Q, minPts);
+        }
+        const points = [];
+        let crossing = 0; // 上一次记录的穿越档位：+1 极高 / -1 极低 / 0 常态
+        for (let i = 0; i < bars.length; i += 1) {
+          const t = Number(bars[i] && bars[i].time);
+          if (!Number.isFinite(t) || !Number.isFinite(brkUp[i])) continue;
+          // 持仓带边缘口径：越过上沿且达「上沿自身阈值」=极高；跌破下沿且达「下沿自身阈值」=极低。
+          // 两侧阈值各自独立，不用一侧的大偏离抬高另一侧。
+          // 方向由价格相对持仓带的位置定：标注点必在持仓带之外，标签与图上红蓝带一致。
+          let dir = 0, bandEdge = NaN, dev = 0, thr = NaN;
+          if (brkUp[i] > 0 && Number.isFinite(thrUpArr[i]) && brkUp[i] >= thrUpArr[i] && thrUpArr[i] > 0) {
+            dir = 1; bandEdge = edgeUpAt[i]; dev = brkUp[i]; thr = thrUpArr[i];
+          } else if (brkDn[i] > 0 && Number.isFinite(thrDnArr[i]) && brkDn[i] >= thrDnArr[i] && thrDnArr[i] > 0) {
+            dir = -1; bandEdge = edgeDnAt[i]; dev = brkDn[i]; thr = thrDnArr[i];
+          }
+          if (dir !== 0 && !Number.isFinite(thr)) continue;
+          // 只在「进入」极端区的那一根标注，避免连续几十根重复刷屏；
+          // 回到常态后重新武装，下一次再穿越可再次标注。
+          let marked = false;
+          if (dir !== 0 && dir !== crossing) { marked = true; crossing = dir; }
+          else if (dir === 0 && crossing !== 0) crossing = 0;
+          // 持仓变化二次确认：触发后 K 根四象限净流量方向（已反转，依据 tools/study_confirm_direction.py）。
+          //   极低（预期向上回归）→ 需 看空(bear) > 看多(bull)
+          //   极高（预期向下回归）→ 需 看多(bull) > 看空(bear)
+          // 注意：反向只是回到「无确认」基准，不保证更高命中率（11/12 品种优于原方向，但分年不稳）。
+          // 尾部不足 K 根时无法确认 → "pending"（弱提示 + 「确认中」）。
+          let confirm = "pending";
+          if (i + COST_CONFIRM_K < bars.length) {
+            let bs = 0, ss = 0;
+            for (let j = i + 1; j <= i + COST_CONFIRM_K; j += 1) {
+              bs += band.bull[j] || 0;
+              ss += band.bear[j] || 0;
+            }
+            confirm = dir < 0 ? (ss > bs ? "yes" : "no") : (bs > ss ? "yes" : "no");
+          }
+          points.push({
+            time: t,
+            z: thr,          // 兼容字段：存放突破阈值（分位值）
+            dev,             // 突破幅度（ATR）
+            dLong: (Number(bars[i] && bars[i].close) - longAt[i]) / atr[i],
+            price: Number(bars[i] && bars[i].close),
+            longAvg: Number.isFinite(bandEdge) ? bandEdge : longAt[i], // 绘制回归虚线的目标沿
+            dir,
+            marked,
+            confirm,
+          });
+        }
+        const tail = points.length ? points[points.length - 1] : null;
+        // 高价值提示：用当前持仓分布摘要算「现价距上方最近密集带（ATR）」。
+        // zones = [[中心价, 总量, 净额], ...]，与研究 up_dist_atr 同口径。
+        let upDistAtr = NaN;
+        const lastAtr = atr.length ? atr[atr.length - 1] : NaN;
+        if (profileDigest && Array.isArray(profileDigest.zones) && Number.isFinite(lastAtr) && lastAtr > 0
+            && tail && Number.isFinite(tail.price)) {
+          let nearestAbove = NaN;
+          for (const z of profileDigest.zones) {
+            const zp = Number(z && z[0]);
+            if (Number.isFinite(zp) && zp > tail.price) {
+              if (!Number.isFinite(nearestAbove) || zp < nearestAbove) nearestAbove = zp;
+            }
+          }
+          if (Number.isFinite(nearestAbove)) upDistAtr = (nearestAbove - tail.price) / lastAtr;
+        }
+        // 仅作位置提示：极低（价在线下且偏离达阈值）且头顶近处有密集带时，附一条辅助信息。
+        // 绝对口径下不再宣称「高价值/提高胜率」——历史 z 口径的验证结论不适用本口径。
+        const nearZone = !!(tail && tail.dir < 0 && Number.isFinite(upDistAtr)
+          && upDistAtr <= COST_Z_NEAR_ZONE_ATR);
+        return {
+          points,
+          current: tail ? {
+            z: tail.z, dev: tail.dev, dLong: tail.dLong, dir: tail.dir, price: tail.price, longAvg: tail.longAvg,
+            confirm: tail.confirm,
+            upDistAtr: Number.isFinite(upDistAtr) ? upDistAtr : null, nearZone,
+          } : null,
+          lookback: effectiveLb,
+        };
+      };
+
       // 主图均价线标注缓存：buildCharts / refreshPosAvgLines 时写入，drawPriceVp 时消费
       let __posAvgAnnotations = [];
       let __posAvgRegimeVisible = false; // 三线共振状态提示条是否显示（默认关闭，由工具栏按钮控制）
@@ -11612,6 +12127,392 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         ctx.restore();
       };
 
+      // ===== 1d-seat：机构持仓分布（按会员），替换左侧价格-持仓分布 =====
+      // 数据来自 /api/seat_profile，按 |净头寸| 降序；不画价格桶，只画会员横条。
+      const __seatProfileKey = () => {
+        const sym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+        return `${sym}|${String(__seatProfileStore.date || "").trim()}`;
+      };
+      // 会员成本价参考线：后端已按「每日持仓变化 × 当日收盘价」加权估算出每个会员的
+      // long_cost / short_cost（近似值）。这里取净头寸方向那一边的成本（多=绿、空=红），
+      // 按价格轴画水平虚线并在左端标注「会员名 成本价」。
+      const computeSeatPriceLines = (data) => {
+        const out = [];
+        const members = (data && data.members) || [];
+        for (const m of members) {
+          const net = Number(m.net) || 0;
+          const lc = Number(m.long_cost);
+          const sc = Number(m.short_cost);
+          const nm = String(m.member || "").replace("期货", "");
+          const price = net >= 0 ? lc : sc;
+          if (!Number.isFinite(price) || price <= 0) continue;
+          out.push({ member: nm, price, long: net >= 0, net, member0: m });
+        }
+        return out;
+      };
+      const ensureSeatProfile = (force = false) => {
+        const sym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
+        if (!sym) return;
+        const st = __seatProfileStore;
+        const key = `${sym.toUpperCase()}|${String(st.date || "").trim()}`;
+        if (key !== st.key) { st.inFlight = false; }
+        if (!force && key === st.key && st.data && Date.now() - st.at < 30000) return;
+        if (st.inFlight) return;
+        st.inFlight = true;
+        const qs = new URLSearchParams({ symbol: sym });
+        if (st.date) qs.set("date", st.date);
+        jget(`/api/seat_profile?${qs.toString()}`, 30000)
+          .then((j) => {
+            st.key = key;
+            st.at = Date.now();
+            st.inFlight = false;
+            if (j && j.ok) { st.data = j; st.error = ""; }
+            else { st.error = (j && j.error) || "加载失败"; }
+            try { renderSeatPane(); } catch {}
+            try { schedulePriceVpDraw(); } catch {}
+          })
+          .catch((e) => {
+            st.inFlight = false;
+            st.at = Date.now();
+            st.error = String((e && e.message) || e);
+            try { renderSeatPane(); } catch {}
+            try { schedulePriceVpDraw(); } catch {}
+          });
+      };
+      // 依赖 drawSeatProfile / 外层 series：把「会员净头寸成本价」按价格轴画成水平参考线 + 标签
+      // 成本价来自后端按每日持仓变化 × 当日收盘价 的加权估算（近似值）。
+      // 只画 |net| 最大的前 5 个会员，避免几十条线把 K 线糊住。
+      const drawSeatCostLines = (ctx, series, width, height) => {
+        const st = __seatProfileStore;
+        const data = st && st.data;
+        if (!ctx || !series || !data || !Array.isArray(data.members) || !data.members.length) return;
+        const all = computeSeatPriceLines(data);
+        // 按 |net| 降序取前 5 个会员（数据本身已按 |net| 排序，这里再保证一次）
+        all.sort((a, b) => Math.abs(Number(b.net) || 0) - Math.abs(Number(a.net) || 0));
+        const picked = all.slice(0, 5);
+        if (!picked.length) return;
+        const compact = isPortraitCompact();
+        const bandW = Math.max(190, Math.min(280, Math.floor(Number(width) * 0.34)));
+        const x0 = 6;
+        const x1 = Math.min(width - 46, Math.max(x0 + bandW, 180));
+        // 行位避让：标签不许叠在一起（按价格排序后自下而上或自上而下错开）
+        ctx.save();
+        const placed = [];
+        for (const it of picked) {
+          const y = Number(series.priceToCoordinate(Number(it.price)));
+          if (!Number.isFinite(y) || y < 0 || y > height) continue;
+          // 避开已有标签：至少隔 12px
+          let py = y;
+          for (let guard = 0; guard < 8; guard += 1) {
+            if (!placed.some((p) => Math.abs(p - py) < 12)) break;
+            py = y - (guard + 1) * 12;
+            if (py < 8) py = y + (guard + 1) * 12;
+          }
+          placed.push(py);
+          const color = it.long ? "rgba(62,205,150,0.85)" : "rgba(255,95,112,0.85)";
+          const okY = Math.max(8, Math.min(height - 6, py));
+          ctx.save();
+          ctx.setLineDash([4, 3]);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x0, Math.floor(okY) + 0.5);
+          ctx.lineTo(x1, Math.floor(okY) + 0.5);
+          ctx.stroke();
+          ctx.restore();
+          const label = `${it.member} ${it.long ? "多" : "空"} ${Number(it.price).toFixed(2)}`;
+          ctx.font = `${compact ? 9 : 10}px ui-sans-serif, system-ui, sans-serif`;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          drawOutlineText(ctx, label, x0 + 2, okY - 6, color);
+        }
+        ctx.restore();
+      };
+      // ===== 右侧栏「席位」页签：机构持仓分布（DOM 版，不再画在 K 线上） =====
+      const __seatFmtK = (v) => {
+        const n = Number(v) || 0;
+        const a = Math.abs(n);
+        if (a >= 10000) return (n / 10000).toFixed(1) + "万";
+        return String(Math.round(n));
+      };
+      const renderSeatPane = () => {
+        const root = document.getElementById("seatPaneRoot");
+        if (!root) return;
+        const st = __seatProfileStore;
+        const data = st && st.data;
+        const sym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
+        // 请求的合约当日没有交易所会员排名（未进入前 20 名）：后端不再静默回退主力，
+        // 这里明确告知，避免表现为「切了合约但席位栏没变」。
+        if (data && data.contract_missing) {
+          const reqSym = String(data.requested_contract || sym || "").toUpperCase();
+          const avail = Array.isArray(data.available_contracts) ? data.available_contracts : [];
+          const mainC = String(data.main_contract || "").toUpperCase();
+          const tip = `该合约当日未进入交易所会员排名（交易所只公布前 20 名），暂无席位数据`
+            + (avail.length ? `；当日有排名的合约：${avail.join(" / ")}` : "")
+            + (mainC && mainC !== reqSym ? `，切回主力 ${mainC} 可查看其席位分布` : "");
+          root.innerHTML = `<div class="empty-state">${escapeHtml(reqSym)} 暂无席位排名数据<br><span class="seat-missing-tip">${escapeHtml(tip)}</span></div>`;
+          return;
+        }
+        if (!data || !Array.isArray(data.members) || !data.members.length) {
+          const err = st && st.error ? String(st.error) : "";
+          root.innerHTML = `<div class="empty-state">${escapeHtml(err ? ("席位数据加载失败：" + err) : `暂无机构持仓数据${sym ? "（" + sym + "）" : ""}`)}</div>`;
+          return;
+        }
+        const members = data.members;
+        // 只展示净持仓：按 |net| 归一化，一根双向条（净多=绿向右，净空=红向左，0 轴居中）
+        const maxAbs = Math.max(1, ...members.map((m) => Math.abs(Number(m.net) || 0)));
+        const totals = data.totals || {};
+        const netSum = Number(totals.net || 0);
+        // 当日净头寸较前一交易日的净持仓变化（后端已算好 net_chg）
+        const hasChg = members.some((m) => Number.isFinite(Number(m.net_chg)));
+        const fmtChg = (v) => {
+          const n = Number(v);
+          if (!Number.isFinite(n) || n === 0) return "--";
+          return (n > 0 ? "+" : "") + __seatFmtK(n);
+        };
+        // 迷你柱状图：画会员「当日净持仓变化」（多增减 - 空增减，来自交易所公布的当日增减），
+        // 正=增持向上（绿）、负=减持向下（红）；未上榜日 = null 留灰色刻度，不补造数值。
+        // 用红/绿而非蓝/黄，避免和上方「净多蓝/净空黄」的持仓条混淆。
+        const sparkSvg = (seq, dates) => {
+          const raw = Array.isArray(seq) ? seq : [];
+          const n = raw.length;
+          const vals = raw.map((v) => (v === null || v === undefined ? null : Number(v)));
+          const real = vals.filter((v) => v !== null && Number.isFinite(v));
+          const W = 250, H = 34, padY = 2;
+          const mid = H / 2;
+          const fmtDelta = (v) => (v > 0 ? "+" : "") + __seatFmtK(v);
+          const dayOf = (i) => (dates && dates[i] ? String(dates[i]).slice(5) + " " : "");
+          if (n < 2) return `<span class="seat-spark-empty">历史仅 ${n} 日</span>`;
+          if (real.length === 0) return `<span class="seat-spark-empty">近 ${n} 日未上榜</span>`;
+          // 零轴居中，正=绿向上（增持）、负=红向下（减持）；高度按当日 |变化| 在序列 max|变化| 中的占比
+          // （幅度用固定 max 而非当日 max，才能让柱高在序列内可比较）。未上榜日留灰色刻度标记。
+          const maxAbs = Math.max(1, ...real.map((v) => Math.abs(v)));
+          const slot = W / n;
+          const bw = Math.min(26, slot * 0.62);
+          const halfMax = mid - padY;
+          const BAR_UP = "#26c281", BAR_DOWN = "#f0546a";
+          let bars = `<line class="zero" x1="0" y1="${mid}" x2="${W}" y2="${mid}"/>`;
+          let hits = "";
+          vals.forEach((v, i) => {
+            const cx = slot * (i + 0.5);
+            if (v === null || !Number.isFinite(v)) {
+              bars += `<line class="miss" x1="${cx.toFixed(1)}" y1="${mid - 2}" x2="${cx.toFixed(1)}" y2="${mid + 2}"/>`;
+            } else {
+              const h = Math.max(1, (Math.abs(v) / maxAbs) * halfMax);
+              const y = v >= 0 ? mid - h : mid;
+              const color = v > 0 ? BAR_UP : (v < 0 ? BAR_DOWN : "var(--muted)");
+              bars += `<rect x="${(cx - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${color}"/>`;
+            }
+            // 每列一个透明命中区，鼠标悬停显示该日变化数值（原生 tooltip，不占布局、不挡视线）
+            const label = (v === null || !Number.isFinite(v)) ? (dayOf(i) + "未上榜") : (dayOf(i) + fmtDelta(v));
+            hits += `<rect x="${(cx - slot / 2).toFixed(1)}" y="0" width="${slot.toFixed(1)}" height="${H}" fill="transparent" pointer-events="all"><title>${escapeHtml(label)}</title></rect>`;
+          });
+          return `<svg class="seat-spark" viewBox="0 0 ${W} ${H}" aria-hidden="true">${bars}${hits}</svg>`;
+        };
+        const rows = members.map((m) => {
+          const nm = escapeHtml(String(m.member || "").replace("期货", ""));
+          const net = Number(m.net) || 0;
+          const netCls = net > 0 ? "is-long" : (net < 0 ? "is-short" : "");
+          const netTxt = net > 0 ? "+" + __seatFmtK(net) : __seatFmtK(net);
+          const half = (Math.abs(net) / maxAbs) * 50;
+          const bar = net > 0
+            ? `<span class="seat-bar-zero" style="left:50%"></span><span class="seat-bar-in is-long" style="left:50%;width:${half.toFixed(1)}%"></span>`
+            : (net < 0
+              ? `<span class="seat-bar-zero" style="left:50%"></span><span class="seat-bar-in is-short" style="right:50%;width:${half.toFixed(1)}%"></span>`
+              : `<span class="seat-bar-zero" style="left:50%"></span>`);
+          const chg = Number(m.net_chg);
+          const chgCls = Number.isFinite(chg) && chg !== 0 ? (chg > 0 ? "is-up" : "is-down") : "";
+          const chgTxt = hasChg ? fmtChg(chg) : "--";
+          const days = Number(m.net5_days);
+          const daysTxt = Number.isFinite(days) ? `${days}/${data.net5_dates ? data.net5_dates.length : 5}日` : "";
+          // 当日变化序列：优先用后端 net5_chg（交易所公布的当日增减）；
+          // 后端尚未更新时用 net5 相邻差分兜底，保证柱状图在旧后端下也能显示。
+          let chgSeq = Array.isArray(m.net5_chg) ? m.net5_chg : null;
+          if (!chgSeq && Array.isArray(m.net5)) {
+            chgSeq = m.net5.map((v, i) => {
+              const cur = Number(v);
+              if (v === null || v === undefined || !Number.isFinite(cur)) return null;
+              if (i === 0) return Number.isFinite(Number(m.net_chg)) ? Number(m.net_chg) : cur;
+              const prev = Number(m.net5[i - 1]);
+              return m.net5[i - 1] === null || m.net5[i - 1] === undefined || !Number.isFinite(prev) ? cur : cur - prev;
+            });
+          }
+          return `<div class="seat-row" title="${nm}：净持仓 ${netTxt}（多 ${__seatFmtK(m.long)} / 空 ${__seatFmtK(m.short)}）">
+            <div class="seat-line1">
+              <span class="seat-name">${nm}</span>
+              <span class="seat-net ${netCls}">${escapeHtml(netTxt)}</span>
+              <span class="seat-days" title="近几日真实上榜（前20）的天数">${escapeHtml(daysTxt)}</span>
+              <span class="seat-chg ${chgCls}" title="较前一交易日净持仓变化${data.prev_date ? "（" + data.prev_date + "）" : ""}">${escapeHtml(chgTxt)}</span>
+            </div>
+            <div class="seat-bar">${bar}</div>
+            <div class="seat-sparkline">${sparkSvg(chgSeq, data.net5_dates)}</div>
+          </div>`;
+        }).join("");
+        root.innerHTML = `
+          <div class="seat-head">
+            <div class="seat-title-row">
+              <span class="seat-title">机构持仓分布</span>
+              <span class="seat-date">${escapeHtml(String(data.date || ""))}</span>
+              <button class="seat-refresh" type="button" title="刷新席位数据" aria-label="刷新席位数据">↻</button>
+            </div>
+            <div class="seat-sub">${escapeHtml([data.main_contract || "", data.variety || ""].filter(Boolean).join(" · "))}${data.prev_date ? " · 变化对比 " + escapeHtml(String(data.prev_date)) : ""}</div>
+            <div class="seat-sums">
+              <span class="seat-sum is-long">净多 +${escapeHtml(__seatFmtK(netSum > 0 ? netSum : 0))}</span>
+              <span class="seat-sum is-short">净空 ${escapeHtml(__seatFmtK(netSum < 0 ? netSum : 0))}</span>
+            </div>
+            <div class="seat-legend">
+              <span class="seat-leg is-long">净多</span>
+              <span class="seat-leg is-short">净空</span>
+              <span class="seat-leg is-chg">净持仓变化</span>
+              <span class="seat-leg is-spark">近5日净持仓变化</span>
+            </div>
+          </div>
+          <div class="seat-list">${rows}</div>`;
+        const btn = root.querySelector(".seat-refresh");
+        if (btn) btn.addEventListener("click", (e) => { e.stopPropagation(); ensureSeatProfile(true); });
+      };
+      // 绘制会员横条：纵轴=会员（按 |net| 降序），右伸=多头、左伸=空头
+      // 版式：毛玻璃卡片 + 标题/日期 + 汇总行 + 零轴竖线 + 圆角条 + 右侧数值
+      const drawSeatProfile = (ctx, width, height) => {
+        const st = __seatProfileStore;
+        const data = st && st.data;
+        if (!data || !Array.isArray(data.members) || !data.members.length) return;
+        const left = 6;
+        const bandW = Math.max(190, Math.min(280, Math.floor(Number(width) * 0.34)));
+        const compact = isPortraitCompact();
+        const pad = 5;
+        const innerL = left + pad;
+        const innerR = left + bandW - pad;
+        const innerW = innerR - innerL;
+        // 背景卡片
+        ctx.save();
+        ctx.fillStyle = "rgba(10,14,22,0.34)";
+        if (typeof ctx.roundRect === "function") {
+          ctx.beginPath(); ctx.roundRect(left, 2, bandW, height - 4, 8); ctx.fill();
+        } else {
+          ctx.fillRect(left, 2, bandW, height - 4);
+        }
+        ctx.strokeStyle = "rgba(120,140,170,0.10)";
+        ctx.lineWidth = 1;
+        if (typeof ctx.roundRect === "function") {
+          ctx.beginPath(); ctx.roundRect(left + 0.5, 2.5, bandW - 1, height - 5, 8); ctx.stroke();
+        }
+
+        // 标题：机构持仓分布 + 日期
+        ctx.textBaseline = "top";
+        ctx.textAlign = "left";
+        ctx.font = `${compact ? 9 : 10}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.fillStyle = "rgba(226,234,244,0.95)";
+        ctx.fillText("机构持仓分布", innerL, 7);
+        ctx.font = `${compact ? 8 : 9}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.fillStyle = "rgba(140,158,180,0.95)";
+        const d = String(data.date || "");
+        ctx.textAlign = "right";
+        ctx.fillText(d.length >= 10 ? d.slice(5) : d, innerR, 8);
+        ctx.textAlign = "left";
+        // 副标题：主力合约 · 品种
+        ctx.font = `${compact ? 8 : 9}px ui-sans-serif, system-ui, sans-serif`;
+        ctx.fillStyle = "rgba(120,138,160,0.9)";
+        const sub = [data.main_contract || "", data.variety || ""].filter(Boolean).join(" · ");
+        if (sub) ctx.fillText(sub, innerL, compact ? 20 : 21);
+        // 汇总：多头合计（蓝） / 空头合计（黄）
+        const totals = data.totals || {};
+        const tLong = Number(totals.long || 0);
+        const tShort = Number(totals.short || 0);
+        const fmtK = (v) => {
+          const a = Math.abs(v);
+          if (a >= 10000) return (v / 10000).toFixed(1) + "万";
+          return String(Math.round(v));
+        };
+        ctx.font = `${compact ? 8 : 9}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        ctx.textAlign = "right";
+        ctx.fillStyle = "rgba(91,140,255,0.95)";
+        ctx.fillText("多 " + fmtK(tLong), innerR, compact ? 20 : 21);
+        ctx.textAlign = "left";
+        ctx.fillStyle = "rgba(240,194,75,0.95)";
+        ctx.fillText("空 " + fmtK(tShort), innerL, compact ? 20 : 21);
+        ctx.textAlign = "left";
+        // 分隔线
+        const sepY = compact ? 32 : 33;
+        ctx.strokeStyle = "rgba(120,140,170,0.16)";
+        ctx.beginPath();
+        ctx.moveTo(innerL, sepY + 0.5);
+        ctx.lineTo(innerR, sepY + 0.5);
+        ctx.stroke();
+
+        // 会员行：行数自适应，最多显示能放下的前 14 行
+        const members = data.members.slice(0, 14);
+        const bodyTop = sepY + 4;
+        const bodyH = height - bodyTop - 6;
+        const rowH = Math.max(11, Math.min(compact ? 15 : 17, Math.floor(bodyH / Math.max(1, members.length))));
+        // 分别按全市场最大多量 / 最大空量归一化，两类横条可比
+        const maxLong = Math.max(1, ...members.map((m) => Number(m.long) || 0));
+        const maxShort = Math.max(1, ...members.map((m) => Number(m.short) || 0));
+        // 名称列宽度：固定占比，多余截断；数值列靠右
+        const nameW = Math.min(innerW * 0.42, compact ? 62 : 74);
+        const valW = compact ? 30 : 38;
+        const barL = innerL + nameW + 4;
+        const barR = innerR - valW - 4;
+        const barW = Math.max(20, barR - barL);
+        const zeroX = barL;                                  // 0 轴在条形区左端
+
+        const nameFont = `${compact ? 8 : 9}px ui-sans-serif, system-ui, sans-serif`;
+        const valFont = `${compact ? 8 : 9}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+        const BLUE = "rgba(91,140,255,0.80)";
+        const YELLOW = "rgba(240,194,75,0.80)";
+        members.forEach((m, i) => {
+          const y = bodyTop + i * rowH;
+          if (y + rowH > height - 2) return;
+          const cy = y + rowH / 2;
+          const longV = Number(m.long) || 0;
+          const shortV = Number(m.short) || 0;
+          const bh = Math.max(4, Math.min(7, rowH - 8));
+          const topY = cy - bh - 0.5;
+          const botY = cy + 0.5;
+          // 斑马纹淡底
+          if (i % 2 === 1) {
+            ctx.fillStyle = "rgba(255,255,255,0.018)";
+            ctx.fillRect(innerL, y + 1, innerW, rowH - 2);
+          }
+          // 会员名
+          ctx.font = nameFont;
+          ctx.textAlign = "left";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "rgba(210,220,232,0.88)";
+          let nm = String(m.member || "").replace("期货", "");
+          if (ctx.measureText(nm).width > nameW - 2) {
+            let cut = nm;
+            while (cut.length > 1 && ctx.measureText(cut + "…").width > nameW - 2) cut = cut.slice(0, -1);
+            nm = cut + "…";
+          }
+          ctx.fillText(nm, innerL, cy);
+          // 上条：多头量（蓝）；下条：空头量（黄）
+          if (longV > 0) {
+            const len = Math.max(1, (longV / maxLong) * (barW - 2));
+            ctx.fillStyle = BLUE;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === "function") ctx.roundRect(zeroX, topY, len, bh, [0, 2, 2, 0]);
+            else ctx.rect(zeroX, topY, len, bh);
+            ctx.fill();
+          }
+          if (shortV > 0) {
+            const len = Math.max(1, (shortV / maxShort) * (barW - 2));
+            ctx.fillStyle = YELLOW;
+            ctx.beginPath();
+            if (typeof ctx.roundRect === "function") ctx.roundRect(zeroX, botY, len, bh, [0, 2, 2, 0]);
+            else ctx.rect(zeroX, botY, len, bh);
+            ctx.fill();
+          }
+          // 右侧数值：显示净头寸（与旧版一致）；净额方向用颜色区分
+          ctx.font = valFont;
+          ctx.textAlign = "right";
+          const net = longV - shortV;
+          ctx.fillStyle = net > 0 ? "rgba(110,225,180,0.95)" : (net < 0 ? "rgba(255,150,162,0.95)" : "rgba(180,190,205,0.9)");
+          ctx.fillText(net > 0 ? "+" + fmtK(net) : fmtK(net), innerR, cy);
+        });
+        ctx.restore();
+      };
+
       // 持仓峰值价标记：与右侧 GEX 标签一样只做文字标注，不画横向虚线。
       // 多均/空均虚线已移除——主图均价曲线已覆盖该信息，此处只保留左侧独有的峰值价。
       // edgeTop / edgeBottom 用于回传视野外标记占用的贴边行位（供 GEX 越界标签避让）。
@@ -11727,6 +12628,105 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         ctx.restore();
       };
 
+      // 成本锚偏离信号绘制：在触发 K 线上打三角标记 + 文字，并画一条指向回归目标沿的虚线。
+      // 绿=极低回归支撑（预期回升），红=极高回归压力（预期回落）；与项目涨绿跌红配色一致。
+      // 分层标注（持仓变化二次确认，窗口 K=2；方向已反转）：
+      //   ✓ 仅表示「触发后持仓流量配合该方向」，统计上不保证更高命中率，勿当买卖点。
+      //   已确认(yes)  → 实心高亮 + ✓，实线虚线，标签「✓已确认」
+      //   未确认(no)   → 空心弱提示，标签「未确认」
+      //   确认中(pending)→ 浅色空心，标签「确认中」（尾部不足 K 根）
+      const drawCostAnchorZ = (ctx, chart, refSeries, state, width, height) => {
+        if (!ctx || !chart || !refSeries || !state || !Array.isArray(state.points) || !state.points.length) return;
+        const ts = chart.timeScale && chart.timeScale();
+        if (!ts || typeof ts.timeToCoordinate !== "function") return;
+        const clipRight = Math.max(1, width - getRightAxisWidth());
+        const compact = isPortraitCompact();
+        const marks = state.points.filter((p) => p.marked && p.dir !== 0);
+        // 只保留视野内、最近的若干条，避免文字刷屏
+        const visible = marks.filter((p) => {
+          const x = Number(ts.timeToCoordinate(Number(p.time)));
+          return Number.isFinite(x) && x >= 0 && x <= clipRight;
+        }).slice(-8);
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, clipRight, height);
+        ctx.clip();
+        const placed = [];
+        for (const p of visible) {
+          const x = Number(ts.timeToCoordinate(Number(p.time)));
+          const yPrice = Number(refSeries.priceToCoordinate(Number(p.price)));
+          const yAvg = Number(refSeries.priceToCoordinate(Number(p.longAvg)));
+          const isHigh = p.dir > 0;
+          const confirm = p.confirm === "yes" ? "yes" : (p.confirm === "no" ? "no" : "pending");
+          const solid = confirm === "yes";
+          const base = isHigh ? "240,84,106" : "38,194,129";
+          const alpha = solid ? 0.95 : (confirm === "no" ? 0.50 : 0.38);
+          const color = `rgba(${base},${alpha})`;
+          const lineAlpha = solid ? 0.5 : 0.22;
+          // 回归方向虚线：信号点 → 回归目标沿，箭头端在目标侧
+          if (Number.isFinite(yPrice) && Number.isFinite(yAvg)) {
+            ctx.save();
+            ctx.setLineDash(solid ? [3, 3] : [2, 4]);
+            ctx.strokeStyle = `rgba(${base},${lineAlpha})`;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(x, yPrice);
+            ctx.lineTo(x, yAvg);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            // 箭头端（目标沿处）
+            const ay = isHigh ? Math.max(yPrice, yAvg) : Math.min(yPrice, yAvg);
+            const dir = isHigh ? -1 : 1; // 极高→向下回归；极低→向上回归
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.moveTo(x, ay + dir * 6);
+            ctx.lineTo(x - 3.5, ay - dir * 2);
+            ctx.lineTo(x + 3.5, ay - dir * 2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          if (!Number.isFinite(yPrice)) continue;
+          // 三角标记：已确认=实心高亮 + ✓；未确认/确认中=空心弱提示
+          const ty = isHigh ? yPrice - 8 : yPrice + 8;
+          ctx.beginPath();
+          if (isHigh) { ctx.moveTo(x, ty - 5); ctx.lineTo(x - 4, ty + 3); ctx.lineTo(x + 4, ty + 3); }
+          else { ctx.moveTo(x, ty + 5); ctx.lineTo(x - 4, ty - 3); ctx.lineTo(x + 4, ty - 3); }
+          ctx.closePath();
+          if (solid) { ctx.fillStyle = color; ctx.fill(); }
+          else { ctx.lineWidth = 1.4; ctx.strokeStyle = color; ctx.stroke(); }
+          if (solid) {
+            ctx.font = `bold ${compact ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
+            ctx.fillStyle = "rgba(255,255,255,0.95)";
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillText("✓", x + 6, ty);
+          }
+          // 文字标签：文字本身说明方向 + 确认状态，避免只靠颜色区分
+          const suffix = solid ? " ✓已确认" : (confirm === "no" ? " 未确认" : " 确认中");
+          const label = (isHigh ? "极高·回归压力↓" : "极低·回归支撑↑") + suffix;
+          ctx.font = `bold ${compact ? 10 : 11}px ui-sans-serif, system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          let ly = isHigh ? ty - 12 : ty + 12;
+          for (let guard = 0; guard < 4; guard += 1) {
+            const hit = placed.some((q) => Math.abs(q.x - x) < 46 && Math.abs(q.y - ly) < 12);
+            if (!hit) break;
+            ly += isHigh ? -12 : 12;
+          }
+          placed.push({ x, y: ly });
+          if (ly < 6) ly = 6;
+          if (ly > height - 6) ly = height - 6;
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = "rgba(10,14,22,0.9)";
+          ctx.strokeText(label, x, ly);
+          ctx.fillStyle = color;
+          ctx.fillText(label, x, ly);
+        }
+        // 右上角状态角标已移除：用户不需要常驻角标，仅保留图上的极高/极低标注与箭头。
+        ctx.restore();
+      };
+
       // 标记逐笔 tick 数据的计算起始位置（时间轴竖直虚线）
       const drawTickStartMarker = (ctx, chart, startMs, width, height) => {
         if (!chart || !(Number(startMs) > 0)) return;
@@ -11785,6 +12785,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         } catch {}
         // 总持仓变化柱：与左图一致，绘制在图底条带，零轴居中，不侵占 K 线区域
         try { drawOiChangeBars(ctx, compareChart, comparePriceBars, w, h, getRightAxisWidth()); } catch {}
+        // 成本锚偏离 ±2σ 信号（位置提示，非买卖点）：右图独立数据与标注
+        if (showCostZOnPricePane(compareLastInterval)) {
+          try { drawCostAnchorZ(ctx, compareChart, comparePosAvgLongSeries, __compareCostZState, w, h); } catch {}
+        }
       };
       const scheduleCompareVpDraw = () => {
         if (__compareVpRaf) return;
@@ -11807,6 +12811,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const pts = positionAvgSeriesFor(comparePriceBars, compareLastInterval, compareLastResolvedSymbol || compareLastRequestedSymbol);
         try { comparePosAvgLongSeries.setData(normalizeIndicatorData(pts.long)); } catch {}
         try { comparePosAvgShortSeries.setData(normalizeIndicatorData(pts.short)); } catch {}
+        // 成本锚偏离信号：右图用自己的均价线/周期/分布缓存独立计算，不与主图串用
+        try {
+          __compareCostZState = showCostZOnPricePane(compareLastInterval)
+            ? buildCostAnchorZ(pts, comparePriceBars, compareLastInterval, costZProfileDigest(comparePriceBars, compareLastInterval, __comparePosCache), compareLastResolvedSymbol || compareLastRequestedSymbol)
+            : null;
+        } catch { __compareCostZState = null; }
 
       };
       // 右图交易品种与主图一致时复用同一份 tick 数据，无需单独拉取
@@ -12046,7 +13056,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           ? state.candleStyles[state.candleStyles.length - 1]
           : defaultFlowCandle({ time: t, open: o, high: h, low: l, close: c });
         try {
-          candleSeries.update({
+          updatePriceSeries(candleSeries, {
             time: t,
             open: o,
             high: h,
@@ -12184,7 +13194,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           const styled = state && state.settings.candOn
             ? state.candleStyles[state.candleStyles.length - 1]
             : defaultFlowCandle({ time: t, open: o, high: h, low: l, close: c });
-          try { compareSeries.update({ time: t, open: o, high: h, low: l, close: c, color: styled.color, borderColor: styled.borderColor, wickColor: styled.wickColor }); } catch {}
+          try { updatePriceSeries(compareSeries, { time: t, open: o, high: h, low: l, close: c, color: styled.color, borderColor: styled.borderColor, wickColor: styled.wickColor }); } catch {}
           try { __compareBarByTime.set(t, { time: t, open: o, high: h, low: l, close: c, volume: v, openInterest: oiValue }); } catch {}
           refreshCompareLowerPane(true);
           scheduleLoadCompareVp();
@@ -12248,8 +13258,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           // 价格轴缩放后刷新右图的越界贴边指引（墙体/关键位共用）
           scheduleCompareVpDraw();
         });
-        compareSeries = compareChart.addCandlestickSeries({
-          // TradingView 风格：绿涨红跌
+        compareSeries = addPriceSeries(compareChart, {
+          // TradingView 风格：绿涨红跌（面积图使用灰色渐变）
           upColor: "#26c281",
           downColor: "#f0546a",
           borderUpColor: "#26c281",
@@ -12261,7 +13271,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         // 主图均线指标（MA250 / EMA21/55/144）已移除
         comparePriceOiChangeHist = null;
         orderFlowCompareState = computeOrderFlowState(comparePriceBars, compareLastResolvedSymbol || compareLastRequestedSymbol, compareLastInterval, compareLastTick);
-        compareSeries.setData(orderFlowCandleData(comparePriceBars, orderFlowCompareState));
+        setPriceSeriesData(compareSeries, orderFlowCandleData(comparePriceBars, orderFlowCompareState));
         // 右图重建后 series 换新，先用右图自己的结论重画关键位线，再按右图周期触发独立分析
         try { syncCompareKeyLevelPriceLines(__compareLastRegimeAnalysis); } catch {}
         try { scheduleCompareAutoAnalysisIdle(); } catch {}
@@ -12292,6 +13302,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             const comparePosAvgPts = positionAvgSeriesFor(comparePriceBars, compareLastInterval, compareLastResolvedSymbol || compareLastRequestedSymbol);
             comparePosAvgLongSeries.setData(normalizeIndicatorData(comparePosAvgPts.long));
             comparePosAvgShortSeries.setData(normalizeIndicatorData(comparePosAvgPts.short));
+            // 成本锚偏离信号：右图重建时同步初始化，依赖刚建好的均价线 series
+            try {
+              __compareCostZState = showCostZOnPricePane(compareLastInterval)
+                ? buildCostAnchorZ(comparePosAvgPts, comparePriceBars, compareLastInterval, costZProfileDigest(comparePriceBars, compareLastInterval, __comparePosCache), compareLastResolvedSymbol || compareLastRequestedSymbol)
+                : null;
+            } catch { __compareCostZState = null; }
           } catch {}
         }
         compareMainSignalMarkers = orderFlowCompareState ? orderFlowCompareState.markers : [];
@@ -12299,56 +13315,47 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         scheduleOrderFlowDraw("compare");
         syncCompareGammaFlipPriceLine();
 
-        if (shouldShowAtmIvOnPricePane(compareLastInterval)) {
-          try {
-            comparePriceIvRawSeries = compareChart.addLineSeries({
-              priceScaleId: "iv",
-              color: "rgba(138, 122, 255, 0.28)",
-              lineWidth: 1,
-              lineStyle: 2,
-              priceLineVisible: false,
-              lastValueVisible: false,
-              crosshairMarkerVisible: false,
-              priceFormat: ivPriceFormat,
-              title: "",
-            });
-            comparePriceIvSeries = compareChart.addLineSeries({
-              priceScaleId: "iv",
-              color: "rgba(138, 122, 255, 0.95)",
-              lineWidth: 2,
-              lineType: 2,
-              priceLineVisible: false,
-              lastValueVisible: false,
-              crosshairMarkerRadius: 2,
-              priceFormat: ivPriceFormat,
-              title: "",
-            });
-            const compareIvInitToDraw = isAtmIvExpired(compareLastAtmIvFlow, bars, compareLastInterval) ? [] : compareLastAtmIvFlow;
-            comparePriceIvRawSeries.setData(buildIvLineData(compareIvInitToDraw));
-            comparePriceIvSeries.setData(buildSmoothedIvLineData(compareIvInitToDraw));
-            compareChart.priceScale("iv").applyOptions({ visible: false, scaleMargins: { top: 0.12, bottom: 0.12 } });
-          } catch {}
-        }
-
-        if (SHOW_SKEW_ON_PRICE_PANE) {
-          try {
-            compareSkewHist = compareChart.addHistogramSeries({
-              priceScaleId: "skew-overlay",
-              priceLineVisible: false,
-              lastValueVisible: false,
-              base: 0,
-              lineWidth: 3,
-              priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-              title: "",
-            });
-            compareSkewHist.setData(buildSkewHistogramData(compareLastSkewFlow));
-            compareChart.priceScale("skew-overlay").applyOptions({ visible: false, scaleMargins: SKEW_OVERLAY_SCALE_MARGINS });
-          } catch {}
+        // 右图平值隐波叠加：与左图一致，series 常驻，开关只决定是否填充数据
+        try {
+          // 原始值：半透明细线，作为平滑主线的背景参照
+          comparePriceIvRawSeries = compareChart.addLineSeries({
+            priceScaleId: "iv",
+            color: "rgba(138, 122, 255, 0.28)",
+            lineWidth: 1,
+            lineStyle: 2,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+            priceFormat: ivPriceFormat,
+            title: "",
+          });
+          // 平滑主线：EMA，粗且醒目
+          comparePriceIvSeries = compareChart.addLineSeries({
+            priceScaleId: "iv",
+            color: "rgba(138, 122, 255, 0.95)",
+            lineWidth: 2,
+            lineType: 2,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerRadius: 2,
+            priceFormat: ivPriceFormat,
+            title: "",
+          });
+          const compareIvInitToDraw = shouldShowAtmIvOnPricePane(compareLastInterval)
+            ? (isAtmIvExpired(compareLastAtmIvFlow, bars, compareLastInterval) ? [] : compareLastAtmIvFlow)
+            : [];
+          comparePriceIvRawSeries.setData(buildIvLineData(compareIvInitToDraw));
+          comparePriceIvSeries.setData(buildSmoothedIvLineData(compareIvInitToDraw));
+          compareChart.priceScale("iv").applyOptions({ visible: false, scaleMargins: { top: 0.12, bottom: 0.12 } });
+        } catch {}
+        if (SHOW_SKEW_ON_PRICE_PANE && compareSkewHist) {
+          try { compareSkewHist.setData(buildSkewHistogramData(compareLastSkewFlow)); } catch {}
+          try { compareChart.priceScale("skew-overlay").applyOptions({ visible: false, scaleMargins: SKEW_OVERLAY_SCALE_MARGINS }); } catch {}
         }
         compareSkewChart = null;
         compareSkewZeroLine = null;
         compareSkewIvGuideSeries = null;
-        decorateSkewIvComboTitle(document.getElementById("compareSkewChartTitle"), compareLastSkewFlow, compareLastAtmIvFlow);
+        decorateSkewIvComboTitle(document.getElementById("compareSkewChartTitle"), compareLastSkewFlow, shouldShowAtmIvOnPricePane(compareLastInterval) ? compareLastAtmIvFlow : []);
 
         // 副图（PTT CVD/OI 连续线）已移除
         compareCvdChart = null;
@@ -12525,8 +13532,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           // 价格轴滚轮/拖拽会改变视野范围，重画布以刷新越界贴边指引（墙体/关键位共用）
           schedulePriceVpDraw();
         });
-        candleSeries = priceChart.addCandlestickSeries({
-          // TradingView 风格：绿涨红跌
+        candleSeries = addPriceSeries(priceChart, {
+          // TradingView 风格：绿涨红跌（面积图使用灰色渐变）
           upColor: "#26c281",
           downColor: "#f0546a",
           borderUpColor: "#26c281",
@@ -12628,9 +13635,15 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           __posAvgAnnotations = [];
           updatePosAvgRegime(null, null);
         }
+        // 成本锚偏离信号（仅在开关开启且均价线可用时计算）
+        try {
+          __costZState = showCostZOnPricePane(lastInterval)
+            ? buildCostAnchorZ(positionAvgSeriesFor(priceBars, lastInterval), priceBars, lastInterval, costZProfileDigest(priceBars), lastResolvedSymbol || lastRequestedSymbol)
+            : null;
+        } catch { __costZState = null; }
         orderFlowMainState = computeOrderFlowState(priceBars, lastResolvedSymbol || lastRequestedSymbol, lastInterval, lastTick);
         const flowBars = orderFlowCandleData(bars, orderFlowMainState);
-        candleSeries.setData(flowBars);
+        setPriceSeriesData(candleSeries, flowBars);
         refreshMainSignalMarkers();
         refreshVwapStdev();
         syncGammaFlipPriceLine();
@@ -12654,58 +13667,49 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         // 兜底自动分析：GEX 回调可能早于此或品种无期权，这里确保数据就绪后仍能触发（内部去重）
         try { scheduleAutoGexAnalysisIdle(); } catch {}
 
-        if (shouldShowAtmIvOnPricePane(lastInterval)) {
-          try {
-            // 原始值：半透明细线，作为平滑主线的背景参照
-            priceIvRawSeries = priceChart.addLineSeries({
-              priceScaleId: "iv",
-              color: "rgba(138, 122, 255, 0.28)",
-              lineWidth: 1,
-              lineStyle: 2,
-              priceLineVisible: false,
-              lastValueVisible: false,
-              crosshairMarkerVisible: false,
-              priceFormat: ivPriceFormat,
-              title: "",
-            });
-            // 平滑主线：EMA，粗且醒目
-            priceIvSeries = priceChart.addLineSeries({
-              priceScaleId: "iv",
-              color: "rgba(138, 122, 255, 0.95)",
-              lineWidth: 2,
-              lineType: 2,
-              priceLineVisible: false,
-              lastValueVisible: false,
-              crosshairMarkerRadius: 2,
-              priceFormat: ivPriceFormat,
-              title: "",
-            });
-            const ivInitToDraw = isAtmIvExpired(lastAtmIvFlow, bars, lastInterval) ? [] : lastAtmIvFlow;
-            priceIvRawSeries.setData(buildIvLineData(ivInitToDraw));
-            priceIvSeries.setData(buildSmoothedIvLineData(ivInitToDraw));
-            priceChart.priceScale("iv").applyOptions({ visible: false, scaleMargins: { top: 0.12, bottom: 0.12 } });
-          } catch {}
-        }
-
-        if (SHOW_SKEW_ON_PRICE_PANE) {
-          try {
-            skewHist = priceChart.addHistogramSeries({
-              priceScaleId: "skew-overlay",
-              priceLineVisible: false,
-              lastValueVisible: false,
-              base: 0,
-              lineWidth: 3,
-              priceFormat: { type: "price", precision: 2, minMove: 0.01 },
-              title: "",
-            });
-            skewHist.setData(buildSkewHistogramData(lastSkewFlow));
-            priceChart.priceScale("skew-overlay").applyOptions({ visible: false, scaleMargins: SKEW_OVERLAY_SCALE_MARGINS });
-          } catch {}
+        // 主图平值隐波叠加：无论开关状态都创建 series（关闭时数据为空、不占价格轴），
+        // 这样工具栏开关切换时只需 setData 刷新，不必整图重建。
+        try {
+          // 原始值：半透明细线，作为平滑主线的背景参照
+          priceIvRawSeries = priceChart.addLineSeries({
+            priceScaleId: "iv",
+            color: "rgba(138, 122, 255, 0.28)",
+            lineWidth: 1,
+            lineStyle: 2,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+            priceFormat: ivPriceFormat,
+            title: "",
+          });
+          // 平滑主线：EMA，粗且醒目
+          priceIvSeries = priceChart.addLineSeries({
+            priceScaleId: "iv",
+            color: "rgba(138, 122, 255, 0.95)",
+            lineWidth: 2,
+            lineType: 2,
+            priceLineVisible: false,
+            lastValueVisible: false,
+            crosshairMarkerRadius: 2,
+            priceFormat: ivPriceFormat,
+            title: "",
+          });
+          const ivInitToDraw = shouldShowAtmIvOnPricePane(lastInterval)
+            ? (isAtmIvExpired(lastAtmIvFlow, bars, lastInterval) ? [] : lastAtmIvFlow)
+            : [];
+          priceIvRawSeries.setData(buildIvLineData(ivInitToDraw));
+          priceIvSeries.setData(buildSmoothedIvLineData(ivInitToDraw));
+          priceChart.priceScale("iv").applyOptions({ visible: false, scaleMargins: { top: 0.12, bottom: 0.12 } });
+        } catch {}
+        if (SHOW_SKEW_ON_PRICE_PANE && skewHist) {
+          try { skewHist.setData(buildSkewHistogramData(lastSkewFlow)); } catch {}
+          try { priceChart.priceScale("skew-overlay").applyOptions({ visible: false, scaleMargins: SKEW_OVERLAY_SCALE_MARGINS }); } catch {}
         }
         skewChart = null;
         skewZeroLine = null;
         skewIvGuideSeries = null;
-        decorateSkewIvComboTitle(document.getElementById("skewChartTitle"), lastSkewFlow, lastAtmIvFlow);
+        // 图表重建路径会重新填充隐波数据；关闭时数据为空
+        decorateSkewIvComboTitle(document.getElementById("skewChartTitle"), lastSkewFlow, shouldShowAtmIvOnPricePane(lastInterval) ? lastAtmIvFlow : []);
 
         // 副图（PTT CVD/OI 连续线）已移除
 
@@ -12837,6 +13841,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const syncActive = !!(runOpts && runOpts.syncActive);
         if (__loading) {
           __pendingRequested = String(requestedOverride || document.getElementById("sym")?.value || __pendingRequested || "").trim();
+          __pendingKeyHint = `${String(document.getElementById("interval")?.value || "").trim().toLowerCase()}`;
           __pending = true;
           if (syncActive) __syncMainActive = true;
           return;
@@ -12848,7 +13853,11 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const requested = String(requestedOverride || document.getElementById("sym").value || "").trim();
         const exchange = String(document.getElementById("exchange").value || "AUTO").trim().toUpperCase();
         const contractMode = String(syncContractModeByInput(requested) || "main").trim().toLowerCase();
-        const interval = String(document.getElementById("interval").value || "1h").trim().toLowerCase();
+        // 周期（含 1d-seat 席位模式）是显式切换：必须真正重跑一次，
+        // 不能被 runSafe 末尾「排队请求与已完成 key 一致就丢弃」的优化吞掉。
+        try { __lastCompletedKey = ""; } catch {}
+        const rawInterval = String(document.getElementById("interval").value || "1d").trim().toLowerCase();
+        const interval = normalizeInterval(rawInterval);   // 1d-seat -> 1d（请求 K 线用）
         const limit = Number(document.getElementById("limit").value || 1200);
         if (!requested) {
           showErr("请输入品种或合约，例如：au / au2608 / SHFE.au2608");
@@ -12939,6 +13948,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         lastRequestedSymbol = requested;
         lastResolvedSymbol = resolved;
         lastInterval = interval;
+        lastRawInterval = rawInterval;
         lastTick = tick;
         lastVolumeMultiple = volumeMultiple;
         lastExchange = String(params.exchange || exchange);
@@ -12950,6 +13960,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           if (prevSym !== nextSym) {
             __mainPosCache.last = null;
             __comparePosCache.last = null;
+            __seatProfileStore = { key: "", at: 0, data: null, inFlight: false, error: "", date: "" };
+            // 席位栏跟随图表切品种：品种变更后主动拉数并刷新席位页签，
+            // 否则在非 1d-seat 周期下，席位栏会停留在上一品种（或显示空）。
+            // 此时 lastResolvedSymbol 已更新为新品种；inFlight 保护可避免与
+            // 1d-seat 下 drawPriceVp 触发的加载重复请求。
+            try { ensureSeatProfile(false); } catch {}
             // 方案1：换品种时清空锚点桶与序列缓存，避免沿用上一品种的持仓成本
             __posAvgAnchorStore.clear();
             for (const store of [__posTickStore, __posTickStoreOpen]) {
@@ -12985,14 +14001,14 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 
         setMainSubchartTitles();
         buildCharts(bars, cvdOsc, ivHistory, [], tick, false, []);
-        if (shouldShowAtmIvOnPricePane(interval)) {
-          loadAtmvolHistory(resolved || requested, exchange, contractMode, interval, bars).then((nextIv) => {
-            if (historySeq !== __mainHistoryRequestSeq || lastResolvedSymbol !== resolved || lastInterval !== interval) return;
-            applyMainSkewIvHistory(bars, null, Array.isArray(nextIv) ? nextIv : [], true);
-            refreshMainLowerPane(true);
-            schedulePriceVpDraw();
-          }).catch(() => {});
-        }
+        // 历史平值隐波数据照常请求（接口同时带回隐波分位，自选/右上角 chip 依赖），
+        // 是否画到主图由开关 shouldShowAtmIvOnPricePane 决定。
+        loadAtmvolHistory(resolved || requested, exchange, contractMode, interval, bars).then((nextIv) => {
+          if (historySeq !== __mainHistoryRequestSeq || lastResolvedSymbol !== resolved || lastInterval !== interval) return;
+          applyMainSkewIvHistory(bars, null, Array.isArray(nextIv) ? nextIv : [], true);
+          refreshMainLowerPane(true);
+          schedulePriceVpDraw();
+        }).catch(() => {});
         loadSkewHistory(resolved || requested, exchange, contractMode, interval, bars).then((nextSkew) => {
           if (historySeq !== __mainHistoryRequestSeq || lastResolvedSymbol !== resolved || lastInterval !== interval) return;
           applyMainSkewIvHistory(bars, Array.isArray(nextSkew) ? nextSkew : [], null);
@@ -13138,14 +14154,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         buildCompareChart(bars, cvdOsc, compareIvHistory, [], compareLastTick, false, []);
         const historySymbol = compareLastResolvedSymbol;
         const historyInterval = compareLastInterval;
-        if (shouldShowAtmIvOnPricePane(compareLastInterval)) {
-          loadAtmvolHistory(historySymbol || requested, exchange, contractMode, interval, bars).then((nextIv) => {
-            if (compareHistorySeq !== __compareHistoryRequestSeq || !__splitViewOn || compareLastResolvedSymbol !== historySymbol || compareLastInterval !== historyInterval) return;
-            applyCompareSkewIvHistory(bars, null, Array.isArray(nextIv) ? nextIv : [], true);
-            refreshCompareLowerPane(true);
-            scheduleCompareVpDraw();
-          }).catch(() => {});
-        }
+        // 与主图一致：历史隐波照常请求（带回隐波分位），是否画线由开关决定
+        loadAtmvolHistory(historySymbol || requested, exchange, contractMode, interval, bars).then((nextIv) => {
+          if (compareHistorySeq !== __compareHistoryRequestSeq || !__splitViewOn || compareLastResolvedSymbol !== historySymbol || compareLastInterval !== historyInterval) return;
+          applyCompareSkewIvHistory(bars, null, Array.isArray(nextIv) ? nextIv : [], true);
+          refreshCompareLowerPane(true);
+          scheduleCompareVpDraw();
+        }).catch(() => {});
         loadSkewHistory(historySymbol || requested, exchange, contractMode, interval, bars).then((nextSkew) => {
           if (compareHistorySeq !== __compareHistoryRequestSeq || !__splitViewOn || compareLastResolvedSymbol !== historySymbol || compareLastInterval !== historyInterval) return;
           applyCompareSkewIvHistory(bars, Array.isArray(nextSkew) ? nextSkew : [], null);
@@ -13195,8 +14210,10 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       const runSafe = async (requestedOverride = "", opts = {}) => {
         const resetMainView = !!(opts && opts.resetMainView);
         const resetCompareView = !!(opts && opts.resetCompareView);
+        // 排队中再切周期/模式：记录排队请求的周期，避免「切 1d 排队、又切 1d-seat」时被丢弃
         if (__loading) {
           __pendingRequested = String(requestedOverride || document.getElementById("sym")?.value || __pendingRequested || "").trim();
+          __pendingKeyHint = `${String(document.getElementById("interval")?.value || "").trim().toLowerCase()}`;
           __pendingRequestedAt = Date.now();
           __pendingResetMainView = __pendingResetMainView || resetMainView;
           __pendingResetCompareView = __pendingResetCompareView || resetCompareView;
@@ -13251,7 +14268,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             __pendingResetCompareView = false;
             // 切走又切回：排队的请求与刚加载完成的一致，说明用户已经绕回来了，
             // 不必再拉一遍 K 线/GEX（那会让切回变慢），直接复用刚加载好的图表。
-            const pendingKey = `${String(pendingRequested || "").trim().toUpperCase()}|${String(document.getElementById("interval")?.value || lastInterval || "").trim().toLowerCase()}`;
+            const pendingKey = `${String(pendingRequested || "").trim().toUpperCase()}|${String(__pendingKeyHint || normalizeInterval(document.getElementById("interval")?.value || lastInterval || "")).trim().toLowerCase()}`;
+            __pendingKeyHint = "";
             if (pendingKey === __lastCompletedKey && !(__syncMainActive)) {
               return;
             }
@@ -13345,7 +14363,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
       };
       const selectWorkbenchSidebarTab = (name) => {
-        const selected = ["watchlist", "picks", "pool"].includes(name) ? name : "watchlist";
+        const selected = ["watchlist", "picks", "pool", "seat"].includes(name) ? name : "watchlist";
         document.querySelectorAll("[data-sidebar-tab]").forEach((btn) => {
           const on = btn.dataset.sidebarTab === selected;
           btn.classList.toggle("is-active", on);
@@ -13354,8 +14372,33 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         document.getElementById("sidebarWatchlist")?.classList.toggle("is-active", selected === "watchlist");
         document.getElementById("sidebarPicks")?.classList.toggle("is-active", selected === "picks");
         document.getElementById("sidebarPool")?.classList.toggle("is-active", selected === "pool");
+        document.getElementById("sidebarSeat")?.classList.toggle("is-active", selected === "seat");
         if (selected === "picks") loadPicksSidebar(false);
+        if (selected === "seat") { try { renderSeatPane(); ensureSeatProfile(true); } catch {} }
       };
+
+      // 主图平值隐波叠加开关按钮：默认关闭，点击后即时生效（仅该叠加层 setData，不重建整图）
+      const syncWorkbenchIvBtn = () => {
+        const btn = document.getElementById("btnWorkbenchIv");
+        if (!btn) return;
+        btn.classList.toggle("is-active", !!__workbenchIvOn);
+        btn.setAttribute("aria-pressed", __workbenchIvOn ? "true" : "false");
+        btn.title = `显示或隐藏主图平值隐波（15m 及以上周期生效，${__workbenchIvOn ? "当前已开启" : "当前已关闭"}）`;
+      };
+      const setWorkbenchIvOn = (on) => {
+        __workbenchIvOn = !!on;
+        try { localStorage.setItem(WORKBENCH_IV_TOGGLE_KEY, __workbenchIvOn ? "1" : "0"); } catch {}
+        syncWorkbenchIvBtn();
+        try {
+          syncMainIvOverlay();
+        } catch {}
+        // 低延迟轮询（分钟周期边界刷新）依赖开关状态，切换后重新调度
+        try { syncLowLatencySubchartPolling(); } catch {}
+      };
+      document.getElementById("btnWorkbenchIv")?.addEventListener("click", () => {
+        setWorkbenchIvOn(!__workbenchIvOn);
+      });
+      syncWorkbenchIvBtn();
 
       document.getElementById("btnWorkbenchCrosshair").addEventListener("click", () => {
         __workbenchCrosshairOn = !__workbenchCrosshairOn;
@@ -13413,7 +14456,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           // 双图模式下右图按自己的周期独立更新；同合约同周期时直接复用主图结果，避免重复调模型。
           if (__splitViewOn) {
             const cSym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim().toUpperCase();
-            const cItv = String(compareLastInterval || "15m").trim().toLowerCase() || "15m";
+            const cItv = String(compareLastInterval || "1h").trim().toLowerCase() || "1h";
             const mSym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
             if (cSym && cItv && r && r.ok && cItv === String(lastInterval).trim().toLowerCase() && cSym === mSym) {
               __compareLastRegimeAnalysis = r;
@@ -13464,7 +14507,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           if (!r || !r.ok) throw new Error("no-analysis");
           const cBars = isCompare ? (Array.isArray(comparePriceBars) ? comparePriceBars : []) : null;
           const cSym = String(compareLastResolvedSymbol || compareLastRequestedSymbol || "").trim();
-          const cItv = String(compareLastInterval || "15m").trim().toLowerCase() || "15m";
+          const cItv = String(compareLastInterval || "1h").trim().toLowerCase() || "1h";
           const detailBars = isCompare ? cBars : undefined;
           const payload = isCompare ? buildRegimeAnalysisPayload(cBars, cItv, cSym) : buildRegimeAnalysisPayload();
           if (!payload) throw new Error("no-payload");
@@ -13475,7 +14518,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
               symbol: isCompare ? cSym : String(lastResolvedSymbol || lastRequestedSymbol || "").trim(),
               exchange: String(lastExchange || "AUTO"),
               contract_mode: String(lastContractMode || "main"),
-              interval: isCompare ? cItv : String(lastInterval || "1h"),
+              interval: isCompare ? cItv : String(lastInterval || "1d"),
               lastBarTime: currentLastBarTime(detailBars),
               ...payload,
             });
@@ -13690,7 +14733,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           prewarmMainPoolNeighbors();
           prewarmSymbol(
             String(lastRequestedSymbol || document.getElementById("sym")?.value || "").trim(),
-            String(lastInterval || document.getElementById("interval")?.value || "1h").trim().toLowerCase() || "1h",
+            normalizeInterval(lastInterval || document.getElementById("interval")?.value || "1d") || "1d",
             String(lastExchange || document.getElementById("exchange")?.value || "AUTO").trim().toUpperCase() || "AUTO",
             String(lastContractMode || document.getElementById("contractMode")?.value || "main").trim().toLowerCase() || "main",
             true
@@ -13817,11 +14860,32 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           try { if (comparePosAvgPeakSeries) compareChart.removeSeries(comparePosAvgPeakSeries); } catch {}
           comparePosAvgLongSeries = null;
           comparePosAvgShortSeries = null;
+          __compareCostZState = null;
         }
       };
-      for (const id of ["mainHighVwapToggle", "mainHighEmaToggle", "mainHighPosAvgToggle"]) {
+      for (const id of ["mainHighVwapToggle", "mainHighEmaToggle", "mainHighPosAvgToggle", "mainHighCostZToggle"]) {
         document.getElementById(id)?.addEventListener("change", refreshMainOverlayFromControls);
       }
+      // 主图样式（K 线 / 面积图）：series 类型只能在建图时确定，切换后原地重建两张图。
+      const syncChartStyleControls = () => {
+        for (const btn of document.querySelectorAll("[data-chart-style]")) {
+          const active = btn.getAttribute("data-chart-style") === __chartStyle;
+          btn.classList.toggle("is-active", active);
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+      };
+      const setChartStyle = (next) => {
+        const style = next === "area" ? "area" : "candlestick";
+        if (style === __chartStyle) return;
+        __chartStyle = style;
+        try { localStorage.setItem(CHART_STYLE_STORAGE_KEY, style); } catch {}
+        syncChartStyleControls();
+        if (__hasLoadedOnce) reloadCurrentView(0, false, false, true);
+      };
+      for (const btn of document.querySelectorAll("[data-chart-style]")) {
+        btn.addEventListener("click", () => setChartStyle(btn.getAttribute("data-chart-style")));
+      }
+      syncChartStyleControls();
       for (const [id, pane] of [["priceChart", "main"], ["comparePriceChart", "compare"]]) {
         const el = document.getElementById(id);
         if (!el) continue;
@@ -13841,7 +14905,20 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       loadSecondaryPrewarmPref();
       loadOrderFlowSettings();
       loadVwapStdevSettings();
-      try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema"), posavg: readMainOverlayToggle("posavg") }); } catch {}
+      // 一次性迁移：成本锚偏离回归信号改为默认开启，升级旧浏览器里已持久化的 costz:false。
+      try {
+        const COSTZ_DEFAULT_ON_MIG = "gex.costz_default_on.v1";
+        if (localStorage.getItem(COSTZ_DEFAULT_ON_MIG) !== "1") {
+          let savedOverlay = null;
+          try { savedOverlay = JSON.parse(localStorage.getItem(MAIN_OVERLAY_TOGGLE_KEY) || "null"); } catch {}
+          if (savedOverlay && typeof savedOverlay === "object") {
+            savedOverlay = { ...savedOverlay, costz: true };
+            try { localStorage.setItem(MAIN_OVERLAY_TOGGLE_KEY, JSON.stringify(savedOverlay)); } catch {}
+          }
+          try { localStorage.setItem(COSTZ_DEFAULT_ON_MIG, "1"); } catch {}
+        }
+      } catch {}
+      try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema"), posavg: readMainOverlayToggle("posavg"), costz: readMainOverlayToggle("costz") }); } catch {}
       window.addEventListener("resize", () => {
         syncSplitViewButton();
         if (isSplitViewAllowed()) return;

@@ -53,7 +53,7 @@ class PicksTests(unittest.TestCase):
 
     def _res(self, sym='l', score=72, bias='多', resolved='DCE.test999', engine='rule', spot=123.4, last_close=1240.0):
         return {'ok': True, 'symbol': sym, 'resolved_symbol': resolved, 'score': score, 'bias': bias,
-                'dims': {'trend': {'available': True, 'signal': 1 if score > 0 else -1, 'score': abs(score), 'desc': 'test'}},
+                'dims': {'fundamental': {'available': True, 'signal': 1 if score > 0 else -1, 'score': abs(score), 'desc': 'test'}},
                 'vol_metrics': {'atmv_percentile': 55.0}, 'updated_at': time.strftime('%Y-%m-%d %H:%M'), 'engine': engine,
                 'spot': spot, 'lastClose': last_close}
 
@@ -81,7 +81,7 @@ class PicksTests(unittest.TestCase):
         self.assertTrue(row['certified'])
         self.assertGreaterEqual(len(row['supports']) + len(row['resistances']), 1)
         self.assertGreaterEqual(row['pick_score'], 0)
-        self.assertEqual(row['reasons'][0]['key'], 'trend')
+        self.assertEqual(row['reasons'][0]['key'], 'fundamental')
 
     def test_structure_short_conflict_downgraded(self):
         # 六维偏多，但日线结构显示价格在密集带下方 → 冲突降权

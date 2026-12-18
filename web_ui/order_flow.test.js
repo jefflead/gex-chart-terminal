@@ -12,6 +12,16 @@ test("Order Flow HUD is hidden by default", () => {
   assert.equal(OrderFlow.normalizeSettings({ showHUD: true }).showHUD, true);
 });
 
+test("Order Flow visual extras are off by default", () => {
+  assert.equal(OrderFlow.DEFAULTS.candOn, false);
+  assert.equal(OrderFlow.DEFAULTS.lineGlow, false);
+  assert.equal(OrderFlow.DEFAULTS.markOn, false);
+  const settings = OrderFlow.normalizeSettings({});
+  assert.equal(settings.candOn, false);
+  assert.equal(settings.lineGlow, false);
+  assert.equal(settings.markOn, false);
+});
+
 test("splits volume from the close location exactly like the Pine formula", () => {
   const state = OrderFlow.compute([bar(1, 12, 20, 10, 17.5, 100)], {}, { mintick: 0.25 });
   assert.equal(state.buyVol[0], 75);

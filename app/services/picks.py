@@ -268,7 +268,6 @@ def build_pick_row(
                 }
             )
         reasons.sort(key=lambda x: abs(float(x.get("score") or 0)), reverse=True)
-    trend = dims.get("trend") if isinstance(dims.get("trend"), dict) else {}
     today = _freshness(res)
 
     row: Dict[str, object] = {
@@ -288,11 +287,6 @@ def build_pick_row(
         "partial": bool(res.get("partial")),
         "six_dir_value": six_dir,
         "reasons": reasons[:_DIM_REASON_LIMIT],
-        "trend": {
-            "signal": trend.get("signal"),
-            "label": str(trend.get("label") or ""),
-            "desc": str(trend.get("desc") or trend.get("evidence") or "")[:120],
-        },
         # —— 自动支撑阻力分析（日线）合并结果 ——
         "dir_value": dir_v,
         "direction": _dir_label(dir_v),

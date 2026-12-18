@@ -70,3 +70,40 @@ def api_seat_net_prewarm_status():
     except Exception as e:
         return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
+
+@router.get("/api/seat_profile")
+def api_seat_profile(
+    symbol: str = Query(default="au"),
+    date: str = Query(default=""),
+    exchange: str = Query(default="AUTO"),
+    contract_mode: str = Query(default="exact"),
+):
+    """1d-seat 机构持仓分布：某合约某交易日的会员持仓（多头/空头/净头寸）。
+
+    数据源与调研一致（交易所会员排名前 20），按会员返回并按 |净头寸| 降序。
+    """
+    try:
+        from app.services.seat import seat_profile as _seat_profile
+        try:
+            from app.services.symbols import _resolve_chart_symbol as _rcs
+        except Exception:
+            _rcs = None
+    except Exception:
+        from app.services.seat import seat_profile as _seat_profile
+        _rcs = None
+    try:
+        resolved = None
+        if _rcs is not None:
+            try:
+                resolved = _rcs(symbol, exchange=exchange, contract_mode=contract_mode)
+            except Exception:
+                resolved = None
+        sym_for_profile = resolved or symbol
+        data = _seat_profile(sym_for_profile, date_key=date, exchange=exchange)
+        if not isinstance(data, dict):
+            data = {"ok": False, "error": "empty seat_profile result"}
+        return JSONResponse(data)
+    except Exception as e:
+        logger.exception("seat_profile api failed")
+        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
+
