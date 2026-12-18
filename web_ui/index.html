@@ -12326,6 +12326,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           const chg = Number(m.net_chg);
           const chgCls = Number.isFinite(chg) && chg !== 0 ? (chg > 0 ? "is-up" : "is-down") : "";
           const chgTxt = hasChg ? fmtChg(chg) : "--";
+          // 净头寸方向那一边的持仓成本价（后端按每日持仓变化×当日收盘价加权估算）。
+          // 净多取多头成本、净空取空头成本；无成本值（日线尚未预热）时不显示。
+          const costSide = net > 0 ? "多" : (net < 0 ? "空" : "");
+          const costVal = Number(net > 0 ? m.long_cost : (net < 0 ? m.short_cost : NaN));
+          const costTxt = Number.isFinite(costVal) && costVal > 0
+            ? `<span class="seat-cost ${net > 0 ? "is-long" : "is-short"}" title="${costSide}头持仓成本（近似估算）">${costSide}成本 ${costVal.toFixed(2)}</span>`
+            : "";
           const days = Number(m.net5_days);
           const daysTxt = Number.isFinite(days) ? `${days}/${data.net5_dates ? data.net5_dates.length : 5}日` : "";
           // 当日变化序列：优先用后端 net5_chg（交易所公布的当日增减）；
