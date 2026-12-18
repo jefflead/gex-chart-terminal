@@ -566,6 +566,11 @@ SIXDIM_AUTO_GEX_POLL_SEC = max(2, int(os.environ.get("SIXDIM_AUTO_GEX_POLL_SEC",
 SIXDIM_AUTO_SYMBOL_GAP_SEC = max(0.0, float(os.environ.get("SIXDIM_AUTO_SYMBOL_GAP_SEC", "3")))
 
 
+# 前端打开图表时是否自动跑支撑压力研判并画线（默认开）。
+# 由 /api/runtime_stats 下发给前端的 regime_auto_analysis 字段控制 __regimeAutoEnabled。
+REGIME_AUTO_ANALYSIS_ENABLED = str(os.environ.get("REGIME_AUTO_ANALYSIS_ENABLED", "1")).strip().lower() not in ("0", "false", "off", "no")
+
+
 GEX_REGIME_DISK_CACHE_DIR = DATA_DIR / "regime_analysis_cache"
 # 持仓均价线/持仓结构规则评分缓存（支撑阻力研判框架分析逻辑依赖）
 POS_AVG_CACHE_PATH = DATA_DIR / "pos_avg_cache.json"

@@ -13,7 +13,6 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -729,21 +728,30 @@ def _stop_seat_net_prewarm_thread() -> None:
 # 缓存 data/seat_daily/{EX}_{VAR}_{DATE}.json；本函数只做读缓存 + 轻量补齐。
 # ============================================================================
 
+# ============================================================================
+
 def _seat_price_by_date(exchange: str, variety: str, date_key: str, contract_sym: str = ""):
     """取该品种日线收盘价映射 {YYYY-MM-DD: close}（用于席位成本估算）。
 
-    只读 svc 已有日线缓存；缺缓存直接返回空，绝不主动订阅/预热行情。
-    席位成本线是附加信息，不能为它往单线程行情队列插入日线订阅——否则会
-    把切品种要用的主图 K 线订阅堵在队列后面，表现为"切品种切不动"。
-    主图主动切到 1d 周期看过该品种后，日线缓存存在，这里自然就能显示成本线。
+    只读主图已有的日线缓存，绝不主动订阅任何行情。席位分布只在 1d-seat 周期展示，
+    此时主图订阅的正是日线，缓存天然存在；缓存未命中（刚切品种、主图日线尚未就绪）
+    就返回空成本，前端 6.5s 后会自动重拉补齐。这样席位请求永不往行情队列插任务，
+    切品种时不会把主图 K 线订阅堵在后面。
     """
     try:
         ex = str(exchange or "AUTO").strip().upper()
-        sym = f"{ex}.{variety.lower()}" if ex and ex != "AUTO" else variety.lower()
+        var = str(variety or "").strip().upper()
+        var_code = var.lower() if ex != "CZCE" else var   # 郑商所品种代码行情用大写
+        sym = f"{ex}.{var_code}" if ex and ex != "AUTO" else var_code
         bar_seconds = int(INTERVAL_TO_BAR_SECONDS.get("1d") or 86400)
         if contract_sym:
-            # 指定了具体合约（如次主力 rb2703）时直接用它取价，和席位聚合口径保持一致
-            cand = f"{ex}.{contract_sym.lower()}" if ex and ex != "AUTO" else contract_sym.lower()
+            # 指定了具体合约（如次主力 rb2703）时直接用它取价，和席位聚合口径保持一致。
+            # 大小写必须和主图日线订阅一致：SHFE/DCE/INE 等用小写(rb2705)，
+            # 但郑商所 CZCE 的行情代码是大写(MA703/AP705)，小写会取不到日线缓存，
+            # 导致 MA/AP 等郑商所品种成本价一直为空。
+            cs = str(contract_sym).strip()
+            cs = cs.upper() if ex == "CZCE" else cs.lower()
+            cand = f"{ex}.{cs}" if ex and ex != "AUTO" else cs
         else:
             # 直接传品种代码会被 tq 服务拒（SHFE.rb 不存在），先解析成主力合约
             try:
@@ -752,8 +760,8 @@ def _seat_price_by_date(exchange: str, variety: str, date_key: str, contract_sym
             except Exception:
                 resolved = ""
             cand = resolved if (resolved and "." in resolved) else sym
-        # 只读已缓存日线：没有订阅就返回空，绝不为成本线主动订阅行情（会堵切品种）。
-        # 用户主动看过该品种日线后缓存自然存在，成本线下次即可显示。
+        # 只读主图已有的日线缓存：未命中就返回空（前端稍后自动重拉），
+        # 绝不主动订阅——席位请求往行情队列插任务会堵住切品种。
         cached = svc.cached_klines(cand, bar_seconds)
         if cached is None:
             return {}

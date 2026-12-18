@@ -14,6 +14,9 @@ logger = logging.getLogger("tq_service")
 
 
 TQ_API_INIT_TIMEOUT_SEC = max(5.0, float(os.environ.get("TQ_API_INIT_TIMEOUT_SEC", "120")))
+# 退出时 TqApi.close() 断连可能长时间阻塞（网络等待 / 内部线程 join）。
+# 放到独立 daemon 线程里执行并限时等待，超时即放弃，避免把整个 shutdown 拖死。
+TQ_API_CLOSE_TIMEOUT_SEC = max(0.5, min(30.0, float(os.environ.get("TQ_API_CLOSE_TIMEOUT_SEC", "3.0"))))
 TQ_SUB_IDLE_TTL_SEC = max(60, int(os.environ.get("TQ_SUB_IDLE_TTL_SEC", "1800")))
 TQ_SUB_MAX_COUNT = max(1, int(os.environ.get("TQ_SUB_MAX_COUNT", "60")))
 # 订阅超时：并发冷订阅时任务要排队串行处理，25s 很容易被排队耗时吃满而误报 stage=queued
@@ -112,13 +115,31 @@ class TqKlineService:
             except Exception:
                 pass
             thread = self._thread
+            api = self.api
         if thread and thread.is_alive():
             thread.join(timeout=3.0)
-        try:
-            if self.api:
-                self.api.close()
-        except Exception:
-            pass
+        if api is None:
+            return
+        # TqApi.close() 同步断连可能卡很久（网络/内部线程 join），且原调用没有超时，
+        # 会拖死整个 lifespan 退出。放到 daemon 线程里执行，主线程最多等
+        # TQ_API_CLOSE_TIMEOUT_SEC 秒；超时后立即返回让进程继续退出，
+        # 残留的 daemon 线程随进程结束被回收。
+        done = threading.Event()
+
+        def _close_api() -> None:
+            try:
+                api.close()
+            except Exception as exc:
+                logger.debug("TqApi.close failed during shutdown: %s", exc)
+            finally:
+                done.set()
+
+        threading.Thread(target=_close_api, name="tq-api-close", daemon=True).start()
+        if not done.wait(timeout=TQ_API_CLOSE_TIMEOUT_SEC):
+            logger.warning(
+                "TqApi.close timed out after %.1fs; continue shutdown without waiting",
+                TQ_API_CLOSE_TIMEOUT_SEC,
+            )
 
     def _ensure_thread(self) -> None:
         with self._lock:

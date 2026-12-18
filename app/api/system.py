@@ -50,7 +50,7 @@ except Exception:
 
 router = APIRouter()
 
-from app.core.config import AUTH_COOKIE_MAX_AGE_SEC, WEB_UI, _env
+from app.core.config import AUTH_COOKIE_MAX_AGE_SEC, REGIME_AUTO_ANALYSIS_ENABLED, WEB_UI, _env
 from app.core.security import _auth_token
 from app.core.state import _GEX_CACHE, _GEX_CACHE_LOCK, _GEX_WARMING, _GEX_WARMING_LOCK, _RESOLVE_CACHE, _RESOLVE_CACHE_LOCK, _SEAT_NET_CACHE, _SEAT_NET_LAST_SUCCESS, _SEAT_NET_LOCK, _SERIES_WARMING, _SERIES_WARMING_LOCK
 from app.services.seat import _prune_seat_net_memory_cache_locked
@@ -190,6 +190,7 @@ def api_runtime_stats(detail: int = Query(default=0)):
         return JSONResponse(
             {
                 "ok": True,
+                "regime_auto_analysis": bool(REGIME_AUTO_ANALYSIS_ENABLED),
                 "runtime": {
                     "tq_service": tq_stats,
                     "resolve_cache_count": int(resolve_cache_count),

@@ -2624,6 +2624,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             <option value="1h">1h</option>
             <option value="4h">4h</option>
             <option value="1d" selected="">1d</option>
+            <option value="1d-seat" title="机构席位持仓分布">1d 席位</option>
           </select>
           <button id="btnSplitView" class="icon-button" type="button" title="切换双图布局" aria-label="切换双图布局"><i data-lucide="columns-2"></i></button>
           <button id="btnFavQuick" class="icon-button" type="button" title="收藏当前合约" aria-label="收藏当前合约"><i data-lucide="star"></i></button>
@@ -2678,6 +2679,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
                   <option value="1h">1h</option>
                   <option value="4h">4h</option>
                   <option value="1d" selected="">1d</option>
+                  <option value="1d-seat" title="机构席位持仓分布">1d 席位</option>
                 </select>
               </label>
               <label class="settings-field">
@@ -2699,8 +2701,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
               <div class="settings-field settings-field-wide">
                 <span>主图样式</span>
                 <div class="chart-style-switch" id="chartStyleSwitch" role="group" aria-label="主图样式">
-                  <button type="button" data-chart-style="candlestick" class="is-active" aria-pressed="true" title="使用 K 线图">K 线</button>
-                  <button type="button" data-chart-style="area" aria-pressed="false" title="使用面积图">面积图</button>
+                  <button type="button" data-chart-style="candlestick" aria-pressed="false" title="使用 K 线图">K 线</button>
+                  <button type="button" data-chart-style="area" class="is-active" aria-pressed="true" title="使用面积图">面积图</button>
                 </div>
                 <span class="hint settings-hint" style="margin-top:0">面积图按收盘价绘制；Delta K 线变色仅在 K 线样式下生效。</span>
               </div>
@@ -2787,6 +2789,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
                 <label class="settings-checkbox" title="作用于 2m/5m 及 15m 以上周期的主图，默认不展示"><input id="mainHighEmaToggle" type="checkbox"> 15m 及以上显示 EMA 趋势线（含 2m/5m）</label>
                 <label class="settings-checkbox" title="在主图 K 线上叠加持仓分布的多头均价/空头均价曲线，15m 及以上周期生效，默认开启"><input id="mainHighPosAvgToggle" type="checkbox"> 主图显示持仓均价线（多头/空头均价，15m 及以上）</label>
                 <label class="settings-checkbox" title="价格越过当时的持仓分布带边缘达滚动分位时，标注回归压力/支撑。触发后再看 2 根 K 线持仓流量：实心+✓=持仓配合该方向，空心=未配合，浅色空心=确认中。统计上 ✓ 不代表更高命中率，仅为位置风险提示，非买卖信号"><input id="mainHighCostZToggle" type="checkbox"> 主图标注均价偏离 2σ 回归信号（位置提示，非买卖点）</label>
+                <label class="settings-checkbox" title="控制研判给出的支撑位/阻力位虚线在图上的显示。关闭仅隐藏这些线，研判结论与手动 GX 分析不受影响"><input id="mainHighRegimeLinesToggle" type="checkbox" checked=""> 显示支撑阻力线（研判关键位，主图与对比图）</label>
               </div>
             </div>
           </section>
@@ -3198,11 +3201,11 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let __workbenchIvOn = (() => {
         try { return localStorage.getItem(WORKBENCH_IV_TOGGLE_KEY) === "1"; } catch { return false; }
       })();
-      // 主图默认样式：K 线 / 面积图。切换需要重建 series，偏好持久化到 localStorage。
+      // 主图默认样式：面积图（用户显式选择过 K 线时仍保留该偏好）。切换需要重建 series，偏好持久化到 localStorage。
       const CHART_STYLE_STORAGE_KEY = "gex.chart_style.v1";
       let __chartStyle = (() => {
-        try { return localStorage.getItem(CHART_STYLE_STORAGE_KEY) === "area" ? "area" : "candlestick"; }
-        catch { return "candlestick"; }
+        try { return localStorage.getItem(CHART_STYLE_STORAGE_KEY) === "candlestick" ? "candlestick" : "area"; }
+        catch { return "area"; }
       })();
       const isAreaChart = () => __chartStyle === "area";
       // 15m 及以上周期的 VWAP/EMA 覆盖开关，默认关闭（不展示），可在设置面板中开启
@@ -3212,8 +3215,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           const saved = JSON.parse(localStorage.getItem(MAIN_OVERLAY_TOGGLE_KEY) || "null");
           if (saved && typeof saved === "object" && saved[name] !== undefined) return !!saved[name];
         } catch {}
-        // 持仓均价线、成本锚偏离回归信号默认开启（其余覆盖项默认关闭）
-        return name === "posavg" || name === "costz";
+        // 持仓均价线、成本锚偏离回归信号、支撑阻力关键位默认开启（其余覆盖项默认关闭）
+        return name === "posavg" || name === "costz" || name === "keylevel";
       };
       // High contrast is needed for trend overlays on the pure-black price pane.
       const EMA_TREND_LINE_ALPHA = 0.85;
@@ -3425,7 +3428,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let __compareHistoryRequestSeq = 0;
       let lastResolvedSymbol = "";
       let lastInterval = "1d";
-      let lastRawInterval = "1d";   // 界面原始周期（可能为 1d-seat）：1d-seat 时左侧分布走机构持仓
+      let lastRawInterval = "1d";   // 界面原始周期（可能为 1d-seat）：1d-seat 时持仓分布走机构席位
       let lastTick = 0;
       let lastVolumeMultiple = 0;
       let lastRequestedSymbol = "";
@@ -4119,6 +4122,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         ema: !!document.getElementById("mainHighEmaToggle")?.checked,
         posavg: !!document.getElementById("mainHighPosAvgToggle")?.checked,
         costz: !!document.getElementById("mainHighCostZToggle")?.checked,
+        keylevel: !!document.getElementById("mainHighRegimeLinesToggle")?.checked,
       });
 
       const syncMainOverlayToggleControls = (raw) => {
@@ -4128,6 +4132,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         setChecked("mainHighEmaToggle", value.ema);
         setChecked("mainHighPosAvgToggle", value.posavg);
         setChecked("mainHighCostZToggle", value.costz);
+        setChecked("mainHighRegimeLinesToggle", value.keylevel !== false);
       };
 
       const persistMainOverlayToggles = () => {
@@ -4136,7 +4141,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         return value;
       };
 
-      // 1d-seat 是 1d 的「席位模式」：K 线/图表周期仍是 1d，只是左侧分布换成机构持仓分布
+      // 1d-seat 是独立的「席位周期」：K 线/图表周期仍是 1d，只是把持仓分布换成机构席位。
+      // 只有选 1d-seat 才展示席位；选 1d 时还原原本的持仓分布图表。
       const normalizeInterval = (interval) => {
         const v = String(interval || "").trim().toLowerCase();
         return v === "1d-seat" ? "1d" : v;
@@ -10049,7 +10055,9 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           }
         } catch {}
       };
+      const showKeyLevelLines = () => !!document.getElementById("mainHighRegimeLinesToggle")?.checked;
       const createKeyLevelPriceLines = (series, r) => {
+        if (!showKeyLevelLines()) return [];
         if (!r || !r.ok || !series || typeof series.createPriceLine !== "function") return [];
         const Ls = LightweightCharts.LineStyle;
         const pushes = [];
@@ -12153,12 +12161,17 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         }
         return out;
       };
+      let __seatCostRetryTimer = 0;
       const ensureSeatProfile = (force = false) => {
         const sym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim();
         if (!sym) return;
         const st = __seatProfileStore;
         const key = `${sym.toUpperCase()}|${String(st.date || "").trim()}`;
-        if (key !== st.key) { st.inFlight = false; }
+        if (key !== st.key) {
+          st.inFlight = false;
+          // 切品种：取消上一个品种挂起的成本重试，避免串台
+          if (__seatCostRetryTimer) { clearTimeout(__seatCostRetryTimer); __seatCostRetryTimer = 0; }
+        }
         if (!force && key === st.key && st.data && Date.now() - st.at < 30000) return;
         if (st.inFlight) return;
         st.inFlight = true;
@@ -12173,6 +12186,17 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             else { st.error = (j && j.error) || "加载失败"; }
             try { renderSeatPane(); } catch {}
             try { schedulePriceVpDraw(); } catch {}
+            // 成本价走后台异步预热（避免切品种卡顿）：首切时可能为空，
+            // 若本次会员无成本值，等预热完成后自动重拉一次，补齐成本线/成本价。
+            if (j && j.ok && Array.isArray(j.members) && j.members.length
+                && !j.members.some((m) => Number(m.long_cost) > 0 || Number(m.short_cost) > 0)) {
+              if (__seatCostRetryTimer) clearTimeout(__seatCostRetryTimer);
+              __seatCostRetryTimer = setTimeout(() => {
+                __seatCostRetryTimer = 0;
+                const cur = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+                if (cur === key.split("|")[0]) { try { ensureSeatProfile(true); } catch {} }
+              }, 6500);
+            }
           })
           .catch((e) => {
             st.inFlight = false;
@@ -12350,6 +12374,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           return `<div class="seat-row" title="${nm}：净持仓 ${netTxt}（多 ${__seatFmtK(m.long)} / 空 ${__seatFmtK(m.short)}）">
             <div class="seat-line1">
               <span class="seat-name">${nm}</span>
+              ${costTxt}
               <span class="seat-net ${netCls}">${escapeHtml(netTxt)}</span>
               <span class="seat-days" title="近几日真实上榜（前20）的天数">${escapeHtml(daysTxt)}</span>
               <span class="seat-chg ${chgCls}" title="较前一交易日净持仓变化${data.prev_date ? "（" + data.prev_date + "）" : ""}">${escapeHtml(chgTxt)}</span>
@@ -14873,7 +14898,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           __compareCostZState = null;
         }
       };
-      for (const id of ["mainHighVwapToggle", "mainHighEmaToggle", "mainHighPosAvgToggle", "mainHighCostZToggle"]) {
+      for (const id of ["mainHighVwapToggle", "mainHighEmaToggle", "mainHighPosAvgToggle", "mainHighCostZToggle", "mainHighRegimeLinesToggle"]) {
         document.getElementById(id)?.addEventListener("change", refreshMainOverlayFromControls);
       }
       // 主图样式（K 线 / 面积图）：series 类型只能在建图时确定，切换后原地重建两张图。
@@ -14928,7 +14953,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           try { localStorage.setItem(COSTZ_DEFAULT_ON_MIG, "1"); } catch {}
         }
       } catch {}
-      try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema"), posavg: readMainOverlayToggle("posavg"), costz: readMainOverlayToggle("costz") }); } catch {}
+      try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema"), posavg: readMainOverlayToggle("posavg"), costz: readMainOverlayToggle("costz"), keylevel: readMainOverlayToggle("keylevel") }); } catch {}
       window.addEventListener("resize", () => {
         syncSplitViewButton();
         if (isSplitViewAllowed()) return;
