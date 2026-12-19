@@ -52,8 +52,7 @@ router = APIRouter()
 
 from app.core.config import AUTH_COOKIE_MAX_AGE_SEC, REGIME_AUTO_ANALYSIS_ENABLED, WEB_UI, _env
 from app.core.security import _auth_token
-from app.core.state import _GEX_CACHE, _GEX_CACHE_LOCK, _GEX_WARMING, _GEX_WARMING_LOCK, _RESOLVE_CACHE, _RESOLVE_CACHE_LOCK, _SEAT_NET_CACHE, _SEAT_NET_LAST_SUCCESS, _SEAT_NET_LOCK, _SERIES_WARMING, _SERIES_WARMING_LOCK
-from app.services.seat import _prune_seat_net_memory_cache_locked
+from app.core.state import _GEX_CACHE, _GEX_CACHE_LOCK, _GEX_WARMING, _GEX_WARMING_LOCK, _RESOLVE_CACHE, _RESOLVE_CACHE_LOCK, _SERIES_WARMING, _SERIES_WARMING_LOCK
 from app.services.stream import svc
 from app.services.symbols import _prune_resolve_memory_cache_locked
 
@@ -152,10 +151,6 @@ def api_runtime_stats(detail: int = Query(default=0)):
         with _RESOLVE_CACHE_LOCK:
             _prune_resolve_memory_cache_locked(time.time())
             resolve_cache_count = len(_RESOLVE_CACHE)
-        with _SEAT_NET_LOCK:
-            _prune_seat_net_memory_cache_locked(time.time())
-            seat_net_cache_count = len(_SEAT_NET_CACHE)
-            seat_net_last_success_count = len(_SEAT_NET_LAST_SUCCESS)
         with _GEX_CACHE_LOCK:
             gex_cache_count = len(_GEX_CACHE)
         with _GEX_WARMING_LOCK:
@@ -194,8 +189,6 @@ def api_runtime_stats(detail: int = Query(default=0)):
                 "runtime": {
                     "tq_service": tq_stats,
                     "resolve_cache_count": int(resolve_cache_count),
-                    "seat_net_cache_count": int(seat_net_cache_count),
-                    "seat_net_last_success_count": int(seat_net_last_success_count),
                     "gex_memory_cache_count": int(gex_cache_count),
                     "gex_warming_count": int(gex_warming_count),
                     "series_warming_count": int(series_warming_count),

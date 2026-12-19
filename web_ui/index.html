@@ -3215,8 +3215,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           const saved = JSON.parse(localStorage.getItem(MAIN_OVERLAY_TOGGLE_KEY) || "null");
           if (saved && typeof saved === "object" && saved[name] !== undefined) return !!saved[name];
         } catch {}
-        // 持仓均价线、成本锚偏离回归信号、支撑阻力关键位默认开启（其余覆盖项默认关闭）
-        return name === "posavg" || name === "costz" || name === "keylevel";
+        // 持仓均价线、支撑阻力关键位默认开启；成本锚偏离 2σ 回归信号默认关闭（其余覆盖项默认关闭）
+        return name === "posavg" || name === "keylevel";
       };
       // High contrast is needed for trend overlays on the pure-black price pane.
       const EMA_TREND_LINE_ALPHA = 0.85;
@@ -12206,7 +12206,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             try { schedulePriceVpDraw(); } catch {}
           });
       };
-      // 依赖 drawSeatProfile / 外层 series：把「会员净头寸成本价」按价格轴画成水平参考线 + 标签
+      // 会员成本参考线：纵向位置=持仓成本价，线的长度=|净持仓|（越长持仓越多），
+      // 颜色=多空（绿多/红空），标签箭头 ▲/▼=较前一交易日加仓/减仓。不标价格数字。
       // 成本价来自后端按每日持仓变化 × 当日收盘价 的加权估算（近似值）。
       // 只画 |net| 最大的前 5 个会员，避免几十条线把 K 线糊住。
       const drawSeatCostLines = (ctx, series, width, height) => {
@@ -12221,7 +12222,20 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const compact = isPortraitCompact();
         const bandW = Math.max(190, Math.min(280, Math.floor(Number(width) * 0.34)));
         const x0 = 6;
-        const x1 = Math.min(width - 46, Math.max(x0 + bandW, 180));
+        // 右侧留出空间给「增减量条 + 三角」，避免画到边界外。
+        const x1max = Math.min(width - 54, Math.max(x0 + bandW, 180));
+        // 主虚线长度体现持仓量：按 |净持仓| 归一（最矮也留 32% 便于识别）。
+        // 末端实心条与成本线同标尺：成本线长度代表 |净持仓|，增减条长度 = 成本线长度 × (|增减量|/|净持仓|)，
+        // 即增减占持仓的比例；颜色按净持仓变动方向：
+        //   chg>0（净多加多 / 净空减空）→ 绿条；chg<0（净多减多 / 净空加空）→ 红条。
+        // 纵向位置=成本价，主虚线色=多空，末端条色=净持仓变动方向，标签数字同条色。
+        const maxAbs = Math.max(1, ...picked.map((it) => Math.abs(Number(it.net) || 0)));
+        const CHG_UP = "rgba(62,205,150,0.95)";    // 绿：净持仓往多方向变动（净多加多 / 净空减空）
+        const CHG_DOWN = "rgba(255,95,112,0.95)";  // 红：净持仓往空方向变动（净多减多 / 净空加空）
+        const fmtDelta = (v) => {
+          const a = Math.abs(Number(v) || 0);
+          return a >= 10000 ? (a / 10000).toFixed(1) + "万" : String(Math.round(a));
+        };
         // 行位避让：标签不许叠在一起（按价格排序后自下而上或自上而下错开）
         ctx.save();
         const placed = [];
@@ -12238,6 +12252,12 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           placed.push(py);
           const color = it.long ? "rgba(62,205,150,0.85)" : "rgba(255,95,112,0.85)";
           const okY = Math.max(8, Math.min(height - 6, py));
+          // 主虚线长度随 |净持仓| 变化
+          const ratio = Math.abs(Number(it.net) || 0) / maxAbs;
+          const x1 = x0 + (x1max - x0) * (0.32 + 0.68 * ratio);
+          // 近期增减：较前一交易日净持仓变化 net_chg（>0 增仓 / <0 减仓）
+          const chg = Number(it.member0 && it.member0.net_chg);
+          const hasChg = Number.isFinite(chg) && chg !== 0;
           ctx.save();
           ctx.setLineDash([4, 3]);
           ctx.strokeStyle = color;
@@ -12247,11 +12267,49 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           ctx.lineTo(x1, Math.floor(okY) + 0.5);
           ctx.stroke();
           ctx.restore();
-          const label = `${it.member} ${it.long ? "多" : "空"} ${Number(it.price).toFixed(2)}`;
+          // 末端「增减量条」：与成本线同一标尺——成本线长度代表净持仓量，
+          // 增减条长度 = 成本线长度 × (|增减量| / |净持仓|)：增减占持仓的比例越大条越长，
+          // 成本线越长（持仓越多）时同一比例的增减条也越长。上限为末端剩余空间，避免画出边界。
+          // 颜色绿=净持仓往多 / 红=往空；条末端同色三角 ▲/▼ 表方向。
+          if (hasChg) {
+            const chgColor = chg > 0 ? CHG_UP : CHG_DOWN;
+            const lineLen = x1 - x0;                                   // 成本线长度（代表净持仓）
+            const netAbs = Math.abs(Number(it.net) || 0);
+            const chgRatio = netAbs > 0 ? Math.abs(chg) / netAbs : 0;   // 增减量占持仓的比例
+            const roomMax = Math.max(6, width - 10 - (x1 + 4) - 8);     // 末端到边界的剩余空间（留三角）
+            const barLen = Math.max(4, Math.min(roomMax, lineLen * chgRatio));
+            const bx = x1 + 4;
+            const by = Math.floor(okY) + 0.5;
+            ctx.save();
+            ctx.fillStyle = chgColor;
+            ctx.fillRect(bx, by - 2.5, barLen, 5);
+            const ax = bx + barLen + 4;
+            const s = 4;
+            ctx.beginPath();
+            if (chg > 0) {
+              ctx.moveTo(ax, by - s);
+              ctx.lineTo(ax - s, by + s * 0.6);
+              ctx.lineTo(ax + s, by + s * 0.6);
+            } else {
+              ctx.moveTo(ax, by + s);
+              ctx.lineTo(ax - s, by - s * 0.6);
+              ctx.lineTo(ax + s, by - s * 0.6);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+          // 标签：会员 + 多/空（多空色），增减量数字按净持仓变动方向用绿/红着色。不再标注成本价数字。
+          const head = `${it.member} ${it.long ? "多" : "空"}`;
           ctx.font = `${compact ? 9 : 10}px ui-sans-serif, system-ui, sans-serif`;
           ctx.textAlign = "left";
           ctx.textBaseline = "middle";
-          drawOutlineText(ctx, label, x0 + 2, okY - 6, color);
+          drawOutlineText(ctx, head, x0 + 2, okY - 6, color);
+          if (hasChg) {
+            const trendTxt = ` ${chg > 0 ? "▲+" : "▼"}${fmtDelta(chg)}`;
+            const headW = ctx.measureText(head).width;
+            drawOutlineText(ctx, trendTxt, x0 + 2 + headW, okY - 6, chg > 0 ? CHG_UP : CHG_DOWN);
+          }
         }
         ctx.restore();
       };
@@ -14940,17 +14998,19 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       loadSecondaryPrewarmPref();
       loadOrderFlowSettings();
       loadVwapStdevSettings();
-      // 一次性迁移：成本锚偏离回归信号改为默认开启，升级旧浏览器里已持久化的 costz:false。
+      // 一次性迁移：成本锚偏离 2σ 回归信号恢复为默认关闭。
+      // 旧版本曾强制把 costz 打开（gex.costz_default_on.v1），这里对已持久化为开启的浏览器
+      // 统一回退为关闭；用户仍可在设置面板中手动重新开启。
       try {
-        const COSTZ_DEFAULT_ON_MIG = "gex.costz_default_on.v1";
-        if (localStorage.getItem(COSTZ_DEFAULT_ON_MIG) !== "1") {
+        const COSTZ_DEFAULT_OFF_MIG = "gex.costz_default_off.v2";
+        if (localStorage.getItem(COSTZ_DEFAULT_OFF_MIG) !== "1") {
           let savedOverlay = null;
           try { savedOverlay = JSON.parse(localStorage.getItem(MAIN_OVERLAY_TOGGLE_KEY) || "null"); } catch {}
           if (savedOverlay && typeof savedOverlay === "object") {
-            savedOverlay = { ...savedOverlay, costz: true };
+            savedOverlay = { ...savedOverlay, costz: false };
             try { localStorage.setItem(MAIN_OVERLAY_TOGGLE_KEY, JSON.stringify(savedOverlay)); } catch {}
           }
-          try { localStorage.setItem(COSTZ_DEFAULT_ON_MIG, "1"); } catch {}
+          try { localStorage.setItem(COSTZ_DEFAULT_OFF_MIG, "1"); } catch {}
         }
       } catch {}
       try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema"), posavg: readMainOverlayToggle("posavg"), costz: readMainOverlayToggle("costz"), keylevel: readMainOverlayToggle("keylevel") }); } catch {}

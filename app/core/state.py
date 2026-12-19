@@ -54,22 +54,6 @@ _FAV_LOCK = threading.RLock()
 _MAIN_POOL_LOCK = threading.RLock()
 
 
-_SEAT_NET_CACHE: Dict[tuple, Dict[str, object]] = {}
-
-
-_SEAT_NET_LAST_SUCCESS: Dict[tuple, Dict[str, object]] = {}
-
-
-_SEAT_NET_LOCK = threading.RLock()
-
-
-_SEAT_NET_PREWARM_THREAD: Optional[threading.Thread] = None
-
-
-_SEAT_NET_PREWARM_STOP = threading.Event()
-
-
-_SEAT_NET_PREWARM_RUN_LOCK = threading.Lock()
 
 
 _OPENVLAB_CTAMAP_LOCK = threading.RLock()
@@ -96,24 +80,6 @@ _RESOLVE_CACHE_LOCK = threading.RLock()
 _RESOLVE_CACHE: Dict[tuple, Dict[str, object]] = {}
 
 
-_SEAT_NET_PREWARM_STATUS_LOCK = threading.RLock()
-
-
-_SEAT_NET_PREWARM_STATUS: Dict[str, object] = {
-    "running": False,
-    "thread_alive": False,
-    "last_reason": "",
-    "last_started_at_ms": 0,
-    "last_finished_at_ms": 0,
-    "last_processed": 0,
-    "last_skipped": "",
-    "last_error": "",
-    "current_raw": "",
-    "current_resolved": "",
-    "favorites_count": 0,
-    "main_pool_count": 0,
-    "resolved": [],
-}
 
 
 _GEX_CACHE_LOCK = threading.RLock()

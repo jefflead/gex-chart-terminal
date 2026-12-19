@@ -51,24 +51,6 @@ except Exception:
 router = APIRouter()
 
 from app.core.config import logger
-from app.services.seat import _get_seat_net_prewarm_status, _seat_net_prewarm_once
-
-@router.get("/api/seat_net_prewarm_now")
-def api_seat_net_prewarm_now():
-    try:
-        result = _seat_net_prewarm_once(reason="manual_api", allow_weekend=True)
-        return JSONResponse(result)
-    except Exception as e:
-        logger.exception("seat_net_prewarm manual api failed")
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
-
-
-@router.get("/api/seat_net_prewarm_status")
-def api_seat_net_prewarm_status():
-    try:
-        return JSONResponse({"ok": True, "status": _get_seat_net_prewarm_status()})
-    except Exception as e:
-        return JSONResponse({"ok": False, "error": str(e)}, status_code=500)
 
 
 @router.get("/api/seat_profile")

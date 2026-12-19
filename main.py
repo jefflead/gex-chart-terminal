@@ -57,7 +57,6 @@ from app.core.config import IV_DAILY_ONLY
 from app.services.favorites import _bootstrap_main_pool_from_disk, _flush_watch_hits, _load_favorites, _load_main_pool
 from app.services.gex import _start_gex_background_thread, _start_gex_hit_monitor, _stop_gex_background_thread, _stop_gex_hit_monitor
 from app.services.options import _openvlab_ctamap_snapshot_load
-from app.services.seat import _SEAT_RANKING_SERVICE
 from app.services.sixdim import _sixdim_auto_targets, _sixdim_backfill_vol_metrics, _sixdim_cache_load, _sixdim_warm_series, _start_sixdim_auto_thread, _stop_sixdim_auto_thread
 from app.services.stream import hub, svc
 from app.api import system as api_system_mod
@@ -126,7 +125,6 @@ async def lifespan(_: FastAPI):
     _stop_sixdim_auto_thread()
     _stop_gex_background_thread()
     _stop_gex_hit_monitor()
-    _SEAT_RANKING_SERVICE.close()
     svc.close()
     # 自选访问计数有合并写盘（每秒一次），退出前兜底落盘，避免丢掉最后一秒的点击
     try:

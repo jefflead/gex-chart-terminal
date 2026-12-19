@@ -30,11 +30,9 @@ from starlette.responses import RedirectResponse, Response
 ROOT = Path(__file__).resolve().parent.parent.parent
 WEB_UI = ROOT / "web_ui"
 DATA_DIR = ROOT / "data"
-SEAT_NET_DISK_CACHE_DIR = DATA_DIR / "seat_net_cache"
 FAV_PATH = DATA_DIR / "favorites.json"
 MAIN_POOL_PATH = DATA_DIR / "main_pool.json"
 RESOLVE_CACHE_PATH = DATA_DIR / "resolve_symbol_cache.json"
-SEAT_NET_PREWARM_META_PATH = DATA_DIR / "seat_net_prewarm_meta.json"
 
 _FAV_LOCK = threading.RLock()
 _MAIN_POOL_LOCK = threading.RLock()
@@ -184,34 +182,24 @@ INSTITUTION_SEAT_BROKERS = (
 )
 
 
-_SEAT_NET_CACHE_TTL_SEC = 30 * 60
 
 
-_SEAT_NET_FAILURE_TTL_SEC = 90
 
 
-_SEAT_NET_STALE_TTL_SEC = 24 * 60 * 60
 
 
-_SEAT_NET_CACHE_VERSION = 2
 
 
-_SEAT_NET_MAX_LOOKBACK_DAYS = max(30, int(os.environ.get("SEAT_NET_MAX_LOOKBACK_DAYS", "180")))
 
 
-SEAT_NET_PREWARM_TIME = str(os.environ.get("SEAT_NET_PREWARM_TIME", "03:00")).strip() or "03:00"
 
 
-SEAT_NET_PREWARM_ENABLED = str(os.environ.get("SEAT_NET_PREWARM_ENABLED", "1")).strip().lower() not in ("0", "false", "off", "no")
 
 
-SEAT_NET_PREWARM_ON_START = str(os.environ.get("SEAT_NET_PREWARM_ON_START", "1")).strip().lower() not in ("0", "false", "off", "no")
 
 
-SEAT_NET_PREWARM_LIMIT = max(1, int(os.environ.get("SEAT_NET_PREWARM_LIMIT", "60")))
 
 
-SEAT_NET_PREWARM_DAILY_LIMIT = max(60, min(5000, int(os.environ.get("SEAT_NET_PREWARM_DAILY_LIMIT", "240"))))
 
 
 OPENVLAB_CTAMAP_URL = str(
@@ -328,10 +316,8 @@ GEX_DISK_RETENTION_SEC = max(
 GEX_DISK_CACHE_DIR = DATA_DIR / "gex_snapshot_cache"
 
 
-SEAT_NET_MEMORY_CACHE_LIMIT = max(8, int(os.environ.get("SEAT_NET_MEMORY_CACHE_LIMIT", "128")))
 
 
-SEAT_NET_LAST_SUCCESS_LIMIT = max(8, int(os.environ.get("SEAT_NET_LAST_SUCCESS_LIMIT", "128")))
 
 
 FEISHU_WEBHOOK_URL = _env("FEISHU_WEBHOOK_URL") or "https://open.feishu.cn/open-apis/bot/v2/hook/03b2628c-2d2b-4921-b484-3338d3c9aee8"

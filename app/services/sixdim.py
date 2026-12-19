@@ -54,7 +54,6 @@ from app.services.favorites import _load_favorites, _load_main_pool
 from app.services.gex import _get_gex_cache_entry, _sixdim_warm_gex
 from app.services.market import compute_series
 from app.services.options import _ctamap_lookup_item, _fetch_openvlab_ctamap, _match_openvlab_option_metrics
-from app.services.seat import _seat_net_series
 from app.services.stream import svc
 from app.services.symbols import _resolve_chart_symbol
 from app.services.utils import _bar_date_key, _normalize_pool_symbol, _normalize_symbol, _num_or_zero, _safe_float, _sixdim_cache_entry_fresh, _sixdim_daily_seconds_until_next_run, _sixdim_implied_spot, _sixdim_product, _sixdim_safe_call, _sixdim_trend_summary, _sixdim_warehouse_latest_day, _sixdim_with_updated_at, _today_str
@@ -785,55 +784,6 @@ def _em_options_dim_payload(product: str) -> Optional[Dict[str, object]]:
     with _EM_STOCK_LOCK:
         _EM_STOCK_CACHE[key] = {"t": now, "value": value}
     return dict(value) if value else None
-
-
-def _sixdim_seat_net(product: str, bar_times_ms: List[int], contract: str = "") -> Optional[Dict[str, object]]:
-    """席位净持仓（机构/散户分组），取最近若干交易日的变化。
-
-    席位排名按具体合约查询（如 SHFE.v2701），品种码只作为兜底。
-    """
-    resolved_contract = str(contract or product or "").strip().lower()
-    # 天勤席位排名要求具体合约（如 DCE.v2701 / SHFE.v2701），
-    # 传品种码会走两次 20 秒级的失败重试，必须先解析合约。
-    if not resolved_contract or "." not in resolved_contract:
-        try:
-            resolved_contract = str(_resolve_chart_symbol(resolved_contract or product, exchange="AUTO", contract_mode="main") or "").strip().lower()
-        except Exception:
-            return None
-    if not resolved_contract or "." not in resolved_contract or not bar_times_ms:
-        return None
-    times = [int(t) for t in bar_times_ms[-10:] if int(t or 0) > 0]
-    if not times:
-        return None
-    try:
-        series = _seat_net_series(resolved_contract, times)
-    except Exception:
-        return None
-    if not isinstance(series, dict):
-        return None
-    inst = list(series.get("institution") or [])
-    family = list(series.get("family") or [])
-
-    def _last_valid(seq):
-        for val in reversed(seq):
-            if isinstance(val, (int, float)) and val == val:
-                return float(val)
-        return None
-
-    inst_now = _last_valid(inst)
-    if inst_now is None:
-        return None
-    inst_prev = _last_valid(inst[:-1]) if len(inst) > 1 else None
-    fam_now = _last_valid(family)
-    fam_prev = _last_valid(family[:-1]) if len(family) > 1 else None
-    return {
-        "institution_net": round(inst_now, 2),
-        "institution_net_change": round(inst_now - inst_prev, 2) if inst_prev is not None else None,
-        "retail_net": round(fam_now, 2) if fam_now is not None else None,
-        "retail_net_change": round(fam_now - fam_prev, 2) if (fam_now is not None and fam_prev is not None) else None,
-        "day": _bar_date_key(int(times[-1])) if times else "",
-        "days": len(inst),
-    }
 
 
 def compute_sixdim_score(
