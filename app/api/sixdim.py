@@ -195,12 +195,14 @@ def api_daily_picks(
     """当日精选（只读缓存）。
 
     数据由「六维自动评分」线程顺带生成：每算完一个主力品种，就用该次六维拉到的
-    1d 日线做「自动支撑阻力分析」（位置性质研判框架：分布定位置 → 持仓变化验动态 →
-    交叉验证 → 落关键支撑/阻力位），再结合六维结果压成一条精选行写入
-    data/daily_picks_cache.json；本接口只读缓存返回，不建订阅、不拉 K 线、
+    1d 日线做「自动支撑阻力分析」（位置性质研判框架），再结合席位持仓变动信号
+    （机构/非机构对手盘、净持仓动能、成本、集中度）与六维结果压成一条精选行，
+    写入 data/daily_picks_cache.json；本接口只读缓存返回，不建订阅、不拉 K 线、
     不触发任何后台计算。缓存为空（启动首轮还没算完 / 跨天）时返回 rows_ready=False。
+
+    entry_quality 可传 S/A/B/C 按共振等级过滤，auto（默认）表示全部。
     """
-    del symbol, force_refresh, entry_quality
+    del symbol, force_refresh
     try:
         from app.services.picks import build_picks_response, picks_enabled
 
@@ -216,7 +218,12 @@ def api_daily_picks(
                     "error": "每日精选已暂停（DAILY_PICKS_ENABLED=0）",
                 }
             )
-        body = build_picks_response(universe=universe, top=top, min_score=min_score)
+        body = build_picks_response(
+            universe=universe,
+            top=top,
+            min_score=min_score,
+            grade=entry_quality,
+        )
         body["paused"] = False
         return JSONResponse(body)
     except Exception as exc:

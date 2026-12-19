@@ -113,7 +113,8 @@ class PicksTests(unittest.TestCase):
         self.assertFalse(st['available'])
         self.assertEqual(row['direction'], '多')
         self.assertEqual(row['dir_value'], 1)
-        self.assertEqual(row['resonance'], 'structure_unavailable')
+        self.assertEqual(row['resonance'], 'single')
+        self.assertEqual(row['resonance_label'], '单一信号')
         self.assertFalse(row['certified'])
         self.assertEqual(row['supports'], [])
         self.assertEqual(row['resistances'], [])
@@ -138,7 +139,7 @@ class PicksTests(unittest.TestCase):
         syms = [p['resolved_symbol'] for p in body['picks']]
         self.assertIn('DCE.AAA', syms)
         self.assertEqual([p['resolved_symbol'] for p in body['shorts']], ['SHFE.BBB'])
-        self.assertEqual(body['source'], 'sixdim_auto_structure')
+        self.assertEqual(body['source'], 'sixdim_structure_seat')
         self.assertTrue(body['picks'][0]['structure']['available'])
         # 同合约再算一次 → 替换而非重复
         P.on_sixdim_scored(self._res(score=90, bias='多', resolved='DCE.AAA', spot=sp, last_close=ca), 'l')
@@ -205,6 +206,41 @@ class PicksTests(unittest.TestCase):
             self.assertEqual([p['resolved_symbol'] for p in body2['picks']], ['SHFE.BBB'])
         finally:
             F._load_main_pool, F._load_favorites = orig_pool, orig_fav
+
+
+class ThreeDimGradingTests(unittest.TestCase):
+    def test_resonance_and_grade(self):
+        self.assertEqual(P._resonance_of(1, 1, 1), 'triple_aligned')
+        self.assertEqual(P._resonance_of(1, 1, 0), 'aligned')
+        self.assertEqual(P._resonance_of(1, -1, 1), 'conflict')
+        self.assertEqual(P._resonance_of(1, 0, 0), 'single')
+        self.assertEqual(P._grade_of(1, 80, 1, 70, 1, 80, 'triple_aligned'), 'S')
+        self.assertEqual(P._grade_of(1, 80, 1, 70, 0, 0, 'aligned'), 'A')
+        self.assertEqual(P._grade_of(1, 80, 0, 0, 0, 0, 'single'), 'B')
+        self.assertEqual(P._grade_of(1, 80, -1, 70, 1, 80, 'conflict'), 'C')
+
+    def test_seat_signal_opposing_and_strength(self):
+        from app.services.picks_seat import _derive_base, _strength
+
+        data = {
+            'date': '2026-12-19',
+            'main_contract': 'AAA2701',
+            'net5_dates': ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'],
+            'members': [
+                {'member': '中信期货', 'group': 'institution', 'net': 1000, 'net_chg': 200,
+                 'net5_chg': [50, 60, 70, 80, 90]},
+                {'member': '东财期货', 'group': 'family', 'net': -600, 'net_chg': -100,
+                 'net5_chg': [-20, -30, -10, -40, -50]},
+            ],
+        }
+        sig = _derive_base(data)
+        self.assertEqual(sig['dir_value'], 1)
+        self.assertTrue(sig['opposed'])
+        self.assertEqual(sig['counter_net'], -600)
+        self.assertEqual(sig['streak'], 5)
+        sig['cost_favor'] = False
+        sig['near_cost'] = False
+        self.assertGreater(_strength(sig), 0)
 
 
 if __name__ == '__main__':

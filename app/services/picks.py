@@ -1,22 +1,19 @@
-"""每日精选：六维分析结果 × 六维拉取到的日线 K 线自动支撑阻力分析（零额外行情开销）。
+"""每日精选：六维结果 × 日线结构 × 席位持仓变动，三维共振分级榜单。
 
 用户口径：
   - 「结合六维分析结果，再用六维拉取到的日线 K 线进行自动支撑阻力分析，得出精选结果」
   - 「跟随每日六维分析一起出，不额外增加系统开销，就用六维分析时拉取的日线」
+  - 席位持仓变动接入后，精选从二维（六维 × 日线结构）升级为三维：
+    机构/非机构对手盘、当日与近 5 日净持仓动能、席位成本、集中度都作为确认因子。
 
 数据流（全部只读，不新建订阅、不再请求行情/K线/期权链）：
   1) 六维自动线程算完某主力品种时，compute_sixdim_score 已拉到 1d 日线（limit=260）。
      sixdim.py 通过 _sixdim_daily_remember(resolved, series, last_bar_ms) 把该日线最小子集
      记入内存（仅当天有效，不落盘）；同时 res 里带 lastClose（日线最新收盘，作为结构分析现价）。
   2) 六维自动线程立刻调用 on_sixdim_scored(res, sym) → build_pick_row：
-     读上述日线 → pos_structure.analyze_single(series_1d, price, atr=series_atr(series_1d),
-     interval="1d")，走与 regime「位置性质研判框架」同一套规则：
-       第一步 静态分布定位置（_classify_position：密集带/上方占比/ATR）
-       第二步 持仓变化验动态（compute_flow：16 根 ΔOI 连续性 → _classify_action）
-       第三步 交叉验证出确定性（_cross_validate：strong/medium/weak + certainty/grade）
-       第四步 落关键价位（_key_levels：supports/resistances 各 ≤3）
-     再把结构结论与六维结果（score / bias / dims）合并成精选行；结构方向与六维方向一致
-     视为共振加分、相反则降权标注；结构方向为空时退回六维方向。
+     - 日线结构：pos_structure.analyze_single（静态分布 → 动态持仓变化 → 交叉验证 → 关键价位）
+     - 席位信号：picks_seat.compute_seat_signal（只读 data/seat_daily 缓存，零行情请求）
+     两者与六维结果合并成精选行；三维方向一致=共振加分，冲突=降权标注。
   3) 行合并进当天缓存 data/daily_picks_cache.json（按解析合约去重替换）；六维整轮结束后
      after_sixdim_round 只在池子变化/跨天时按内存六维缓存 + 内存日线重聚合一次。
   4) /api/daily_picks 只读缓存组装，不计算、不订阅、不拉 K 线。
@@ -32,7 +29,7 @@ import sixdim_score
 from app.core.config import DAILY_PICKS_CACHE_PATH, DAILY_PICKS_ENABLED, logger
 from app.services.utils import _safe_float
 
-_DAILY_PICKS_VERSION = 3
+_DAILY_PICKS_VERSION = 4
 _DAILY_PICKS_LOCK = threading.RLock()
 _DAILY_PICKS_SCAN_STATE: Dict[str, object] = {"day": "", "pool_sig": ""}
 
@@ -40,8 +37,24 @@ _DAILY_PICKS_SCAN_STATE: Dict[str, object] = {"day": "", "pool_sig": ""}
 _DIM_REASON_LIMIT = 3
 # 支撑阻力分析用的日线周期（与六维拉取周期一致）
 _PICK_INTERVAL = "1d"
-# 精选排序分：结构确定性为主 + 六维绝对分辅助（共振时再加分）
-_PICK_BASE_SIXDIM_WEIGHT = 0.5
+# 精选排序分权重：结构确定性 + 六维绝对分 + 席位强度（共振另加/减）
+_PICK_WEIGHT_STRUCTURE = 0.45
+_PICK_WEIGHT_SIXDIM = 0.30
+_PICK_WEIGHT_SEAT = 0.25
+# 共振/冲突对排序分的修正
+_RESONANCE_BONUS = {"triple_aligned": 12.0, "aligned": 6.0, "conflict": -18.0}
+_RESONANCE_LABEL = {
+    "triple_aligned": "三维共振",
+    "aligned": "双维共振",
+    "conflict": "方向冲突",
+    "single": "单一信号",
+    "none": "无明确方向",
+}
+# 分级门槛：结构确定性 / 席位强度 / 六维绝对分，达到才算该维「强信号」
+_GRADE_FLOOR_STRUCTURE = 50
+_GRADE_FLOOR_SEAT = 50
+_GRADE_FLOOR_SIXDIM = 55
+_GRADE_RANK = {"S": 4, "A": 3, "B": 2, "C": 1}
 
 
 def picks_enabled() -> bool:
@@ -119,6 +132,83 @@ def _dir_label(v: int) -> str:
     return "多" if v == 1 else ("空" if v == -1 else "")
 
 
+def _exchange_of(resolved: str) -> str:
+    """从 CZCE.MA705 之类的解析合约取交易所，缺省 AUTO。"""
+    text = str(resolved or "").strip()
+    return text.split(".", 1)[0].upper() if "." in text else "AUTO"
+
+
+def _resonance_of(structure_dir: int, seat_dir: int, six_dir: int) -> str:
+    """三维方向共振判定：全部一致=triple_aligned，两维一致=aligned，冲突=conflict。"""
+    avail = [d for d in (structure_dir, seat_dir, six_dir) if d != 0]
+    if not avail:
+        return "none"
+    if len(avail) == 1:
+        return "single"
+    if len(set(avail)) == 1:
+        return "triple_aligned" if len(avail) == 3 else "aligned"
+    return "conflict"
+
+
+def _grade_of(
+    structure_dir: int,
+    structure_cert: int,
+    seat_dir: int,
+    seat_strength: int,
+    six_dir: int,
+    abs_six: float,
+    resonance: str,
+) -> str:
+    """S/A/B/C 分级：S=三维强共振，A=双维强共振，B=单一强信号，C=冲突或信号不足。"""
+    if resonance == "conflict":
+        return "C"
+    strong: List[int] = []
+    if structure_dir and structure_cert >= _GRADE_FLOOR_STRUCTURE:
+        strong.append(structure_dir)
+    if seat_dir and seat_strength >= _GRADE_FLOOR_SEAT:
+        strong.append(seat_dir)
+    if six_dir and abs_six >= _GRADE_FLOOR_SIXDIM:
+        strong.append(six_dir)
+    if not strong or len(set(strong)) > 1:
+        return "C"
+    if len(strong) >= 3:
+        return "S"
+    if len(strong) == 2:
+        return "A"
+    return "B"
+
+
+def _seat_column(sig: Optional[Dict[str, object]]) -> Dict[str, object]:
+    """精选行里的席位子对象：只带展示需要的字段，不把整份席位面板塞进榜单。"""
+    if not isinstance(sig, dict):
+        return {"available": False}
+    return {
+        "available": True,
+        "date": sig.get("date"),
+        "dir_value": sig.get("dir_value"),
+        "direction": _dir_label(int(sig.get("dir_value") or 0)),
+        "strength": sig.get("strength"),
+        "inst_net": sig.get("inst_net"),
+        "counter_net": sig.get("counter_net"),
+        "net_sum": sig.get("net_sum"),
+        "opposed": sig.get("opposed"),
+        "inst_ratio": sig.get("inst_ratio"),
+        "concentration": sig.get("concentration"),
+        "chg": sig.get("chg"),
+        "chg5": list(sig.get("chg5") or []),
+        "dates": list(sig.get("dates") or []),
+        "streak": sig.get("streak"),
+        "consistent": sig.get("consistent"),
+        "long_cost": sig.get("long_cost"),
+        "short_cost": sig.get("short_cost"),
+        "gap_pct": sig.get("gap_pct"),
+        "cost_favor": sig.get("cost_favor"),
+        "near_cost": sig.get("near_cost"),
+        "evidence": list(sig.get("evidence") or [])[:4],
+        "top_members": list(sig.get("top_members") or [])[:3],
+    }
+
+
 def _freshness(res: Dict[str, object]) -> str:
     """判断六维结果是否「今天的」：规则分/模型分都算，仅影响列表里的新鲜度提示。"""
     text = str(res.get("updated_at") or "")
@@ -174,16 +264,14 @@ def build_pick_row(
     symbol: str,
     role: str = "主力",
     series: Optional[Dict[str, object]] = None,
+    seat: Optional[Dict[str, object]] = None,
 ) -> Optional[Dict[str, object]]:
-    """把一个主力品种的六维结果 + 六维拉到的日线结构分析，压成一条每日精选行。
+    """把一个主力品种的六维结果 + 日线结构 + 席位变动，压成一条精选行。
 
-    纯 CPU：不联网、不读行情服务、不订阅；结构分析只用 sixdim 已拉到的 1d 日线。
-    结构方向优先（确定性框架方向），六维方向用于共振校验：
-      共振（方向一致）→ 加分、标 resonance=aligned
-      冲突（方向相反）→ 降权、direction 仍取结构方向但标 resonance=conflict
-      结构方向为 0 → 退回六维方向（标注 structure 缺失/中性）
-    若六维缓存命中/旧数据导致内存日线缺失（structure 为 None），则退回六维方向，
-    certified=False 且排序降级（不冒充确定性结论）。
+    纯 CPU / 只读缓存：不联网、不订阅、不拉 K 线；结构分析只用 sixdim 已拉到的 1d 日线，
+    席位信号只读 data/seat_daily 缓存（见 picks_seat.compute_seat_signal）。
+    方向优先级：结构 > 席位 > 六维。三维共振判定见 _resonance_of；
+    S/A/B/C 分级见 _grade_of；排序分按结构/六维/席位加权后再做共振修正。
     """
     if not isinstance(res, dict) or not res.get("ok"):
         return None
@@ -214,38 +302,41 @@ def build_pick_row(
     s_supports = [x for x in (s_key_levels.get("supports") or []) if isinstance(x, (int, float))][:3]
     s_resistances = [x for x in (s_key_levels.get("resistances") or []) if isinstance(x, (int, float))][:3]
 
-    # —— 方向合并：结构方向优先；结构无方向则退回六维方向 ——
-    if s_dir != 0:
-        dir_v = s_dir
-        if six_dir != 0 and six_dir == s_dir:
-            resonance = "aligned"
-        elif six_dir != 0 and six_dir != s_dir:
-            resonance = "conflict"
-        else:
-            resonance = "sixdim_neutral"
-    else:
-        dir_v = six_dir
-        resonance = "structure_unavailable" if structure is None else "structure_neutral"
+    # —— 席位持仓变动信号（只读 data/seat_daily 缓存，零行情请求） ——
+    if seat is None:
+        try:
+            from app.services.picks_seat import compute_seat_signal
 
-    # —— 精选排序分（0~100）：结构确定性 + 六维绝对分 × 0.5，共振加分 / 冲突降权 ——
-    # 对应「结合六维分析结果 + 自动支撑阻力分析得出精选」：两者各占一部分，结构证据强则靠前。
+            seat = compute_seat_signal(resolved, spot, _exchange_of(resolved))
+        except Exception as exc:
+            logger.debug("picks seat signal failed %s: %s", resolved, exc)
+            seat = None
+    seat_dir = int(seat.get("dir_value") or 0) if isinstance(seat, dict) else 0
+    seat_strength = int(seat.get("strength") or 0) if isinstance(seat, dict) else 0
+
+    # —— 方向合并：结构 > 席位 > 六维；三维方向做共振判定 ——
+    dir_v = s_dir or seat_dir or six_dir
+    resonance = _resonance_of(s_dir, seat_dir, six_dir)
+
+    # —— 精选排序分（0~100）：结构确定性 + 六维绝对分 + 席位强度，共振加/减 ——
+    # 权重按「实际有数据的维度」归一，避免无结构/无席位时把分压得过低。
     abs_six = abs(float(score or 0))
+    weight = _PICK_WEIGHT_SIXDIM
+    raw = abs_six * _PICK_WEIGHT_SIXDIM
     if isinstance(structure, dict):
-        raw = s_cert + abs_six * _PICK_BASE_SIXDIM_WEIGHT
-        if resonance == "aligned":
-            raw += 8.0
-        elif resonance == "conflict":
-            raw -= 15.0
-        pick_score = int(round(max(0.0, min(100.0, raw))))
-    else:
-        # 没有日线结构（如冷启动后六维缓存命中、日线已不在内存）：退回六维分，排序靠后
-        pick_score = int(round(max(0.0, min(100.0, abs_six))))
+        weight += _PICK_WEIGHT_STRUCTURE
+        raw += s_cert * _PICK_WEIGHT_STRUCTURE
+    if isinstance(seat, dict):
+        weight += _PICK_WEIGHT_SEAT
+        raw += seat_strength * _PICK_WEIGHT_SEAT
+    raw = raw / weight if weight > 0 else 0.0
+    raw += float(_RESONANCE_BONUS.get(resonance, 0.0))
+    pick_score = int(round(max(0.0, min(100.0, raw))))
 
-    # 结构是否明确到可入选（与 combine_dual 的 eligible 口径一致：方向明确 + 确定性≥50 且非弱 tier）
-    eligible = bool(structure is not None and s_dir != 0 and s_cert >= 50 and s_tier != "weak" and resonance != "conflict")
-    # 六维方向明确但无结构时：仍可入选但标注结构缺失（不冒充确定性）
-    if structure is None and six_dir != 0:
-        eligible = True
+    # 分级：S=三维强共振，A=双维强共振，B=单一强信号，C=冲突或证据不足
+    grade = _grade_of(s_dir, s_cert, seat_dir, seat_strength, six_dir, abs_six, resonance)
+    # 入选：至少 B 级（有明确且不受冲突削弱的信号），且结构/席位至少一维有数据。
+    eligible = grade in ("S", "A", "B") and (isinstance(structure, dict) or isinstance(seat, dict))
 
     reasons: List[Dict[str, object]] = []
     if dir_v != 0:
@@ -292,8 +383,14 @@ def build_pick_row(
         "direction": _dir_label(dir_v),
         "pick_score": pick_score,
         "resonance": resonance,
+        "resonance_label": _RESONANCE_LABEL.get(resonance, ""),
+        "grade": grade,
+        "vote": {"six": six_dir, "structure": s_dir, "seat": seat_dir},
         "eligible": eligible,
         "certified": bool(structure is not None),
+        "seat": _seat_column(seat),
+        "seat_dir_value": seat_dir,
+        "seat_strength": seat_strength,
         "structure": {
             "available": structure is not None,
             "interval": _PICK_INTERVAL,
@@ -329,7 +426,7 @@ def _merge_row_into_cache(row: Dict[str, object]) -> None:
     """按解析合约替换同合约旧行，其余行原样保留，并写入当天缓存。
 
     不用「无结构」的新行覆盖「已有结构」的旧行：六维命中旧缓存（内存无日线）时
-    会给出 structure_unavailable 的行，若让它覆盖带结构的行，精选会被降级。
+    会给出结构缺失的行，若让它覆盖带结构的行，精选会被降级。
     带结构的新行则始终可以替换（新鲜度/评分更新）。
     """
     key = str(row.get("resolved_symbol") or row.get("symbol") or "").strip().upper()
@@ -373,6 +470,12 @@ def _column(row: Dict[str, object]) -> Dict[str, object]:
         "pick_score": row.get("pick_score"),
         "certified": row.get("certified"),
         "resonance": row.get("resonance"),
+        "resonance_label": row.get("resonance_label"),
+        "grade": row.get("grade"),
+        "vote": dict(row.get("vote") or {}),
+        "seat": dict(row.get("seat") or {}),
+        "seat_dir_value": row.get("seat_dir_value"),
+        "seat_strength": row.get("seat_strength"),
         "eligible": row.get("eligible"),
         "structure": structure,
         "supports": list(row.get("supports") or []),
@@ -392,32 +495,50 @@ def _column(row: Dict[str, object]) -> Dict[str, object]:
     }
 
 
-def _select_columns(rows: List[Dict[str, object]], floor: int, limit: int) -> Dict[str, object]:
-    """按「结构确定性 + 六维」合并分排序，分多/空两组返回。
+def _select_columns(
+    rows: List[Dict[str, object]],
+    floor: int,
+    limit: int,
+    grade: str = "auto",
+) -> Dict[str, object]:
+    """按「等级 → 综合分 → 结构确定性 → 席位强度」排序，分多/空两组返回。
 
-    只收录带自动支撑阻力分析（structure.available）的行：精选结果必须由
-    「六维 × 日线结构」共同得出；纯六维旧缓存行（structure 缺失）不冒充精选
-    （前端仍可在六维列表看到它们）。门槛 floor 作用在结构确定性 certainty 上。
+    入选口径：至少有一维证据（日线结构或席位），且 max(结构确定性, 席位强度) 达到 floor。
+    floor 不再只看结构——席位强信号同样能进精选，这是接入席位数据后的主要变化。
+
+    不收录纯六维旧缓存行（结构/席位都缺），前端仍可在六维列表看到它们。
     """
     def _row_floor(r: Dict[str, object]) -> float:
         st = r.get("structure") if isinstance(r.get("structure"), dict) else None
-        if not (isinstance(st, dict) and st.get("available")):
+        seat = r.get("seat") if isinstance(r.get("seat"), dict) else None
+        cert = float(st.get("certainty") or 0) if isinstance(st, dict) and st.get("available") else -1.0
+        strength = float(seat.get("strength") or 0) if isinstance(seat, dict) and seat.get("available") else -1.0
+        if cert < 0 and strength < 0:
             return -1.0
-        return float(st.get("certainty") or 0)
+        return max(cert, strength)
 
     def _key(r: Dict[str, object]):
         st = r.get("structure") if isinstance(r.get("structure"), dict) else {}
+        seat = r.get("seat") if isinstance(r.get("seat"), dict) else {}
         ps = _safe_float(r.get("pick_score")) or 0.0
         cert = _safe_float(st.get("certainty")) or 0.0
+        ss = _safe_float(seat.get("strength")) or 0.0
         sp = abs(_safe_float(r.get("score")) or 0.0)
         fr = 1 if str(r.get("freshness") or "") == "today" else 0
-        return (ps, cert, sp, fr)
+        g = _GRADE_RANK.get(str(r.get("grade") or ""), 0)
+        return (g, ps, cert, ss, sp, fr)
+
+    want_grade = str(grade or "auto").strip().upper()
+    if want_grade not in ("S", "A", "B", "C"):
+        want_grade = ""
 
     longs: List[Dict[str, object]] = []
     shorts: List[Dict[str, object]] = []
     all_rows: List[Dict[str, object]] = []
     for r in rows:
         if _row_floor(r) < float(floor):
+            continue
+        if want_grade and str(r.get("grade") or "") != want_grade:
             continue
         all_rows.append(r)
         dv = int(r.get("dir_value") or 0)
@@ -438,7 +559,12 @@ def _select_columns(rows: List[Dict[str, object]], floor: int, limit: int) -> Di
     }
 
 
-def build_picks_response(universe: str = "all", top: int = 3, min_score: int = 50) -> Dict[str, object]:
+def build_picks_response(
+    universe: str = "all",
+    top: int = 3,
+    min_score: int = 50,
+    grade: str = "auto",
+) -> Dict[str, object]:
     """只读缓存组装 /api/daily_picks 响应：不计算、不订阅、不拉 K 线。"""
     floor = max(0, min(100, int(min_score)))
     limit = max(1, min(10, int(top)))
@@ -454,6 +580,7 @@ def build_picks_response(universe: str = "all", top: int = 3, min_score: int = 5
             "pending": 0,
             "pending_symbols": [],
             "min_score": floor,
+            "grade": str(grade or "auto"),
             "picks": [],
             "longs": [],
             "shorts": [],
@@ -461,7 +588,7 @@ def build_picks_response(universe: str = "all", top: int = 3, min_score: int = 5
             "long_count": 0,
             "short_count": 0,
             "universe": str(universe or "all").lower(),
-            "source": "sixdim_auto_structure",
+            "source": "sixdim_structure_seat",
         }
     u = str(universe or "all").lower()
     if u in ("fav", "favorites", "pool"):
@@ -481,7 +608,7 @@ def build_picks_response(universe: str = "all", top: int = 3, min_score: int = 5
             u = "favorites" if u == "fav" else u
         except Exception:
             pass
-    out = _select_columns(rows, floor, limit)
+    out = _select_columns(rows, floor, limit, grade)
     out.update(
         {
             "ok": True,
@@ -493,8 +620,9 @@ def build_picks_response(universe: str = "all", top: int = 3, min_score: int = 5
             "pending": 0,
             "pending_symbols": [],
             "min_score": floor,
+            "grade": str(grade or "auto"),
             "universe": u,
-            "source": "sixdim_auto_structure",
+            "source": "sixdim_structure_seat",
         }
     )
     return out

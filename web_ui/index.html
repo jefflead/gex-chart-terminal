@@ -2405,17 +2405,72 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
   #sidebarWatchlist .watchlist-head{grid-template-columns:minmax(0,1fr) 50px 40px 20px;column-gap:6px;}
 }
 
-/* 侧栏「精选」：今日精选行（合约 / 三维评分 / 支撑阻力结构方向），列宽与自选/主力池对齐 */
+/* 侧栏「精选」：六维 × 日线结构 × 席位变动 三维共振卡片 */
 #sidebarPicks .watchlist-head,
-.watchlist-row[data-mode="picks"]{grid-template-columns:minmax(0,1fr) 46px 34px;column-gap:6px;}
-.watchlist-row[data-mode="picks"]{display:grid;grid-template-columns:minmax(0,1fr) 46px 34px;align-items:center;column-gap:6px;}
-.watchlist-row[data-mode="picks"] .watchlist-symbol{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.watchlist-row[data-mode="picks"] .watchlist-dir{justify-self:end;min-width:26px;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:700;text-align:center;color:var(--muted);background:rgba(255,255,255,0.06);}
+.watchlist-row[data-mode="picks"]{grid-template-columns:minmax(0,1fr) 44px 32px;column-gap:6px;}
+.watchlist-row[data-mode="picks"]{
+  display:grid;grid-template-columns:minmax(0,1fr) 44px 32px;
+  grid-template-areas:"sym score dir" "sig sig sig" "seat seat seat" "sub sub sub";
+  align-items:center;column-gap:6px;row-gap:3px;
+  min-height:0;padding:7px 10px 6px;border-bottom:1px solid rgba(255,255,255,.04);
+}
+.watchlist-row[data-mode="picks"] .picks-top{grid-area:sym;display:flex;align-items:center;gap:5px;min-width:0;}
+.watchlist-row[data-mode="picks"] .watchlist-symbol{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;}
+.watchlist-row[data-mode="picks"] .watchlist-score{grid-area:score;justify-self:end;}
+.watchlist-row[data-mode="picks"] .watchlist-dir{grid-area:dir;justify-self:end;min-width:26px;padding:1px 5px;border-radius:4px;font-size:10px;font-weight:700;text-align:center;color:var(--muted);background:rgba(255,255,255,0.06);}
 /* 精选配色与项目主题统一：空=红(--negative)、多=绿(--positive) */
 .watchlist-row[data-mode="picks"] .watchlist-dir.is-long{color:var(--positive);background:rgba(34,197,94,.14);}
 .watchlist-row[data-mode="picks"] .watchlist-dir.is-short{color:var(--negative);background:rgba(240,67,90,.14);}
 .watchlist-row[data-mode="picks"] .watchlist-score.is-bull{color:var(--positive);border-color:rgba(34,197,94,.34);background:rgba(34,197,94,.13);}
 .watchlist-row[data-mode="picks"] .watchlist-score.is-bear{color:var(--negative);border-color:rgba(240,67,90,.34);background:rgba(240,67,90,.13);}
+
+/* 等级徽章：S 金 / A 蓝 / B 紫 / C 灰 */
+.watchlist-row[data-mode="picks"] .picks-grade{
+  flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;
+  width:17px;height:17px;border-radius:5px;font-size:10px;font-weight:800;line-height:1;
+  color:var(--muted);border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);
+}
+.watchlist-row[data-mode="picks"] .picks-grade.is-S{color:#1a1408;background:var(--gex);border-color:var(--gex);box-shadow:0 0 8px rgba(242,184,75,.32);}
+.watchlist-row[data-mode="picks"] .picks-grade.is-A{color:var(--accent);border-color:rgba(77,124,254,.5);background:rgba(77,124,254,.16);}
+.watchlist-row[data-mode="picks"] .picks-grade.is-B{color:var(--accent-2);border-color:rgba(138,107,255,.45);background:rgba(138,107,255,.14);}
+.watchlist-row[data-mode="picks"] .picks-grade.is-C{opacity:.72;}
+
+/* 三维信号条：六维 / 结构 / 席位，各自显示方向与强度 */
+.watchlist-row[data-mode="picks"] .picks-sig-row{grid-area:sig;display:flex;gap:4px;min-width:0;}
+.watchlist-row[data-mode="picks"] .picks-sig{
+  flex:1 1 0;min-width:0;display:flex;align-items:baseline;justify-content:space-between;gap:3px;
+  padding:2px 5px;border-radius:4px;background:rgba(255,255,255,.045);
+  font-size:9px;color:var(--muted-2);white-space:nowrap;
+}
+.watchlist-row[data-mode="picks"] .picks-sig b{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:9.5px;color:var(--fg);}
+.watchlist-row[data-mode="picks"] .picks-sig.is-bull b{color:var(--positive);}
+.watchlist-row[data-mode="picks"] .picks-sig.is-bear b{color:var(--negative);}
+
+/* 席位速览：机构净持仓 / 当日变动 / 近5日柱状图 / 对手盘与成本标记 */
+.watchlist-row[data-mode="picks"] .picks-seat-row{grid-area:seat;display:flex;align-items:center;gap:6px;min-width:0;}
+.watchlist-row[data-mode="picks"] .picks-seat-net{flex:0 0 auto;font-size:9.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);}
+.watchlist-row[data-mode="picks"] .picks-seat-net.is-long{color:#5b8cff;}
+.watchlist-row[data-mode="picks"] .picks-seat-net.is-short{color:#f0c24b;}
+.watchlist-row[data-mode="picks"] .picks-seat-chg{flex:0 0 auto;font-size:9.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);}
+.watchlist-row[data-mode="picks"] .picks-seat-chg.is-up{color:#26c281;}
+.watchlist-row[data-mode="picks"] .picks-seat-chg.is-down{color:#f0546a;}
+.watchlist-row[data-mode="picks"] .picks-seat-spark{flex:1 1 auto;min-width:28px;height:18px;display:block;}
+.watchlist-row[data-mode="picks"] .picks-seat-spark .zero{stroke:rgba(255,255,255,.14);stroke-width:1;stroke-dasharray:2 2;}
+.watchlist-row[data-mode="picks"] .picks-seat-tag{
+  flex:0 0 auto;padding:1px 4px;border-radius:3px;font-size:8.5px;line-height:1.4;
+  color:var(--muted);border:1px solid rgba(255,255,255,.12);white-space:nowrap;
+}
+.watchlist-row[data-mode="picks"] .picks-seat-tag.is-opposed{color:var(--gex);border-color:rgba(242,184,75,.36);background:rgba(242,184,75,.1);}
+.watchlist-row[data-mode="picks"] .picks-seat-tag.is-cost{color:var(--accent);border-color:rgba(77,124,254,.32);background:rgba(77,124,254,.1);}
+
+/* 筛选条 */
+.picks-filter-bar{display:flex;gap:4px;padding:6px 10px 5px;border-bottom:1px solid rgba(255,255,255,.05);flex:0 0 auto;}
+.picks-filter-bar button{
+  flex:1 1 0;min-width:0;border:1px solid rgba(255,255,255,.08);background:transparent;
+  color:var(--muted);font-size:10px;line-height:1;padding:4px 2px;border-radius:4px;cursor:pointer;
+}
+.picks-filter-bar button:hover{color:var(--fg-strong);background:rgba(255,255,255,.06);}
+.picks-filter-bar button.is-active{color:var(--accent);border-color:rgba(77,124,254,.42);background:rgba(77,124,254,.13);font-weight:700;}
 
 /* 侧栏「席位」：机构持仓分布（净多=蓝 / 净空=黄；近5日变化柱=绿增/红减，不画在 K 线上） */
 #sidebarSeat .seat-head{padding:8px 10px 6px;border-bottom:1px solid rgba(255,255,255,.05);flex:0 0 auto;}
@@ -2472,13 +2527,14 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
 #sidebarSeat .seat-bar-in.is-short{background:#f0c24b;opacity:.85;}
 
 /* 精选行的支撑阻力结构副行：结构确定性 + 关键位 + 共振状态 */
-.watchlist-row[data-mode="picks"] .picks-sub{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:0 0 4px 0;margin-top:-2px;color:var(--muted);font-size:9.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.watchlist-row[data-mode="picks"] .picks-sub{grid-area:sub;display:flex;align-items:center;gap:8px;min-width:0;color:var(--muted);font-size:9.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .watchlist-row[data-mode="picks"] .picks-sub .picks-cert{font-weight:700;color:var(--accent);}
 .watchlist-row[data-mode="picks"] .picks-sub .picks-cert.is-A{color:var(--gex);}
-.watchlist-row[data-mode="picks"] .picks-sub .picks-lvl.is-sup{color:var(--gon);}
-.watchlist-row[data-mode="picks"] .picks-sub .picks-lvl.is-res{color:var(--negative);}
-.watchlist-row[data-mode="picks"] .picks-sub .picks-reso.is-aligned{color:var(--positive);}
-.watchlist-row[data-mode="picks"] .picks-sub .picks-reso.is-conflict{color:var(--negative);}
+.watchlist-row[data-mode="picks"] .picks-lvl.is-sup{color:var(--gon);}
+.watchlist-row[data-mode="picks"] .picks-lvl.is-res{color:var(--negative);}
+.watchlist-row[data-mode="picks"] .picks-reso.is-aligned{color:var(--positive);}
+.watchlist-row[data-mode="picks"] .picks-reso.is-conflict{color:var(--negative);}
+.watchlist-row[data-mode="picks"] .picks-reso.is-single{color:var(--muted-2);}
 
 .watchlist-picks-meta{display:flex;align-items:center;justify-content:space-between;padding:6px 12px 2px;color:var(--muted);font-size:10px;}
 .watchlist-picks-meta button{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:11px;padding:2px 4px;border-radius:4px;}
@@ -2788,6 +2844,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
                 <label class="settings-checkbox" title="作用于 2m/5m 及 15m 以上周期的主图，默认不展示"><input id="mainHighVwapToggle" type="checkbox"> 15m 及以上显示 VWAP 带（含 2m/5m）</label>
                 <label class="settings-checkbox" title="作用于 2m/5m 及 15m 以上周期的主图，默认不展示"><input id="mainHighEmaToggle" type="checkbox"> 15m 及以上显示 EMA 趋势线（含 2m/5m）</label>
                 <label class="settings-checkbox" title="在主图 K 线上叠加持仓分布的多头均价/空头均价曲线，15m 及以上周期生效，默认开启"><input id="mainHighPosAvgToggle" type="checkbox"> 主图显示持仓均价线（多头/空头均价，15m 及以上）</label>
+                <label class="settings-checkbox" title="用交易所前20会员的真实净多空比，温和校准左侧持仓分布的方向倾斜（原本按价涨记多的推断方向）。研究性叠加，不改变原始成交/持仓数据，需席位数据可用"><input id="mainHighSeatBiasToggle" type="checkbox"> 持仓分布按席位多空比校准方向（研究性）</label>
+                <label class="settings-checkbox" title="在持仓分布上叠加机构成本锚线：按净持仓加权的会员多头/空头成本重心（机多/机空），与 ΔOI 推断的多均/空均对照。需席位数据可用"><input id="mainHighSeatAnchorToggle" type="checkbox"> 持仓分布叠加机构成本锚线（机多/机空）</label>
                 <label class="settings-checkbox" title="价格越过当时的持仓分布带边缘达滚动分位时，标注回归压力/支撑。触发后再看 2 根 K 线持仓流量：实心+✓=持仓配合该方向，空心=未配合，浅色空心=确认中。统计上 ✓ 不代表更高命中率，仅为位置风险提示，非买卖信号"><input id="mainHighCostZToggle" type="checkbox"> 主图标注均价偏离 2σ 回归信号（位置提示，非买卖点）</label>
                 <label class="settings-checkbox" title="控制研判给出的支撑位/阻力位虚线在图上的显示。关闭仅隐藏这些线，研判结论与手动 GX 分析不受影响"><input id="mainHighRegimeLinesToggle" type="checkbox" checked=""> 显示支撑阻力线（研判关键位，主图与对比图）</label>
               </div>
@@ -2903,7 +2961,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
             <div id="workbenchPool"></div>
           </div>
           <div id="sidebarPicks" class="sidebar-pane" role="tabpanel">
-            <div class="watchlist-head picks-head"><span>今日精选</span><span title="三维评分">评分</span><span title="方向">方向</span></div>
+            <div class="watchlist-head picks-head"><span>今日精选</span><span title="综合评分">评分</span><span title="方向">方向</span></div>
+            <div class="picks-filter-bar" id="picksFilterBar" role="group" aria-label="精选筛选">
+              <button type="button" class="is-active" data-picks-filter="all">全部</button>
+              <button type="button" data-picks-filter="long">多头</button>
+              <button type="button" data-picks-filter="short">空头</button>
+              <button type="button" data-picks-filter="S">S级</button>
+            </div>
             <div id="workbenchPicks"></div>
           </div>
           <div id="sidebarSeat" class="sidebar-pane" role="tabpanel">
@@ -3456,6 +3520,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       let __picksUpdatedAt = "";
       let __picksTimer = 0;
       let __picksBusy = false;
+      let __picksFilter = "all";
       let __mainPoolAutoOn = false;
       let __mainPoolBootPrewarmDone = false;
       let __sixDimScores = {};
@@ -4123,6 +4188,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         posavg: !!document.getElementById("mainHighPosAvgToggle")?.checked,
         costz: !!document.getElementById("mainHighCostZToggle")?.checked,
         keylevel: !!document.getElementById("mainHighRegimeLinesToggle")?.checked,
+        seatbias: !!document.getElementById("mainHighSeatBiasToggle")?.checked,
+        seatanchor: !!document.getElementById("mainHighSeatAnchorToggle")?.checked,
       });
 
       const syncMainOverlayToggleControls = (raw) => {
@@ -4133,6 +4200,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         setChecked("mainHighPosAvgToggle", value.posavg);
         setChecked("mainHighCostZToggle", value.costz);
         setChecked("mainHighRegimeLinesToggle", value.keylevel !== false);
+        setChecked("mainHighSeatBiasToggle", value.seatbias);
+        setChecked("mainHighSeatAnchorToggle", value.seatanchor);
       };
 
       const persistMainOverlayToggles = () => {
@@ -7298,15 +7367,45 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         const root = document.getElementById("workbenchPicks");
         if (!root) return;
         root.innerHTML = "";
-        const items = Array.isArray(__picks) ? __picks : [];
+        let items = Array.isArray(__picks) ? __picks : [];
+        if (__picksFilter === "long") items = items.filter((it) => Number((it && it.dir_value) || 0) > 0);
+        else if (__picksFilter === "short") items = items.filter((it) => Number((it && it.dir_value) || 0) < 0);
+        else if (__picksFilter === "S") items = items.filter((it) => String((it && it.grade) || "") === "S");
         if (!items.length) {
-          root.innerHTML = `<div class="empty-state">${escapeHtml(emptyText || "今日精选尚未生成：三维自动评分算完后会自动出现在这里（用三维拉到的日线做自动支撑阻力分析，不额外拉行情）")}</div>`;
+          root.innerHTML = `<div class="empty-state">${escapeHtml(emptyText || (__picksFilter === "all"
+            ? "今日精选尚未生成：三维自动评分算完后会自动出现在这里（六维 × 日线结构 × 席位变动，不额外拉行情）"
+            : "当前筛选下没有精选品种"))}</div>`;
           return;
         }
+        const fmtK = (v) => {
+          const n = Number(v);
+          if (!Number.isFinite(n) || n === 0) return "--";
+          return (n > 0 ? "+" : "") + (Math.abs(n) >= 10000 ? (n / 10000).toFixed(2) + "万" : Math.round(n).toString());
+        };
+        const fmtLvl = (v) => Number.isFinite(Number(v)) ? Number(v).toFixed(v >= 1000 ? 0 : (v >= 100 ? 1 : (v >= 10 ? 2 : 3))) : "--";
+        const seatSpark = (seq) => {
+          const raw = Array.isArray(seq) ? seq : [];
+          if (raw.length < 2) return '<span class="picks-seat-tag">席位 --</span>';
+          const vals = raw.map((v) => (v === null || v === undefined ? null : Number(v)));
+          const real = vals.filter((v) => v !== null && Number.isFinite(v));
+          if (!real.length) return '<span class="picks-seat-tag">席位 --</span>';
+          const W = 60, H = 18, mid = H / 2;
+          const maxAbs = Math.max(1, ...real.map((v) => Math.abs(v)));
+          const slot = W / raw.length, bw = Math.min(9, slot * 0.58);
+          let bars = `<line class="zero" x1="0" y1="${mid}" x2="${W}" y2="${mid}"/>`;
+          vals.forEach((v, i) => {
+            const cx = slot * (i + 0.5);
+            if (v === null || !Number.isFinite(v)) return;
+            const h = Math.max(1, (Math.abs(v) / maxAbs) * (mid - 1));
+            const y = v >= 0 ? mid - h : mid;
+            bars += `<rect x="${(cx - bw / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1" fill="${v > 0 ? "#26c281" : "#f0546a"}"/>`;
+          });
+          return `<svg class="picks-seat-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${bars}</svg>`;
+        };
         const meta = document.createElement("div");
         meta.className = "watchlist-picks-meta";
         const span = document.createElement("span");
-        span.textContent = `今日精选${__picksUpdatedAt ? ` · ${__picksUpdatedAt}` : ""} · 三维 × 日线支撑阻力`;
+        span.textContent = `今日精选${__picksUpdatedAt ? ` · ${__picksUpdatedAt}` : ""} · 六维 × 结构 × 席位`;
         meta.appendChild(span);
         const refresh = document.createElement("button");
         refresh.type = "button";
@@ -7326,25 +7425,36 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           row.dataset.resolved = resolved || symbol;
           row.dataset.mode = "picks";
           const st = (it && it.structure && typeof it.structure === "object") ? it.structure : {};
+          const seat = (it && it.seat && typeof it.seat === "object") ? it.seat : {};
+          const grade = String((it && it.grade) || "C");
           const cert = Number(st.certainty);
           const certTxt = Number.isFinite(cert) ? String(Math.round(cert)) : "--";
-          const grade = String(st.grade || "");
+          const gradeTxt = String(st.grade || "");
           const posLabel = String(st.positionLabel || "");
           const actionLabel = String(st.actionLabel || "");
           const reso = String((it && it.resonance) || "");
+          const resoLabel = String((it && it.resonance_label) || "");
           const supports = Array.isArray(st.supports) ? st.supports : [];
           const resistances = Array.isArray(st.resistances) ? st.resistances : [];
-          const fmtLvl = (v) => Number.isFinite(Number(v)) ? Number(v).toFixed(v >= 1000 ? 0 : (v >= 100 ? 1 : (v >= 10 ? 2 : 3))) : "--";
+          const vote = (it && it.vote && typeof it.vote === "object") ? it.vote : {};
+          const sixDir = Number(vote.six) || 0;
+          const stDir = Number(vote.structure) || 0;
+          const seatDir = Number(vote.seat) || 0;
           row.title = [
-            `${symbol}${it && it.bias ? ` · 三维${it.bias}` : ""}`,
+            `${symbol}${it && it.bias ? ` · 六维${it.bias}` : ""}${grade ? ` · ${grade}级` : ""}`,
             it && it.spot != null ? `现价 ${it.spot}` : "",
-            it && it.atmv_percentile != null ? `隐波分位 ${Number(it.atmv_percentile).toFixed(0)}%` : "",
-            st.available ? `日线自动支撑阻力：${st.positionLabel || ""}·${st.actionLabel || ""}（确定性 ${certTxt}${grade ? " " + grade : ""}）` : "日线结构：暂无（退回三维方向）",
+            st.available ? `日线结构：${posLabel}·${actionLabel}（确定性 ${certTxt}${gradeTxt ? " " + gradeTxt : ""}）` : "日线结构：暂无",
+            seat.available ? `席位：机构净${seatDir > 0 ? "多" : (seatDir < 0 ? "空" : "中性")} ${fmtK(seat.inst_net)}，强度 ${seat.strength}${seat.opposed ? "，对手盘" : ""}` : "席位：暂无数据",
             supports.length ? `支撑 ${supports.map(fmtLvl).join(" / ")}` : "",
             resistances.length ? `阻力 ${resistances.map(fmtLvl).join(" / ")}` : "",
-            reso === "conflict" ? "与三维方向冲突（已降权）" : (reso === "aligned" ? "与三维方向共振" : ""),
+            resoLabel ? `${resoLabel}${reso === "conflict" ? "（已降权）" : ""}` : "",
           ].filter(Boolean).join(" · ");
-          row.innerHTML = '<span class="watchlist-symbol"></span><span class="watchlist-score"></span><span class="watchlist-dir"></span><span class="picks-sub"></span>';
+          row.innerHTML = '<span class="picks-top"><span class="picks-grade"></span><span class="watchlist-symbol"></span></span>'
+            + '<span class="watchlist-score"></span><span class="watchlist-dir"></span>'
+            + '<span class="picks-sig-row"></span><span class="picks-seat-row"></span><span class="picks-sub"></span>';
+          const gEl = row.querySelector(".picks-grade");
+          gEl.textContent = grade;
+          gEl.classList.add("is-" + grade);
           row.querySelector(".watchlist-symbol").textContent = symbol;
           const scoreEl = row.querySelector(".watchlist-score");
           const score = Number(it && it.score);
@@ -7360,33 +7470,72 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           dirEl.textContent = dir || "--";
           if (dir === "多") dirEl.classList.add("is-long");
           else if (dir === "空") dirEl.classList.add("is-short");
-          // 副行：滚动展示日线自动支撑阻力结构（确定性/关键位/共振），无结构时显示占位
+
+          // 三维信号：六维 / 结构 / 席位
+          const sigRow = row.querySelector(".picks-sig-row");
+          const sigChip = (label, value, dv) => {
+            const el = document.createElement("span");
+            el.className = "picks-sig" + (dv > 0 ? " is-bull" : (dv < 0 ? " is-bear" : ""));
+            const t = document.createTextNode(label + " ");
+            const b = document.createElement("b");
+            b.textContent = value;
+            el.appendChild(t); el.appendChild(b);
+            sigRow.appendChild(el);
+          };
+          sigChip("六维", sixDir ? `${sixDir > 0 ? "多" : "空"}${Math.abs(score || 0)}` : "--", sixDir);
+          sigChip("结构", st.available ? `${stDir > 0 ? "多" : (stDir < 0 ? "空" : "--")}${certTxt}` : "--", stDir);
+          sigChip("席位", seat.available ? `${seatDir > 0 ? "多" : (seatDir < 0 ? "空" : "--")}${Number(seat.strength) || 0}` : "--", seatDir);
+
+          // 席位速览：机构净持仓 / 当日变动 / 近5日柱 / 对手盘或成本标记
+          const seatRow = row.querySelector(".picks-seat-row");
+          if (seat.available) {
+            const net = document.createElement("span");
+            net.className = "picks-seat-net" + (seatDir > 0 ? " is-long" : (seatDir < 0 ? " is-short" : ""));
+            net.textContent = `机构${seatDir > 0 ? "多" : (seatDir < 0 ? "空" : "")} ${fmtK(seat.inst_net)}`;
+            seatRow.appendChild(net);
+            const chg = document.createElement("span");
+            const chgVal = Number(seat.chg) || 0;
+            chg.className = "picks-seat-chg" + (chgVal > 0 ? " is-up" : (chgVal < 0 ? " is-down" : ""));
+            chg.textContent = `当日 ${fmtK(chgVal)}`;
+            seatRow.appendChild(chg);
+            seatRow.insertAdjacentHTML("beforeend", seatSpark(seat.chg5));
+            const tag = document.createElement("span");
+            const near = !!seat.near_cost;
+            tag.className = "picks-seat-tag" + (seat.opposed ? " is-opposed" : (near ? " is-cost" : ""));
+            tag.textContent = seat.opposed ? "对手盘" : (near ? "成本区" : (seat.date ? String(seat.date).slice(5) : "席位"));
+            seatRow.appendChild(tag);
+          } else {
+            const tag = document.createElement("span");
+            tag.className = "picks-seat-tag";
+            tag.textContent = "席位 --";
+            seatRow.appendChild(tag);
+          }
+
+          // 副行：结构位置/动作 + 关键位 + 共振文案
           const sub = row.querySelector(".picks-sub");
-          if (sub) {
-            const spec = document.createElement("span");
-            spec.className = "picks-cert" + (grade === "A" ? " is-A" : "");
-            spec.textContent = st.available
-              ? `结构 ${certTxt}${grade ? " " + grade : ""}${posLabel ? " · " + posLabel : ""}${actionLabel ? " " + actionLabel : ""}`
-              : "结构 --（仅三维）";
-            sub.appendChild(spec);
-            if (supports.length) {
-              const s = document.createElement("span");
-              s.className = "picks-lvl is-sup";
-              s.textContent = `支 ${supports.slice(0, 2).map(fmtLvl).join("/")}`;
-              sub.appendChild(s);
-            }
-            if (resistances.length) {
-              const r = document.createElement("span");
-              r.className = "picks-lvl is-res";
-              r.textContent = `阻 ${resistances.slice(0, 2).map(fmtLvl).join("/")}`;
-              sub.appendChild(r);
-            }
-            if (reso === "aligned" || reso === "conflict") {
-              const rs = document.createElement("span");
-              rs.className = "picks-reso " + (reso === "aligned" ? "is-aligned" : "is-conflict");
-              rs.textContent = reso === "aligned" ? "三维共振" : "三维冲突";
-              sub.appendChild(rs);
-            }
+          const spec = document.createElement("span");
+          spec.className = "picks-cert" + (grade === "A" ? " is-A" : "");
+          spec.textContent = st.available
+            ? `结构 ${certTxt}${gradeTxt ? " " + gradeTxt : ""}${posLabel ? " · " + posLabel : ""}${actionLabel ? " " + actionLabel : ""}`
+            : "结构 --（仅六维/席位）";
+          sub.appendChild(spec);
+          if (supports.length) {
+            const s = document.createElement("span");
+            s.className = "picks-lvl is-sup";
+            s.textContent = `支 ${supports.slice(0, 2).map(fmtLvl).join("/")}`;
+            sub.appendChild(s);
+          }
+          if (resistances.length) {
+            const r = document.createElement("span");
+            r.className = "picks-lvl is-res";
+            r.textContent = `阻 ${resistances.slice(0, 2).map(fmtLvl).join("/")}`;
+            sub.appendChild(r);
+          }
+          if (resoLabel) {
+            const rs = document.createElement("span");
+            rs.className = "picks-reso " + (reso === "conflict" ? "is-conflict" : (reso === "single" ? "is-single" : "is-aligned"));
+            rs.textContent = resoLabel;
+            sub.appendChild(rs);
           }
           root.appendChild(row);
         }
@@ -11697,6 +11846,37 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         };
       };
 
+      // ===== 席位数据 -> 持仓分布的校准/锚点（研究性叠加，默认关闭）=====
+      // 只读 __seatProfileStore.data，不改原始 K 线 / tick 数据，也不参与任何评分。
+      // ① 方向校准：席位前20会员的真实净多空比，作为持仓分布方向的方向先验。
+      // ② 成本锚点：会员 long_cost/short_cost 按净持仓加权，得机构多/空成本重心。
+      const computeSeatBias = (data) => {
+        const t = data && data.totals;
+        if (!t) return NaN;
+        const L = Number(t.long) || 0;
+        const S = Number(t.short) || 0;
+        const den = L + S;
+        if (!(den > 0)) return NaN;
+        return Math.max(-1, Math.min(1, (L - S) / den));
+      };
+      const computeSeatCostAnchors = (data) => {
+        const members = (data && data.members) || [];
+        let lw = 0, ls = 0, sw = 0, ss = 0;
+        for (const m of members) {
+          const w = Math.abs(Number(m && m.net) || 0);
+          if (!(w > 0)) continue;
+          const lc = Number(m && m.long_cost);
+          const sc = Number(m && m.short_cost);
+          if (Number.isFinite(lc) && lc > 0) { lw += w; ls += lc * w; }
+          if (Number.isFinite(sc) && sc > 0) { sw += w; ss += sc * w; }
+        }
+        return {
+          longAnchor: lw > 0 ? ls / lw : NaN,
+          shortAnchor: sw > 0 ? ss / sw : NaN,
+          longW: lw, shortW: sw,
+        };
+      };
+
       // 主图均价线标注缓存：buildCharts / refreshPosAvgLines 时写入，drawPriceVp 时消费
       let __posAvgAnnotations = [];
       let __posAvgRegimeVisible = false; // 三线共振状态提示条是否显示（默认关闭，由工具栏按钮控制）
@@ -11708,6 +11888,8 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
       // 返回 null 表示“无可用数据”（调用方应保留上次绘制），区别于“有数据但为空”的场景。
       const buildPositionProfile = (bars, tickProfile, height, mode, opts) => {
         const viewMode = (opts && opts.viewMode) || "costbands";
+        // ① 方向校准：席位真实净多空比（可选）。非有限值/未开启时下面跳过，口径与原来完全一致。
+        const seatBias = Number(opts && opts.seatBias);
         const useOi = mode === "oi";
         const tickBins = Array.isArray(tickProfile) && tickProfile.length ? tickProfile : null;
         if (!useOi && !tickBins) return null;
@@ -11819,6 +12001,18 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           }
           netV.set(sm);
         }
+        // ① 方向校准（开关开启且席位数据可用时）：用席位真实净多空比，给净额分布施加一个
+        // 温和的方向先验，让"价涨记多"的推断方向向真实机构方向倾斜。
+        // 做法：每桶净额叠加 bias × 该桶总持仓量 × 强度，bias∈[-1,1] 保证幅度受控；
+        // 只改净额 netV 的方向，不动 buyV/sellV 的厚堆语义（峰值仍按总量口径），
+        // 因此多空均价线/峰值的相对位置会跟着倾斜，但厚堆位置不被扭曲。
+        if (useOi && Number.isFinite(seatBias) && Math.abs(seatBias) > 1e-6) {
+          const SEAT_BIAS_STRENGTH = 0.35;
+          for (let i = 0; i < BUCKETS; i += 1) {
+            const gross = (Number(buyV[i]) || 0) + (Number(sellV[i]) || 0);
+            if (gross > 0) netV[i] += seatBias * gross * SEAT_BIAS_STRENGTH;
+          }
+        }
         // 均价（多/空成本）与峰值：主分布按净持仓
         const avgInfo = computeLongShortAvg(netV, lo, step, BUCKETS);
         const longAvg = avgInfo.longAvg;
@@ -11907,7 +12101,18 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         drawPositionProfile.offscreenBottom = [];
         if (!SHOW_POSITION_PROFILE) return;
         const viewMode = positionProfileModeForInterval(interval);
-        let prof = buildPositionProfile(bars, tickProfile, height, mode, { viewMode });
+        // ① 方向校准：开关开启且席位数据属于当前品种时，取真实净多空比作为方向先验。
+        let seatBias = NaN;
+        try {
+          if (readMainOverlayToggle("seatbias")) {
+            const st = __seatProfileStore;
+            const sym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+            if (st && st.data && st.data.ok && (!sym || String(st.key || "").startsWith(sym + "|"))) {
+              seatBias = computeSeatBias(st.data);
+            }
+          }
+        } catch {}
+        let prof = buildPositionProfile(bars, tickProfile, height, mode, { viewMode, seatBias });
         // 无数据时沿用上次结果（仅当价格区间一致，避免位置漂移；展示模式变化时不复用）
         if ((!prof || !positionProfileHasSignal(prof)) && cacheSlot && cacheSlot.last && cacheSlot.last.viewMode === viewMode) {
           const range = __priceRangeOf(bars);
@@ -12133,6 +12338,20 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         };
         // 持仓峰值价：视野外时贴边横向排布，并登记占用行（供 GEX 越界标签避让）
         drawPositionAvgLines(ctx, series, prof, left, right, height, true, offTopY, offBottomY);
+        // ② 成本锚线：席位会员成本重心按净持仓加权，得"机构多成本/机构空成本"两条水平线。
+        // 与 ΔOI 推断的多均/空均对照：两者吻合则该价位支撑/阻力更可信；背离提示成本分歧。
+        // 沿用 drawAvgLine 的视野内/外处理，颜色与 ΔOI 均价线区分（蓝=机构多、橙=机构空）。
+        try {
+          if (readMainOverlayToggle("seatanchor")) {
+            const st = __seatProfileStore;
+            const sym = String(lastResolvedSymbol || lastRequestedSymbol || "").trim().toUpperCase();
+            if (st && st.data && st.data.ok && (!sym || String(st.key || "").startsWith(sym + "|"))) {
+              const anchors = computeSeatCostAnchors(st.data);
+              drawAvgLine(anchors.longAnchor, "rgba(96,165,250,0.95)", "机多");
+              drawAvgLine(anchors.shortAnchor, "rgba(251,146,60,0.95)", "机空");
+            }
+          }
+        } catch {}
         drawPositionProfile.offscreenTop = offTopY.slice();
         drawPositionProfile.offscreenBottom = offBottomY.slice();
         ctx.restore();
@@ -14470,6 +14689,17 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         if (selected === "seat") { try { renderSeatPane(); ensureSeatProfile(true); } catch {} }
       };
 
+      // 精选筛选：全部 / 多头 / 空头 / S级，纯前端过滤已缓存的榜单
+      document.getElementById("picksFilterBar")?.addEventListener("click", (e) => {
+        const btn = e && e.target && e.target.closest ? e.target.closest("[data-picks-filter]") : null;
+        if (!btn) return;
+        __picksFilter = String(btn.dataset.picksFilter || "all");
+        document.querySelectorAll("#picksFilterBar [data-picks-filter]").forEach((b) => {
+          b.classList.toggle("is-active", b === btn);
+        });
+        renderPicksPane();
+      });
+
       // 主图平值隐波叠加开关按钮：默认关闭，点击后即时生效（仅该叠加层 setData，不重建整图）
       const syncWorkbenchIvBtn = () => {
         const btn = document.getElementById("btnWorkbenchIv");
@@ -14919,6 +15149,13 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
         persistMainOverlayToggles();
         // 右图均价线随同一开关联动：关闭时清空并销毁，开启时补建并填充
         try { syncComparePosAvgLines(); } catch {}
+        // 席位校准/成本锚开关：非「1d 席位」周期平时不拉席位数据，这里按需触发一次。
+        // ensureSeatProfile 自带 30s 节流与 inFlight 保护，成功回调会 schedulePriceVpDraw 重绘分布。
+        try {
+          if (readMainOverlayToggle("seatbias") || readMainOverlayToggle("seatanchor")) {
+            ensureSeatProfile(false);
+          }
+        } catch {}
         if (!priceBars.length) return;
         pendingViewRange = null;
         try { runSafe("", { syncActive: true }); } catch {}
@@ -14956,7 +15193,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           __compareCostZState = null;
         }
       };
-      for (const id of ["mainHighVwapToggle", "mainHighEmaToggle", "mainHighPosAvgToggle", "mainHighCostZToggle", "mainHighRegimeLinesToggle"]) {
+      for (const id of ["mainHighVwapToggle", "mainHighEmaToggle", "mainHighPosAvgToggle", "mainHighCostZToggle", "mainHighRegimeLinesToggle", "mainHighSeatBiasToggle", "mainHighSeatAnchorToggle"]) {
         document.getElementById(id)?.addEventListener("change", refreshMainOverlayFromControls);
       }
       // 主图样式（K 线 / 面积图）：series 类型只能在建图时确定，切换后原地重建两张图。
@@ -15013,7 +15250,7 @@ button.primary{border-color:rgba(91,140,255,.6);background:linear-gradient(180de
           try { localStorage.setItem(COSTZ_DEFAULT_OFF_MIG, "1"); } catch {}
         }
       } catch {}
-      try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema"), posavg: readMainOverlayToggle("posavg"), costz: readMainOverlayToggle("costz"), keylevel: readMainOverlayToggle("keylevel") }); } catch {}
+      try { syncMainOverlayToggleControls({ vwap: readMainOverlayToggle("vwap"), ema: readMainOverlayToggle("ema"), posavg: readMainOverlayToggle("posavg"), costz: readMainOverlayToggle("costz"), keylevel: readMainOverlayToggle("keylevel"), seatbias: readMainOverlayToggle("seatbias"), seatanchor: readMainOverlayToggle("seatanchor") }); } catch {}
       window.addEventListener("resize", () => {
         syncSplitViewButton();
         if (isSplitViewAllowed()) return;
